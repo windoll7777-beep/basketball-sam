@@ -67,20 +67,90 @@ class SimpleIdManager:
 
 
 def load_detector(model_path: Path):
-    name = model_path.name.lower()
-    if "rfdetr" in name or "rf-detr" in name:
+    """Load a detector. Returns an object with .predict(frame, conf/threshold) -> result-like.
+
+    Supported:
+      - ultralytics YOLO/RT-DETR (.pt)
+      - HuggingFace transformers RF-DETR (dir with config.json + model.safetensors)
+        detected by presence of config.json; returns a HFRFDetrDetector wrapper.
+    """
+    import json as _json
+    cfg = model_path / "config.json" if model_path.is_dir() else None
+    if cfg and cfg.exists():
         try:
-            from rfdetr import RFDETRNano, RFDETRBase  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError("pip install rfdetr") from exc
-        return RFDETRBase(pretrain_weights=str(model_path)) if "base" in name else RFDETRNano(pretrain_weights=str(model_path))
+            model_type = _json.loads(cfg.read_text()).get("model_type", "")
+        except Exception:
+            model_type = ""
+        if "rf_detr" in model_type or "rfdetr" in model_type:
+            return HFRFDetrDetector(model_path)
+    name = model_path.name.lower() if model_path.is_file() else str(model_path).lower()
     try:
         from ultralytics import RTDETR, YOLO
     except ImportError as exc:
-        raise RuntimeError("pip install ultralytics") from exc
-    if model_path.suffix in (".pt", ".onnx", ".engine"):
+        raise RuntimeError("pip install ultralytics (or put a HF RF-DETR dir)") from exc
+    if model_path.is_file() and model_path.suffix in (".pt", ".onnx", ".engine"):
         return RTDETR(str(model_path)) if "rtdetr" in name or "rt-detr" in name else YOLO(str(model_path))
     return YOLO(str(model_path))
+
+
+class HFRFDetrDetector:
+    """Wraps a HuggingFace transformers RF-DETR model so .predict() mimics ultralytics usage.
+
+    Returns a lightweight object exposing .boxes (list of small objects with
+    .xyxy[0], .conf[0], .cls[0]) and .names, so detections_from_result works unchanged.
+    """
+
+    def __init__(self, model_dir: Path) -> None:
+        import torch  # type: ignore
+        from transformers import AutoModelForObjectDetection, AutoImageProcessor  # type: ignore
+        self._torch = torch
+        self.proc = AutoImageProcessor.from_pretrained(str(model_dir))
+        self.model = AutoModelForObjectDetection.from_pretrained(str(model_dir)).to("cuda")
+        try:
+            self.model = self.model.half()
+        except Exception:
+            pass
+        self.model.eval()
+        self.names = {int(k): v for k, v in self.model.config.id2label.items()}
+        from PIL import Image  # type: ignore
+        self._Image = Image
+
+    class _Box:
+        def __init__(self, xyxy, conf, cls_id) -> None:
+            import torch  # type: ignore
+            self._xyxy = torch.tensor([xyxy])
+            self._conf = torch.tensor([conf])
+            self._cls = torch.tensor([cls_id])
+
+        @property
+        def xyxy(self):
+            return self._xyxy
+
+        @property
+        def conf(self):
+            return self._conf
+
+        @property
+        def cls(self):
+            return self._cls
+
+    class _Result:
+        def __init__(self, boxes_list, names) -> None:
+            self.boxes = boxes_list
+            self.names = names
+
+    def predict(self, frame, conf: float = 0.3, verbose: bool = False, **_):
+        torch = self._torch
+        img = self._Image.fromarray(frame[:, :, ::-1])
+        inp = self.proc(images=img, return_tensors="pt").to(self.model.device)
+        target = list(img.size[::-1])
+        with torch.no_grad():
+            out = self.model(**inp)
+        res = self.proc.post_process_object_detection(out, threshold=conf, target_sizes=[target])[0]
+        boxes_list = []
+        for xyxy, score, cls_id in zip(res["boxes"].tolist(), res["scores"].tolist(), res["labels"].tolist()):
+            boxes_list.append(self._Box(xyxy, score, cls_id))
+        return [self._Result(boxes_list, self.names)]
 
 
 def load_tracker(frame_rate: float):
