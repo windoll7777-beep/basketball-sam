@@ -85,7 +85,7 @@ def load_detector(model_path: Path):
 
 def load_tracker(frame_rate: float):
     try:
-        from boxmot import BotSort  # type: ignore
+        from boxmot.trackers import BotSort  # type: ignore
     except Exception as exc:
         raise RuntimeError("pip install boxmot") from exc
     return BotSort(
