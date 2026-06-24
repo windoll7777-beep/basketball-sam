@@ -199,7 +199,10 @@ def write_one(f, frame_idx: int, obj_id: int, cls_name: str, x1: int, y1: int, x
 def main() -> int:
     if not VIDEO.exists():
         raise FileNotFoundError(f"video not found: {VIDEO}")
-    if not MODEL.exists():
+    # ponytail: ultralytics accepts short model names (e.g. yolov8n.pt) and downloads them;
+    # only enforce exists() for real filesystem paths (contain a separator or existing file).
+    model_is_path = "/" in str(MODEL) or "\\" in str(MODEL) or MODEL.exists()
+    if model_is_path and not MODEL.exists():
         raise FileNotFoundError(f"model not found: {MODEL}")
 
     OUT.mkdir(parents=True, exist_ok=True)
