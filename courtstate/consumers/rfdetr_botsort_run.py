@@ -2,17 +2,25 @@
 
 Env:
   VISION_VIDEO      input video path
-  VISION_MODEL      model weights path (YOLO/RT-DETR now; RF-DETR hook later)
+  VISION_MODEL      model weights path (YOLO/RT-DETR/RF-DETR)
   VISION_OUT_DIR    output dir
   VISION_CONF       detection confidence, default 0.30
+  VISION_NO_TRACK   1 to skip BoT-SORT (detection only), default 0
+  VISION_MAX_FRAMES 0 = all frames, >0 = limit (smoke)
+  VISION_RESUME     1 to resume from progress.json if present
 
 Output:
   tracks.jsonl with schema consumed by sam3_tracker.py
+  progress.json written every PROGRESS_EVERY frames
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -25,6 +33,14 @@ VIDEO = Path(os.environ.get("VISION_VIDEO", "/tmp/test2.mp4"))
 MODEL = Path(os.environ.get("VISION_MODEL", "models/weights/last.pt"))
 OUT = Path(os.environ.get("VISION_OUT_DIR", "/tmp/rfdetr_botsort_out"))
 CONF = float(os.environ.get("VISION_CONF", "0.30"))
+NO_TRACK = os.environ.get("VISION_NO_TRACK", "0") in ("1", "true", "True")
+MAX_FRAMES = int(os.environ.get("VISION_MAX_FRAMES", "0"))
+RESUME = os.environ.get("VISION_RESUME", "0") in ("1", "true", "True")
+PROGRESS_EVERY = 50
+
+CPU_TEMP_LIMIT = float(os.environ.get("VISION_TEMP_LIMIT_C", "80"))
+GPU_TEMP_LIMIT = float(os.environ.get("VISION_GPU_TEMP_LIMIT_C", "80"))
+TEMP_SLEEP = 5.0
 
 CLASS_NAMES = {0: "basketball", 1: "net", 2: "player", 3: "referee"}
 TRACKED_CLASSES = {"player", "referee", "net"}
@@ -53,18 +69,24 @@ class SimpleIdManager:
 def load_detector(model_path: Path):
     name = model_path.name.lower()
     if "rfdetr" in name or "rf-detr" in name:
-        raise RuntimeError("RF-DETR hook reserved: install rfdetr and add RFDETR(model_path) here")
+        try:
+            from rfdetr import RFDETRNano, RFDETRBase  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError("pip install rfdetr") from exc
+        return RFDETRBase(pretrain_weights=str(model_path)) if "base" in name else RFDETRNano(pretrain_weights=str(model_path))
     try:
         from ultralytics import RTDETR, YOLO
     except ImportError as exc:
         raise RuntimeError("pip install ultralytics") from exc
-    return RTDETR(str(model_path)) if "rtdetr" in name or "rt-detr" in name else YOLO(str(model_path))
+    if model_path.suffix in (".pt", ".onnx", ".engine"):
+        return RTDETR(str(model_path)) if "rtdetr" in name or "rt-detr" in name else YOLO(str(model_path))
+    return YOLO(str(model_path))
 
 
 def load_tracker(frame_rate: float):
     try:
-        from boxmot.trackers import BotSort
-    except ImportError as exc:
+        from boxmot import BotSort  # type: ignore
+    except Exception as exc:
         raise RuntimeError("pip install boxmot") from exc
     return BotSort(
         track_high_thresh=0.30,
@@ -81,20 +103,97 @@ def load_tracker(frame_rate: float):
     )
 
 
-def detections_from_result(result) -> tuple[np.ndarray, list[tuple[int, int, int, int, float, str]]]:
+def detections_from_result(result, model_names) -> tuple[np.ndarray, list[tuple[int, int, int, int, float, str]]]:
     tracker_rows = []
     passthrough = []
     for box in result.boxes:
         x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].cpu().numpy()]
         score = float(box.conf[0].cpu().numpy())
         cls_id = int(box.cls[0].cpu().numpy())
-        cls_name = result.names.get(cls_id, CLASS_NAMES.get(cls_id, str(cls_id)))
+        cls_name = model_names.get(cls_id, CLASS_NAMES.get(cls_id, str(cls_id)))
         if cls_name in TRACKED_CLASSES:
             tracker_rows.append([x1, y1, x2, y2, score, float(cls_id)])
         else:
             passthrough.append((int(x1), int(y1), int(x2), int(y2), score, cls_name))
     arr = np.array(tracker_rows, dtype=float) if tracker_rows else np.empty((0, 6))
     return arr, passthrough
+
+
+def detections_from_rfdetr(detections, names) -> list[tuple[int, int, int, int, float, str]]:
+    out = []
+    if not hasattr(detections, "xyxy"):
+        return out
+    xyxy = detections.xyxy
+    conf = getattr(detections, "confidence", None)
+    cls_id_arr = getattr(detections, "class_id", None)
+    n = len(xyxy)
+    for i in range(n):
+        x1, y1, x2, y2 = [float(v) for v in xyxy[i]]
+        score = float(conf[i]) if conf is not None else 0.0
+        cid = int(cls_id_arr[i]) if cls_id_arr is not None else -1
+        cname = names.get(cid, str(cid)) if names else str(cid)
+        out.append((int(x1), int(y1), int(x2), int(y2), score, cname))
+    return out
+
+
+def read_gpu_temp() -> float | None:
+    if shutil.which("nvidia-smi") is None:
+        return None
+    try:
+        r = subprocess.run(
+            ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5,
+        )
+        return float(r.stdout.strip().splitlines()[0])
+    except Exception:
+        return None
+
+
+def read_cpu_temp() -> float | None:
+    base = Path("/sys/class/thermal")
+    if not base.exists():
+        return None
+    temps = []
+    for tz in base.glob("thermal_zone*/temp"):
+        try:
+            t = int(tz.read_text().strip())
+            if t > 1000:
+                t = t / 1000.0
+            temps.append(t)
+        except Exception:
+            pass
+    return max(temps) if temps else None
+
+
+def throttle_if_hot() -> None:
+    gpu = read_gpu_temp()
+    cpu = read_cpu_temp()
+    over = []
+    if gpu is not None and gpu >= GPU_TEMP_LIMIT:
+        over.append(f"GPU {gpu:.0f}C")
+    if cpu is not None and cpu >= CPU_TEMP_LIMIT:
+        over.append(f"CPU {cpu:.0f}C")
+    if over:
+        print(f"hot ({', '.join(over)}) >= limit, sleep {TEMP_SLEEP}s", flush=True)
+        time.sleep(TEMP_SLEEP)
+
+
+def write_progress(out: Path, frame_idx: int, total: int | None) -> None:
+    (out / "progress.json").write_text(json.dumps({"frame_idx": frame_idx, "total": total, "ts": time.time()}))
+
+
+def read_progress(out: Path) -> int:
+    p = out / "progress.json"
+    if not p.exists():
+        return 0
+    try:
+        return int(json.loads(p.read_text()).get("frame_idx", 0))
+    except Exception:
+        return 0
+
+
+def write_one(f, frame_idx: int, obj_id: int, cls_name: str, x1: int, y1: int, x2: int, y2: int, score: float) -> None:
+    write_track_record(f, TrackRecord(frame_idx, obj_id, cls_name, x1, y1, x2, y2, score))
 
 
 def main() -> int:
@@ -110,53 +209,78 @@ def main() -> int:
     if not cap.isOpened():
         raise RuntimeError(f"cannot open video: {VIDEO}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    tracker = load_tracker(fps)
+    n_total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+
+    tracker = None
+    if not NO_TRACK:
+        try:
+            tracker = load_tracker(fps)
+        except RuntimeError as exc:
+            print(f"tracker unavailable, falling back to detection-only: {exc}", flush=True)
     ids = SimpleIdManager()
 
+    start_frame = read_progress(OUT) if RESUME else 0
+    if start_frame:
+        print(f"resume from frame {start_frame}", flush=True)
+
     tracks_path = OUT / "tracks.jsonl"
-    with tracks_path.open("w") as f:
+    write_mode = "a" if (RESUME and start_frame > 0) else "w"
+    with tracks_path.open(write_mode) as f:
         frame_idx = 0
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
-            result = detector.predict(frame, conf=CONF, verbose=False)[0]
-            dets, passthrough = detections_from_result(result)
-
-            for track in tracker.update(dets, frame):
-                x1, y1, x2, y2, raw_id, score, cls_id = track[:7]
-                cls_name = result.names.get(int(cls_id), CLASS_NAMES.get(int(cls_id), str(int(cls_id))))
-                obj_id = ids.get_id(cls_name, int(raw_id))
-                if obj_id is None:
-                    continue
-                write_track_record(
-                    f,
-                    TrackRecord(
-                        frame_idx=frame_idx,
-                        obj_id=obj_id,
-                        cls=cls_name,
-                        x1=int(x1),
-                        y1=int(y1),
-                        x2=int(x2),
-                        y2=int(y2),
-                        score=float(score),
-                    ),
-                )
-
-            # ponytail: ball is not stable enough for BoT-SORT; write best raw detections as obj_id=0 for now.
-            for x1, y1, x2, y2, score, cls_name in passthrough:
-                if cls_name == "basketball":
-                    write_track_record(
-                        f,
-                        TrackRecord(frame_idx, 0, cls_name, x1, y1, x2, y2, score),
-                    )
+            if frame_idx < start_frame:
+                frame_idx += 1
+                continue
+            if MAX_FRAMES and (frame_idx - start_frame) >= MAX_FRAMES:
+                print(f"hit MAX_FRAMES={MAX_FRAMES} at frame {frame_idx}", flush=True)
+                break
+            try:
+                if hasattr(detector, "predict"):
+                    result = detector.predict(frame, conf=CONF, verbose=False)[0]
+                    model_names = result.names
+                    if tracker is not None:
+                        dets, passthrough = detections_from_result(result, model_names)
+                        for trk in tracker.update(dets, frame):
+                            x1, y1, x2, y2, raw_id, score, cls_id = trk[:7]
+                            cls_name = model_names.get(int(cls_id), CLASS_NAMES.get(int(cls_id), str(int(cls_id))))
+                            obj_id = ids.get_id(cls_name, int(raw_id))
+                            if obj_id is None:
+                                continue
+                            write_one(f, frame_idx, obj_id, cls_name, int(x1), int(y1), int(x2), int(y2), float(score))
+                        for x1, y1, x2, y2, score, cls_name in passthrough:
+                            if cls_name == "basketball":
+                                write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
+                    else:
+                        _, passthrough = detections_from_result(result, model_names)
+                        for x1, y1, x2, y2, score, cls_name in passthrough:
+                            if cls_name == "basketball":
+                                write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
+                            elif cls_name in TRACKED_CLASSES:
+                                write_one(f, frame_idx, -1, cls_name, x1, y1, x2, y2, score)
+                else:
+                    rfdetr_dets = detector.predict(frame, threshold=CONF)
+                    names = getattr(detector, "class_names", {})
+                    for x1, y1, x2, y2, score, cls_name in detections_from_rfdetr(rfdetr_dets, names):
+                        if cls_name == "basketball":
+                            write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
+                        elif cls_name in TRACKED_CLASSES:
+                            write_one(f, frame_idx, -1, cls_name, x1, y1, x2, y2, score)
+            except Exception as exc:
+                print(f"frame {frame_idx} failed: {exc}", flush=True)
 
             frame_idx += 1
-            if frame_idx % 50 == 0:
-                print(f"frame {frame_idx}", flush=True)
+            if frame_idx % PROGRESS_EVERY == 0:
+                write_progress(OUT, frame_idx, n_total)
+                print(f"frame {frame_idx} / {n_total} gpu={read_gpu_temp()} cpu={read_cpu_temp()}", flush=True)
+                throttle_if_hot()
 
+    write_progress(OUT, frame_idx, n_total)
     cap.release()
-    print(f"tracks -> {tracks_path}")
+    n_rows = sum(1 for _ in tracks_path.open())
+    print(f"tracks -> {tracks_path} (rows={n_rows})", flush=True)
     return 0
 
 
