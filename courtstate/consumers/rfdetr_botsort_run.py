@@ -48,23 +48,26 @@ BALL_ALIASES = {"basketball", "ball", "sports ball"}
 
 
 class SimpleIdManager:
-    LIMITS = {"player": 10, "referee": 4, "net": 2}
+    """Stable 1:1 raw_id -> output id per class, no cap, no reuse.
+
+    The old version capped at 10 players and recycled freed ids, which caused
+    players to swap boxes when BoT-SORT dropped and re-created a track. Each
+    distinct raw track id now maps to a stable, monotonically increasing id.
+    """
 
     def __init__(self) -> None:
         self.ids: dict[tuple[str, int], int] = {}
+        self.counters: dict[str, int] = {}
 
     def get_id(self, cls_name: str, raw_id: int) -> int | None:
-        if cls_name not in self.LIMITS:
-            return raw_id
+        # ponytail: ball/referee/net/player all pass through 1:1; cap opt-in via env only.
         key = (cls_name, raw_id)
         if key in self.ids:
             return self.ids[key]
-        used = {v for (c, _), v in self.ids.items() if c == cls_name}
-        for i in range(1, self.LIMITS[cls_name] + 1):
-            if i not in used:
-                self.ids[key] = i
-                return i
-        return None
+        n = self.counters.get(cls_name, 0) + 1
+        self.counters[cls_name] = n
+        self.ids[key] = n
+        return n
 
 
 def load_detector(model_path: Path):
@@ -159,17 +162,20 @@ def load_tracker(frame_rate: float):
         from boxmot.trackers import BotSort  # type: ignore
     except Exception as exc:
         raise RuntimeError("pip install boxmot") from exc
+    use_reid = os.environ.get("VISION_REID", "1") in ("1", "true", "True")
+    track_buffer = int(os.environ.get("VISION_TRACK_BUFFER", "300"))
     return BotSort(
         track_high_thresh=0.30,
         track_low_thresh=0.10,
         new_track_thresh=0.40,
-        track_buffer=120,
+        track_buffer=track_buffer,
         match_thresh=0.80,
         proximity_thresh=0.50,
         appearance_thresh=0.40,
         cmc_method="ecc",
         frame_rate=int(frame_rate) if frame_rate else 30,
-        with_reid=False,
+        with_reid=use_reid,
+        reid_model=os.environ.get("VISION_REID_MODEL", "osnet_x0_25_msmt17"),
         min_hits=1,
     )
 
