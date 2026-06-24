@@ -169,7 +169,10 @@ def load_tracker(frame_rate: float):
         # ponytail: boxmot 19 wants a ReID instance (object), not a string name.
         # Passing the bare name raised 'str' object has no attribute 'get_features'.
         from boxmot.reid.core.reid import ReID  # type: ignore
-        reid_model = ReID(device=os.environ.get("VISION_DEVICE", "cuda"))
+        # ponytail: CUDA_VISIBLE_DEVICES sometimes gets a bogus "cuda" string from
+        # the parent shell, which makes torch see 0 devices. Normalize to a real id.
+        dev = os.environ.get("VISION_DEVICE", "0")
+        reid_model = ReID(device=dev)
     return BotSort(
         track_high_thresh=0.30,
         track_low_thresh=0.10,
