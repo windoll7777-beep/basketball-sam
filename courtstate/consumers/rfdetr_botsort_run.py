@@ -63,12 +63,10 @@ def load_detector(model_path: Path):
 
 def load_tracker(frame_rate: float):
     try:
-        from boxmot.trackers.botsort.botsort import BotSort
+        from boxmot.trackers import BotSort
     except ImportError as exc:
         raise RuntimeError("pip install boxmot") from exc
     return BotSort(
-        device="cuda:0" if os.environ.get("CUDA_VISIBLE_DEVICES", "") != "" else "cpu",
-        half=True,
         track_high_thresh=0.30,
         track_low_thresh=0.10,
         new_track_thresh=0.40,
@@ -77,7 +75,7 @@ def load_tracker(frame_rate: float):
         proximity_thresh=0.50,
         appearance_thresh=0.40,
         cmc_method="ecc",
-        frame_rate=int(frame_rate or 30),
+        frame_rate=int(frame_rate) if frame_rate else 30,
         with_reid=False,
         min_hits=1,
     )
