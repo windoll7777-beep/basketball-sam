@@ -44,6 +44,7 @@ TEMP_SLEEP = 5.0
 
 CLASS_NAMES = {0: "basketball", 1: "net", 2: "player", 3: "referee"}
 TRACKED_CLASSES = {"player", "referee", "net"}
+BALL_ALIASES = {"basketball", "ball", "sports ball"}
 
 
 class SimpleIdManager:
@@ -324,12 +325,12 @@ def main() -> int:
                                 continue
                             write_one(f, frame_idx, obj_id, cls_name, int(x1), int(y1), int(x2), int(y2), float(score))
                         for x1, y1, x2, y2, score, cls_name in passthrough:
-                            if cls_name == "basketball":
+                            if cls_name in BALL_ALIASES:
                                 write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
                     else:
                         _, passthrough = detections_from_result(result, model_names)
                         for x1, y1, x2, y2, score, cls_name in passthrough:
-                            if cls_name == "basketball":
+                            if cls_name in BALL_ALIASES:
                                 write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
                             elif cls_name in TRACKED_CLASSES:
                                 write_one(f, frame_idx, -1, cls_name, x1, y1, x2, y2, score)
@@ -337,7 +338,7 @@ def main() -> int:
                     rfdetr_dets = detector.predict(frame, threshold=CONF)
                     names = getattr(detector, "class_names", {})
                     for x1, y1, x2, y2, score, cls_name in detections_from_rfdetr(rfdetr_dets, names):
-                        if cls_name == "basketball":
+                        if cls_name in BALL_ALIASES:
                             write_one(f, frame_idx, 0, cls_name, x1, y1, x2, y2, score)
                         elif cls_name in TRACKED_CLASSES:
                             write_one(f, frame_idx, -1, cls_name, x1, y1, x2, y2, score)
