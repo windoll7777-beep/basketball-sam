@@ -164,6 +164,12 @@ def load_tracker(frame_rate: float):
         raise RuntimeError("pip install boxmot") from exc
     use_reid = os.environ.get("VISION_REID", "1") in ("1", "true", "True")
     track_buffer = int(os.environ.get("VISION_TRACK_BUFFER", "300"))
+    reid_model = None
+    if use_reid:
+        # ponytail: boxmot 19 wants a ReID instance (object), not a string name.
+        # Passing the bare name raised 'str' object has no attribute 'get_features'.
+        from boxmot.reid.core.reid import ReID  # type: ignore
+        reid_model = ReID(device=os.environ.get("VISION_DEVICE", "cuda"))
     return BotSort(
         track_high_thresh=0.30,
         track_low_thresh=0.10,
@@ -175,7 +181,7 @@ def load_tracker(frame_rate: float):
         cmc_method="ecc",
         frame_rate=int(frame_rate) if frame_rate else 30,
         with_reid=use_reid,
-        reid_model=os.environ.get("VISION_REID_MODEL", "osnet_x0_25_msmt17"),
+        reid_model=reid_model,
         min_hits=1,
     )
 
