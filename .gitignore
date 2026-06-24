@@ -1,0 +1,23 @@
+# venv
+.venv/
+__pycache__/
+*.pyc
+
+# model weights
+*.pt
+*.safetensors
+*.onnx
+weights/
+hf_cache/
+
+# data + outputs
+*.mp4
+*.mov
+*.avi
+outputs/
+out/
+*.jsonl
+frames/
+
+# courtstate runtime
+.claude/
