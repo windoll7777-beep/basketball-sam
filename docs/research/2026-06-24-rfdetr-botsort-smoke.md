@@ -1,74 +1,70 @@
 # RF-DETR/BoT-SORT Smoke Result
 
-Date: 2026-06-24
+Date: 2026-06-24 (updated)
 Branch: `feat/rfdetr-bytetrack`
 
 ## Goal
 
-Validate that the new `tracks_writer.py` output remains compatible with the existing SAM3 consumer contract in `sam3_tracker.py`.
+Validate that the new `tracks_writer.py` output remains compatible with the existing SAM3 consumer contract in `sam3_tracker.py`, AND that a real basketball-fine-tuned RF-DETR runs end-to-end on the 198 GPU host.
 
-## Real model smoke status
+## Status: ✅ Real model smoke PASSED (2026-06-24)
 
-Blocked before real model inference:
+Run on `198` (RTX 3060 Ti 8GB, torch 2.5.1+cu121):
 
-1. `Basketball_Project` reference clone did not include model weights.
-   - `/tmp/refs/Basketball_Project/models/weights/` contains only `data.yaml`.
-   - The real `last.pt` appears to require Git LFS or was omitted from the public clone.
-2. `ultralytics` install failed due PyPI network/SSL timeout.
+- Model: HF `koppolusameer/rfdetr-basketball-player-ball-referee-detection` (RF-DETR Nano, 120MB safetensors), classes `{0: ball, 1: player, 2: referee}`.
+- Video: `Basketball_Project/input_video/testing.mp4` (698 frames @ 50fps), limited to 60 frames.
+- Tracker: boxmot `BotSort` (frame_rate=50, with_reid=False).
+- GPU temp steady 51-52°C, well under the 80C limit.
+- Output: `runs/smoke_rfdetr_v2/tracks.jsonl`, 595 rows over 60 frames:
+  - `player` 469
+  - `referee` 112
+  - `ball` 14
+- Ball recall low (~23% of frames) — expected: this fine-tune reports low ball mAP; ball is only a few pixels.
 
-Attempted:
+Pulled back to local and verified with `sam3_tracker.load_tracks()`:
+
+```
+581 Det loaded (first run, no ball) → then 595 with ball alias fix
+frames 0-59
+score 0.353 - 0.928
+player tracks: 10 (BoT-SORT IDs stable; players 2/3/4 tracked all 60 frames)
+VALIDATION OK
+```
+
+## Command
 
 ```bash
-.venv/bin/python -m pip install ultralytics
+# on 198
+VISION_VIDEO=input_video/testing.mp4 \
+VISION_MODEL=weights/rfdetr_basketball \
+VISION_OUT_DIR=runs/smoke_rfdetr_v2 \
+VISION_CONF=0.35 VISION_MAX_FRAMES=60 \
+VISION_TEMP_LIMIT_C=75 VISION_GPU_TEMP_LIMIT_C=80 \
+timeout 360 .venv/bin/python courtstate/consumers/rfdetr_botsort_run.py
 ```
 
-Observed:
+## What this proves
 
-```text
-SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol'))
-```
+1. RF-DETR basketball weights + CUDA work on 198 (no CPU fallback).
+2. Full pipeline runs: detect → BoT-SORT → `tracks.jsonl` with temperature throttling + progress checkpoint.
+3. `tracks.jsonl` is fully compatible with the SAM3 consumer (`sam3_tracker.load_tracks`, `by_track`, `filter_class`, `track_lifespan`).
+4. BoT-SORT assigns stable player IDs across frames.
 
-## Schema smoke fallback
+## Earlier blockers (resolved)
 
-Because detector dependencies were unavailable, ran a dependency-light schema smoke using real video frames and synthetic detections.
+1. `Basketball_Project` `.pt` weights not in clone (Git LFS) → switched to HF RF-DETR weights instead.
+2. `ultralytics` local install SSL timeout → moved everything to 198 where pip works.
+3. 198 default torch was cu130 (driver 535 too old) → reinstalled torch 2.5.1+cu121.
+4. boxmot 19 exposes `BotSort` at `boxmot.trackers`, not top-level → fixed import.
+5. RF-DETR class name is `ball`, not `basketball` → added `BALL_ALIASES` set.
 
-Command:
+## Historical: schema-only smoke (pre-198)
 
-```bash
-.venv/bin/python /tmp/smoke_schema.py
-```
-
-Input video:
-
-```text
-/tmp/refs/Basketball_Project/input_video/testing.mp4
-```
-
-Output:
+Before 198 GPU access, validated schema round-trip only, with synthetic detections:
 
 ```text
 video: 698 frames @ 50.0fps
-wrote 2094 records to /tmp/smoke_schema/tracks.jsonl
-loaded 2094 Det objects via sam3_tracker.load_tracks
-frames: 698, avg dets/frame: 3.0
-player tracks: 2
-ball detections: 698
-('player', 1): frames 0-697, count=698
-SCHEMA SMOKE: OK
+wrote 2094 records, loaded 2094 via sam3_tracker.load_tracks, SCHEMA SMOKE: OK
 ```
 
-## What passed
-
-- `tracks_writer.TrackRecord` writes the expected fields.
-- `sam3_tracker.load_tracks()` reads the generated JSONL with no schema errors.
-- `sam3_tracker.by_track()`, `filter_class()`, and `track_lifespan()` work on the generated tracks.
-- Frame continuity and bbox sanity assertions passed.
-
-## What remains
-
-Real detector smoke still needs either:
-
-1. A working model weight (`.pt`) for Basketball_Project or our own RF-DETR/RT-DETR model; and
-2. Installed runtime deps (`ultralytics`, `boxmot`, or `rfdetr`).
-
-Until then, the reproduction path is validated at the schema/consumer boundary, not at the detector accuracy boundary.
+Superseded by the real model smoke above.
