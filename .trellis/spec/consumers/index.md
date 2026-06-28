@@ -34,6 +34,35 @@
 
 ---
 
+## 运行主路决策
+
+### Tracker 选择
+
+`rfdetr_botsort_run.py` 是当前检测 + 追踪主 runner：
+
+| Env | 允许值 | 默认 | 说明 |
+|---|---|---|---|
+| `VISION_TRACKER` | `occluboost` / `botsort` / `boosttrack` / `hybridsort` | `occluboost` | tracker 选择；A/B 时显式设置 |
+| `VISION_REID` | `0` / `1` | `0` | 默认关闭；启用时必须传 ReID 实例，不传字符串名 |
+| `VISION_NOTRACK` | `0` / `1` | `0` | 只检测不追踪，用于隔离 detector 问题 |
+| `VISION_MAX_FRAMES` | int | `0` | `0` 表示全量；smoke 用小值 |
+| `VISION_RESUME` | `0` / `1` | `0` | 断点续跑 |
+
+**Gotcha**：CUDA device 传整数 `0`，不要传字符串 `"cuda"`。`CUDA_VISIBLE_DEVICES=cuda` 会破坏 torch 设备解析。
+
+### supervision 定位
+
+`supervision` 只能作为胶水层 / A/B 工具箱引入，不作为主架构重写触发器：
+
+- `sv.Detections`：可作为 RF-DETR / YOLO / SAM / tracker 中间格式
+- `sv.ByteTrack`：只做 baseline，对照 `occluboost` / `botsort`
+- `sv.InferenceSlicer`：优先用于篮球小目标 recall 实验
+- `sv.PolygonZone` / `sv.LineZone`：等 homography 稳定后再接战术统计
+
+Wrong：一次性把 `overlay_tracks.py`、主 runner、tracks schema 全改成 supervision。
+
+Correct：新增独立 `sv_bytetrack_run.py` 做 smoke；结果稳定后再局部迁移 annotator / slicer。
+
 ## Quality Check
 
 提交前自检：
@@ -41,11 +70,13 @@
 - [ ] 写 jsonl 是否复用 `tracks_writer.TrackRecord`？（不直接用裸 dict 序列化）
 - [ ] 读 jsonl 是否走 `frame_idx` 索引 / `obj_id` 分组？（参见 `sam3_overlay.py:37`、`sam3_overlay.py:55`）
 - [ ] 输入触发方式选择合理？（env vars 用于快速复现，argparse 用于正式运行）
+- [ ] tracker / ReID / no-track / resume 是否通过 env 明确配置？（不要硬编码实验开关）
+- [ ] 若引入 supervision，是否先做独立 A/B 脚本，而不是改主路？
 - [ ] `main()` 返回 `int`，脚本尾部 `sys.exit(main())`（参见 `overlay_tracks.py:94`）
 - [ ] `print()` 是状态行（带 `flush=True`，参见 `sam3_overlay.py:145`），不是调试输出
 - [ ] 所有函数签名带类型注解（参见 `sam3_overlay.py:44`、`tracks_writer.py:9`）
 - [ ] 长路径未硬编码——通过 env / argparse / 默认常量（参见 `overlay_tracks.py:19-22`）
-- [ ] 不引入新的外部依赖除非必要（仓库目前只用 stdlib + cv2 + numpy）
+- [ ] 不引入新的外部依赖除非必要（仓库目前只用 stdlib + cv2 + numpy；supervision 例外也必须先 A/B）
 
 ---
 

@@ -24,9 +24,32 @@ experiments/                          consumers/
 | 子目录 | 行数 | 职责 | 状态 |
 |--------|------|------|------|
 | `sam3_inference/` | 2 | SAM3 推理策略对比（per-frame vs video-predictor） | 实验中 |
-| `sliding_window/` | 7 | patch sliding window 的 7 个版本演进 | 收敛中 |
-| `team_clustering/` | 3 | 队伍聚类工具（full/red/render） | 工具集 |
-| `court_calib/` | 7 | 球场标定实验（CBA/kali 数据 + mask inpaint） | 实验中 |
+| `sliding_window/` | 7 | patch sliding window 的 7 个版本演进；小目标召回候选路线 | 收敛中 |
+| `team_clustering/` | 3 | 队伍聚类工具（full/red/render）；未来输出 `team_id` | 工具集 |
+| `court_calib/` | 7 | 球场标定实验（CBA/kali 数据 + mask inpaint）；homography 前置 | 实验中 |
+
+---
+
+## 跨目录决策
+
+### 小目标 / 球 recall
+
+篮球小目标 recall 低时，优先在 `experiments/sliding_window/` 或独立 supervision A/B 脚本里验证切片方案；不要直接改 `consumers/rfdetr_botsort_run.py` 主路。
+
+升级路径：
+
+1. 实验脚本证明 recall 提升。
+2. 参数收敛到 ≤5 个。
+3. 输出仍兼容 `tracks.jsonl`。
+4. 再迁到 `consumers/`。
+
+### 球队聚类
+
+`team_clustering/` 只能产出队伍属性，不能改变对象类别。未来接入主路时写 `team_id` / `team_score`，不写 `cls=player_red`。
+
+### 战术板依赖
+
+`tactics_board.py` 的可信输出依赖稳定 court keypoints / homography。`court_calib/` 未收敛前，不要在 consumers 里扩大战术统计范围。
 
 ---
 

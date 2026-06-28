@@ -132,6 +132,31 @@ def iter_tracks(path: Path) -> Iterable[dict]:
 4. **全仓 grep 旧字段**——所有读这个字段的代码都要同步
 5. 跑现有测试 `pytest courtstate/consumers/test_tracks_writer.py` 验证向后兼容
 
+### `team_id` 扩展（待实现）
+
+球队聚类接入主路时，禁止直接把 `cls` 改成 `player_red` / `player_blue` 来表达队伍。
+
+正确契约：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `team_id` | `str | None` | 可选；建议值 `red` / `blue` / `unknown`；不影响 `cls=player` |
+| `team_score` | `float | None` | 可选；球队聚类置信度 |
+
+Wrong：
+
+```json
+{"cls":"player_red","obj_id":7}
+```
+
+Correct：
+
+```json
+{"cls":"player","obj_id":7,"team_id":"red","team_score":0.91}
+```
+
+原因：`cls` 表示物体类别，`team_id` 表示队伍属性；混在一起会破坏 tracker / overlay / tactics 的跨层读取。
+
 ---
 
 ## 测试
