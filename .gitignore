@@ -21,3 +21,10 @@ frames/
 
 # courtstate runtime
 .claude/
+
+# OMC / harness session state (regenerated each session)
+.omc/
+
+# harness backups
+*.bak-*
+*.bak
