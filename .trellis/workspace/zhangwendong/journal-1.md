@@ -231,3 +231,21 @@ Trellis 默认会自动 commit journal/archive 改动。在 `config.yaml` 设 `s
 id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是隔靴搔痒。
 
 **保留**: fix_id_swap.py 入仓(代码可复用,当team标签质量达标时可用)。team_cluster改进(特征/更稳)或换视频是前置。
+
+---
+
+## 2026-06-29 号码ReID阶段0实测 — 决定性负结果 (task jersey-number-reid-feasibility)
+
+**实测**: uncertainty-jnr ViT-B SoccerNet ckpt(86%准) → 61个篮球球员crop。
+**结果**: 全样本 pred_score<0.05, uncertainty 0.93-0.99, pred_number集中"1"(瞎猜)。
+**结论**: 免训练路线在本画质完全失效(域差距+分辨率门槛34-58px号区)。
+
+**意义**: 号码ReID"唯一出路"被堵。要突破须(a)篮球微调(高风险,分辨率可能救不回)或(b)换更高清视频源。
+
+**id互换至此三条路全验证**:
+- EWMA(框抖)✅ 但非id问题
+- team聚类(颜色)❌ 20%误判,救不了id互换
+- 号码ReID ❌ 免训练失效
+- 唯一未试:篮球微调号码 / 更高清视频 / 换更强tracker
+
+环境踩坑: albumentations 2.0.8 SIGILL须降1.3.1; predict用PYTHONPATH=src。
