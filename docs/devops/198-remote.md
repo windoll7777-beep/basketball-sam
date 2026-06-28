@@ -61,15 +61,53 @@ GPU 输出 / jsonl / mp4
 
 2. **git pull**（适合 198 已配 `origin` 指向本机局域网裸仓；当前未配，可选未来启用）
 
+## venv 分工
+
+| venv | 用途 | 关键包 |
+|---|---|---|
+| `~/bb_venv` | **RF-DETR / tracker / supervision 主执行环境** | torch 2.6.0+cu124、ultralytics、supervision、boxmot |
+| `~/sam3_venv` | SAM3 person mask 流程（保留） | torch 2.5.1+cu121、opencv-headless |
+| `~/venv` | 旧 ultralytics 环境（弃用，勿用） | torch 2.9.1（CPU bundle）、ultralytics |
+
+RF-DETR / boxmot / supervision 的活**只走 `~/bb_venv`**。
+
 ## 跑任务惯例
 
 ```bash
 SSHPASS='qpw[' sshpass -e ssh bb198 'cd ~/basketball-sam && \
-    source ~/sam3_venv/bin/activate && \
-    python courtstate/consumers/rfdetr_botsort_run.py'
+    ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'
 ```
 
-输出走 `/tmp/`（`198` 上 `/tmp/` 在另一台机里，**不会**回到本机 `~/`）。需要回来就 `rsync 198:/tmp/xxx.jsonl /tmp/`。
+输出走 `/tmp/`（不入仓）。需要回来就 `rsync bb198:/tmp/xxx.jsonl /tmp/`。
+
+**避免并发 SSH**：长任务（装包、跑视频）用 `nohup ... &` 丢到 198 本地后台、SSH 立即返回；否则并发短命令会触发 198 的认证失败（`Permission denied`）。
+
+## A/B smoke（boxmot vs supervision）
+
+同一视频 + 同权重，跑两路 tracker，分别 overlay 对比 ID 漂移 / 球 recall：
+
+```bash
+VIDEO=/tmp/refs/Basketball_Project/input_video/testing.mp4
+MODEL=weights/rfdetr_basketball
+
+# 路 A：boxmot occluboost（主路）
+ssh bb198 "cd ~/basketball-sam && VISION_VIDEO=$VIDEO VISION_MODEL=$MODEL \
+    VISION_OUT_DIR=/tmp/ab_boxmot VISION_MAX_FRAMES=120 VISION_TRACKER=occluboost \
+    ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py"
+
+# 路 B：supervision ByteTrack baseline
+ssh bb198 "cd ~/basketball-sam && VISION_VIDEO=$VIDEO VISION_MODEL=$MODEL \
+    VISION_OUT_DIR=/tmp/ab_sv VISION_MAX_FRAMES=120 \
+    ~/bb_venv/bin/python courtstate/consumers/sv_bytetrack_run.py"
+
+# 两路分别 overlay（本机或 198 均可）
+OVERLAY_VIDEO=$VIDEO OVERLAY_TRACKS=/tmp/ab_boxmot/tracks.jsonl \
+    OVERLAY_OUT=/tmp/overlay_boxmot.mp4 python courtstate/consumers/overlay_tracks.py
+OVERLAY_VIDEO=$VIDEO OVERLAY_TRACKS=/tmp/ab_sv/tracks.jsonl \
+    OVERLAY_OUT=/tmp/overlay_sv.mp4 python courtstate/consumers/overlay_tracks.py
+```
+
+对比口径：同 `VISION_VIDEO` / `VISION_MODEL` / `VISION_CONF` / `VISION_MAX_FRAMES`，只换 tracker。
 
 ## 常用命令速查
 
@@ -77,14 +115,13 @@ SSHPASS='qpw[' sshpass -e ssh bb198 'cd ~/basketball-sam && \
 |---|---|
 | 看 198 状态 | `ssh bb198 'hostname; nvidia-smi \| head -20; df -h /tmp'` |
 | 同步脚本 | `rsync -aH --exclude '.venv' --exclude 'outputs' ./ bb198:~/basketball-sam/` |
-| 拉输出 | `rsync bb198:/tmp/rfdetr_198_tracks.jsonl /tmp/` |
-| 跑 RF-DETR | `ssh bb198 'cd ~/basketball-sam && source ~/sam3_venv/bin/activate && python courtstate/consumers/rfdetr_botsort_run.py'` |
-| 看 venv | `ssh bb198 'ls ~/sam3_venv/bin/python*'` |
-| 跑 smoke | `VISION_MAX_FRAMES=60 VISION_NOTRACK=0 ssh bb198 '...'`（同上加 env） |
+| 拉输出 | `rsync bb198:/tmp/ab_boxmot/tracks.jsonl /tmp/` |
+| 跑 RF-DETR | `ssh bb198 'cd ~/basketball-sam && ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'` |
+| 看 bb_venv 包 | `ssh bb198 '~/bb_venv/bin/pip list \| grep -iE "torch\|supervision\|boxmot\|ultralytics"'` |
 
 ## 风险与边界
 
 - **不要**在 198 上 `git commit` 改动。跑完只产出数据，代码改动回本机。
 - **不要**在 198 上写硬编码 `/Users/d0ng/...` 的脚本。`courtstate/experiments/court_calib/court_with_mask.py:12` 是已知反模式，新脚本不要重蹈。
-- **不要**在 198 上升级 `boxmot` / `torch` 之外大包。需要新依赖先在本机 `.venv` 验证，再同步到 198 venv。
-- 198 上 `~/basketball-sam` 的 `.venv` 不存在（rsync 已 exclude），跑活用 `~/sam3_venv`。
+- **不要**在 198 上随意升级 `bb_venv` 的大包。需要新依赖先在本机 `.venv` 验证，再同步到 `bb_venv`。
+- 198 上 `~/basketball-sam` 不带 `.venv`（rsync 已 exclude），跑活用 `~/bb_venv`（RF-DETR/tracker）或 `~/sam3_venv`（SAM3）。
