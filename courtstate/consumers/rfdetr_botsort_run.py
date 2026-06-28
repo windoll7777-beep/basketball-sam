@@ -5,7 +5,10 @@ Env:
   VISION_MODEL      model weights path (YOLO/RT-DETR/RF-DETR)
   VISION_OUT_DIR    output dir
   VISION_CONF       detection confidence, default 0.30
-  VISION_NO_TRACK   1 to skip BoT-SORT (detection only), default 0
+  VISION_NO_TRACK   1 to skip tracking (detection only), default 0
+  VISION_TRACKER    occluboost (default, best SportsMOT IDF1) | botsort | boosttrack | hybridsort
+  VISION_REID       1 to opt into tracker ReID, default 0
+  VISION_REID_MODEL ReID weights name, default osnet_x1_0_msmt17.pt (boxmot auto-downloads)
   VISION_MAX_FRAMES 0 = all frames, >0 = limit (smoke)
   VISION_RESUME     1 to resume from progress.json if present
 
@@ -158,35 +161,55 @@ class HFRFDetrDetector:
 
 
 def load_tracker(frame_rate: float):
-    try:
-        from boxmot.trackers import BotSort  # type: ignore
-    except Exception as exc:
-        raise RuntimeError("pip install boxmot") from exc
-    use_reid = os.environ.get("VISION_REID", "1") in ("1", "true", "True")
-    track_buffer = int(os.environ.get("VISION_TRACK_BUFFER", "300"))
+    """Build a boxmot tracker. Default OccluBoost (best SportsMOT IDF1, occlusion
+    recovery) — fixes the ID fragmentation BotSort produced. VISION_TRACKER=botsort
+    to fall back. API is identical: tracker.update(dets, img)."""
+    import boxmot.trackers as bt  # type: ignore
+    name = os.environ.get("VISION_TRACKER", "occluboost").lower()
+    tracker_cls = {"occluboost": getattr(bt, "OccluBoost", None),
+                   "botsort": getattr(bt, "BotSort", None),
+                   "boosttrack": getattr(bt, "BoostTrack", None),
+                   "hybridsort": getattr(bt, "HybridSort", None)}.get(name)
+    if tracker_cls is None:
+        raise RuntimeError(f"unknown tracker {name!r}; pip install boxmot")
+    # ponytail: ReID optional. Pass the *backend* (ReID(...).model, has get_features),
+    # not the high-level ReID wrapper (only preprocess/process/postprocess) — the
+    # wrapper raised "'ReID' object has no attribute 'get_features'" every frame.
+    use_reid = os.environ.get("VISION_REID", "0") in ("1", "true", "True")
     reid_model = None
     if use_reid:
-        # ponytail: boxmot 19 wants a ReID instance (object), not a string name.
-        # Passing the bare name raised 'str' object has no attribute 'get_features'.
+        # ponytail: default osnet_x1_0 (stronger discrimination than x0_25) — re-merges players
+        # after occlusion/overlap where IoU association fails. boxmot auto-downloads on first use.
         from boxmot.reid.core.reid import ReID  # type: ignore
-        # ponytail: CUDA_VISIBLE_DEVICES sometimes gets a bogus "cuda" string from
-        # the parent shell, which makes torch see 0 devices. Normalize to a real id.
         dev = os.environ.get("VISION_DEVICE", "0")
-        reid_model = ReID(device=dev)
-    return BotSort(
-        track_high_thresh=0.30,
-        track_low_thresh=0.10,
-        new_track_thresh=0.40,
-        track_buffer=track_buffer,
-        match_thresh=0.80,
-        proximity_thresh=0.50,
-        appearance_thresh=0.40,
-        cmc_method="ecc",
-        frame_rate=int(frame_rate) if frame_rate else 30,
-        with_reid=use_reid,
-        reid_model=reid_model,
-        min_hits=1,
-    )
+        reid_name = os.environ.get("VISION_REID_MODEL", "osnet_x1_0_msmt17.pt")
+        reid_model = ReID(reid_name, device=dev, half=True).model
+    # ponytail: both trackers accept reid_model + frame_rate; rely on their tuned SOTA defaults.
+    # OccluBoost-specific knobs only applied when that tracker is chosen:
+    #   - recovery_appearance_thresh: default 0.99 is so strict the occlusion-recovery pass
+    #     almost never fires; 0.6 actually reconnects fragmented tracklets (needs ReID on).
+    #   - confirm_hits: consecutive hits to confirm a track; 3 kills 1-2 frame ghost tracks.
+    kwargs: dict[str, object] = {"reid_model": reid_model, "frame_rate": int(frame_rate) if frame_rate else 30}
+    if name == "occluboost":
+        # ponytail: overlap → new id → never recovers. Three gates fix it (all need ReID on):
+        #   - recovery_iou_thresh: default 0.1 too strict when KF prediction drifts in fast motion.
+        #   - gta_appearance_thresh: GTA is the ONLY appearance-only (no-IoU) recovery pass that
+        #     reconnects lost tracks after drift — the IoU-gated recovery misses these. Lower it
+        #     so same-jersey players get matched back to their original id.
+        #   - second_pass: extra association round on unmatched dets/trks.
+        kwargs["recovery_appearance_thresh"] = float(os.environ.get("VISION_RECOVERY_THRESH", "0.6"))
+        kwargs["recovery_iou_thresh"] = float(os.environ.get("VISION_RECOVERY_IOU", "0.0"))
+        kwargs["recovery_max_age"] = int(os.environ.get("VISION_RECOVERY_MAX_AGE", "8"))
+        kwargs["tentative_max_age"] = int(os.environ.get("VISION_TENTATIVE_MAX_AGE", "8"))
+        kwargs["gta_appearance_thresh"] = float(os.environ.get("VISION_GTA_THRESH", "0.35"))
+        kwargs["use_second_pass"] = os.environ.get("VISION_SECOND_PASS", "1") in ("1", "true", "True")
+        kwargs["confirm_hits"] = int(os.environ.get("VISION_CONFIRM_HITS", "3"))
+    try:
+        return tracker_cls(**kwargs)
+    except TypeError:
+        return tracker_cls(reid_model=reid_model)
+
+
 
 
 def detections_from_result(result, model_names) -> tuple[np.ndarray, list[tuple[int, int, int, int, float, str]]]:
