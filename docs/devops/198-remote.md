@@ -76,8 +76,16 @@ RF-DETR / boxmot / supervision 的活**只走 `~/bb_venv`**。
 
 ```bash
 ssh bb198 'cd ~/basketball-sam && \
-    ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'
+    taskset -c 0-3 nice -n 10 ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'
 ```
+
+**CPU 限制（强制）**：198 的 CPU（Ryzen 5 7500F）功耗/散热脆弱，跑重活易挂。
+所有跑任务一律加 `taskset -c 0-3 nice -n 10` 前缀：
+- `taskset -c 0-3`：绑核 0-3（4 逻辑核），留 4 核余量给系统
+- `nice -n 10`：降优先级，系统忙时自动让路（不影响 GPU 推理速度）
+
+> GPU 活（RF-DETR/torch 推理）吃 GPU 不吃 CPU，限制 CPU 不影响推理速度；
+> 真正压 CPU 的是视频解码/编码（team_cluster/overlay 逐帧 cv2），这些更要加前缀。
 
 输出走 `/tmp/`（不入仓）。需要回来就 `rsync bb198:/tmp/xxx.jsonl /tmp/`。
 
