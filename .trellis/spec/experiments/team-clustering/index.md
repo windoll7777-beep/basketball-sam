@@ -27,6 +27,22 @@ A/B 对比排查结论（见 journal 2026-06-29）：RF-DETR 只给泛化 `playe
 
 ---
 
+## 实现现状（task 06-29-team-clustering-id-fix）
+
+**已实现** `courtstate/consumers/team_cluster.py`：按帧球衣颜色分类（HSV+LAB + KMeans + 时序投票）。
+- 关键：**calibration 仅用孤立框**（IoU≤0.1），因 44% player 框互相重叠（紧贴/多人框），
+  抓色会混入邻居球衣污染能心。孤立框 calibration 后 ratio 0.73→0.57（接近理想 0.5）。
+- 球衣区域：bbox 上躯干 25-55% 高度 / 30-70% 宽度（内收避开邻居与背景）。
+- 输出 `team_assignment.json`（按帧）+ `tracks_team.jsonl`（加 team 字段）。
+- overlay 扩展支持 team 字段着色（A=红 B=蓝 referee=黄）。
+
+**已知边界**：team clustering **不解决 id 互换**（593 次，tracker 关联层问题）。
+颜色标签跟随 id，id 横跳时标签随之错位。id 互换单立方向（号码 ReID / SAM3 遮挡恢复）。
+
+**可复用价值**：球衣分类是独立能力——可视化、战术板、号码识别队内限定的基础。
+
+---
+
 ## 文件清单
 
 | 文件 | 输入 | 输出 | 用途 |

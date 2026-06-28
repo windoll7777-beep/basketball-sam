@@ -191,3 +191,25 @@ Trellis 默认会自动 commit journal/archive 改动。在 `config.yaml` 设 `s
 5. SAM2/3 mask propagation 抗遮挡(项目已有 sam3_* 脚本,作遮挡恢复辅助)
 
 **落地路径**: Team Clustering(方向1,复用已有雏形)→ 评估队内5v5串号 → 加号码OCR(方向2)→ SAM3遮挡恢复(方向5)
+
+---
+
+## 2026-06-29 Team Clustering 球衣分类 (task 06-29-team-clustering-id-fix)
+
+**实现** `courtstate/consumers/team_cluster.py`:按帧 HSV+LAB + KMeans + 时序投票球衣分类。
+
+**关键调优**:
+- 根因1: 球衣区域抓错(混入背景/邻居) → 内收上躯干 25-55%h/30-70%w
+- 根因2(主因): **44% player 框互相重叠**(紧贴/多人框),抓色混入邻居 → calibration 仅用孤立框(IoU≤0.1)
+- 修复后 ratio 0.73→0.57(接近理想0.5),大部分队区分清
+
+**边界(重要认知)**: team clustering **不解决 id 互换**(593次,tracker关联层)。颜色标签跟随 id,id横跳时标签随之错位。你在视频看到的"框框互换"就是 id switch,team clustering 救不了。
+
+**id 互换的真正解法**(另立方向):
+- 号码 ReID(球衣号码是唯一ID,比颜色可靠)
+- SAM3 遮挡 mask 恢复(项目已有 sam3_* 脚本)
+- 换 tracker 关联策略
+
+**成果价值**: 球衣分类是独立可复用能力(可视化/战术板/号码识别队内限定),不绑死在根治 id 互换上。
+
+**产出**: 198 `/tmp/team_full3`(VOTE_WINDOW=15), NAS `ab_overlay_team3.mp4`

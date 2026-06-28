@@ -41,11 +41,17 @@ def load_by_frame(path: Path) -> dict[int, list[dict]]:
     return by
 
 
-def color_for(obj_id: int, cls: str) -> tuple[int, int, int]:
+def color_for(obj_id: int, cls: str, team: str = "") -> tuple[int, int, int]:
     if cls in ("referee",):
         return REFEREE_COLOR
     if cls in ("ball", "basketball"):
         return BALL_COLOR
+    # ponytail: team-aware colouring (A=red, B=blue) when team clustering output is fed;
+    # falls back to id palette for plain tracks.jsonl without a team field.
+    if team == "A":
+        return (0, 0, 255)  # red (BGR)
+    if team == "B":
+        return (255, 128, 0)  # blue (BGR)
     return PLAYER_PALETTE[obj_id % len(PLAYER_PALETTE)]
 
 
@@ -73,7 +79,10 @@ def main() -> int:
             x1, y1, x2, y2 = d["x1"], d["y1"], d["x2"], d["y2"]
             cls = d["cls"]
             oid = d["obj_id"]
-            col = color_for(oid, cls)
+            team = d.get("team", "")
+            col = color_for(oid, cls, team)
+            if cls == "player" and team:
+                oid = f"{team}{oid}"  # show team prefix when team-clustering output fed
             cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2)
             if cls in ("player", "referee"):
                 label = f"{cls[:3].upper()}{oid}"
