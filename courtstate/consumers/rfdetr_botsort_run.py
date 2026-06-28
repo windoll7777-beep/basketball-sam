@@ -189,7 +189,11 @@ def load_tracker(frame_rate: float):
     #   - recovery_appearance_thresh: default 0.99 is so strict the occlusion-recovery pass
     #     almost never fires; 0.6 actually reconnects fragmented tracklets (needs ReID on).
     #   - confirm_hits: consecutive hits to confirm a track; 3 kills 1-2 frame ghost tracks.
+    # with_reid=True MUST be passed explicitly — boxmot loads the model but leaves ReID
+    # association OFF by default (with_reid=False), so passing reid_model alone is a no-op.
     kwargs: dict[str, object] = {"reid_model": reid_model, "frame_rate": int(frame_rate) if frame_rate else 30}
+    if use_reid:
+        kwargs["with_reid"] = True
     if name == "occluboost":
         # ponytail: overlap → new id → never recovers. Three gates fix it (all need ReID on):
         #   - recovery_iou_thresh: default 0.1 too strict when KF prediction drifts in fast motion.
@@ -204,10 +208,23 @@ def load_tracker(frame_rate: float):
         kwargs["gta_appearance_thresh"] = float(os.environ.get("VISION_GTA_THRESH", "0.35"))
         kwargs["use_second_pass"] = os.environ.get("VISION_SECOND_PASS", "1") in ("1", "true", "True")
         kwargs["confirm_hits"] = int(os.environ.get("VISION_CONFIRM_HITS", "3"))
+        # ponytail: reduce cross-player ID switches during overlap. Higher new_track_thresh
+        # suppresses fragile ghost tracks that steal ids; duplicate_iou_thresh merges two boxes
+        # that latch onto the same player; gta_max_gap lets GTA pull back a switched id over a
+        # longer drift window. All defaults are OccluBoost-tuned; env overrides for experiments.
+        kwargs["new_track_thresh"] = float(os.environ.get("VISION_NEW_TRACK_THRESH", "0.6"))
+        kwargs["duplicate_iou_thresh"] = float(os.environ.get("VISION_DUP_IOU", "0.7"))
+        kwargs["gta_max_gap"] = int(os.environ.get("VISION_GTA_MAX_GAP", "60"))
+        # ponytail: id串号 = 球员交错时IoU关联把号码跟到错的人. ReID嵌入(球衣外观)才能区分
+        # 两个位置交错的球员. lambda_emb_multiplier 放大嵌入权重压过IoU; asso_func=embedding
+        # 让关联直接比较外观而非纯几何. 仅在 ReID 开启时有效.
+        kwargs["lambda_emb_multiplier"] = float(os.environ.get("VISION_LAMBDA_EMB", "1.5"))
+        kwargs["asso_func"] = os.environ.get("VISION_ASSO_FUNC", "iou")
     try:
         return tracker_cls(**kwargs)
     except TypeError:
-        return tracker_cls(reid_model=reid_model)
+        # ponytail: older boxmot signature lacks some kwargs — keep with_reid on so ReID still active.
+        return tracker_cls(reid_model=reid_model, with_reid=use_reid)
 
 
 

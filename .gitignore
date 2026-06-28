@@ -30,3 +30,6 @@ frames/
 # harness backups
 *.bak-*
 *.bak
+
+# macOS
+.DS_Store
