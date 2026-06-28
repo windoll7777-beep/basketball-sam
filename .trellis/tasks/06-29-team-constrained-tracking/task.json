@@ -1,7 +1,7 @@
 {
-  "id": "team-clustering-id-fix",
-  "name": "team-clustering-id-fix",
-  "title": "Team Clustering 球队聚类根治 id 串号",
+  "id": "team-constrained-tracking",
+  "name": "team-constrained-tracking",
+  "title": "team 约束 id 限队内 减跨队互换",
   "description": "",
   "status": "in_progress",
   "dev_type": null,
