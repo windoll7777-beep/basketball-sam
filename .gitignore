@@ -23,7 +23,9 @@ frames/
 .claude/
 
 # OMC / harness session state (regenerated each session)
-.omc/
+# skills/ 是入仓的项目知识；其余 state 每会话重生成，忽略
+.omc/*
+!.omc/skills/
 
 # harness backups
 *.bak-*
