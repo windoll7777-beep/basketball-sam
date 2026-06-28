@@ -19,16 +19,14 @@
 Host bb198
   HostName 192.168.22.198
   User d0ng
-  PreferredAuthentications password
-  PubkeyAuthentication no
+  IdentityFile ~/.ssh/d198_id_ed25519
+  IdentitiesOnly yes
+  PreferredAuthentications publickey
+  PubkeyAuthentication yes
   ServerAliveInterval 30
 ```
 
-非交互访问用 `sshpass`：
-
-```bash
-SSHPASS='qpw[' sshpass -e ssh -o StrictHostKeyChecking=no bb198 '...'
-```
+已配 publickey 免密，直接 `ssh bb198 '...'` 即可，无需 `sshpass`。
 
 ## 数据流向
 
@@ -50,16 +48,19 @@ GPU 输出 / jsonl / mp4
 
 ## 198 上工作副本
 
-198 上 `~/basketball-sam` 是 rsync 过来的历史版本，**不**配置 `origin` 拉取本机。同步方式二选一：
+198 上 `~/basketball-sam` 是 rsync 过来的工作副本，**不**配置 `origin` 拉取本机。同步走 `scripts/sync-to-198.sh`：
 
-1. **rsync 整目录**（推荐，大文件友好）：
+```bash
+./scripts/sync-to-198.sh        # 同步代码/文档到 198
+./scripts/sync-to-198.sh -n     # dry-run，先看会改什么
+```
 
-    ```bash
-    rsync -aH --partial --exclude '.venv' --exclude 'outputs' \
-        /Users/zhangwendong/basketball-sam/ bb198:~/basketball-sam/
-    ```
+脚本做的事：从 git 根 `rsync -az` 到 `bb198:~/basketball-sam/`，排除规则覆盖——
 
-2. **git pull**（适合 198 已配 `origin` 指向本机局域网裸仓；当前未配，可选未来启用）
+- **不同步**（保护 198 执行数据 / 避免回灌）：`.git/ .venv/ __pycache__/ *.pt *.safetensors *.onnx weights/ hf_cache/ outputs/ out/ runs/ frames/ input_video/ *.jsonl *.mp4 *.mov *.avi .claude/ .omc/ .trellis/ *.bak *.bak-*`
+- **同步**：`courtstate/` `docs/` `scripts/` `CLAUDE.md` `AGENTS.md` `.gitignore` 等代码与文档。
+
+> 需要拉 198 产出的数据回本机，反向 `rsync bb198:/tmp/xxx /tmp/`（数据不进仓）。
 
 ## venv 分工
 
@@ -74,7 +75,7 @@ RF-DETR / boxmot / supervision 的活**只走 `~/bb_venv`**。
 ## 跑任务惯例
 
 ```bash
-SSHPASS='qpw[' sshpass -e ssh bb198 'cd ~/basketball-sam && \
+ssh bb198 'cd ~/basketball-sam && \
     ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'
 ```
 
@@ -114,7 +115,7 @@ OVERLAY_VIDEO=$VIDEO OVERLAY_TRACKS=/tmp/ab_sv/tracks.jsonl \
 | 用途 | 命令 |
 |---|---|
 | 看 198 状态 | `ssh bb198 'hostname; nvidia-smi \| head -20; df -h /tmp'` |
-| 同步脚本 | `rsync -aH --exclude '.venv' --exclude 'outputs' ./ bb198:~/basketball-sam/` |
+| 同步脚本 | `./scripts/sync-to-198.sh`（代码/文档 only，保护 198 执行数据） |
 | 拉输出 | `rsync bb198:/tmp/ab_boxmot/tracks.jsonl /tmp/` |
 | 跑 RF-DETR | `ssh bb198 'cd ~/basketball-sam && ~/bb_venv/bin/python courtstate/consumers/rfdetr_botsort_run.py'` |
 | 看 bb_venv 包 | `ssh bb198 '~/bb_venv/bin/pip list \| grep -iE "torch\|supervision\|boxmot\|ultralytics"'` |
