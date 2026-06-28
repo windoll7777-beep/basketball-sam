@@ -61,6 +61,8 @@ max_journal_lines: 2000
 packages:
   consumers:
     path: courtstate/consumers
+  experiments:
+    path: courtstate/experiments
 #   frontend:
 #     path: packages/frontend
 #   backend:
