@@ -137,3 +137,57 @@ Trellis 默认会自动 commit journal/archive 改动。在 `config.yaml` 设 `s
 ### Next Steps
 
 - None - task complete
+
+---
+
+## 2026-06-29 A/B 对比 ByteTrack vs BoT-SORT (task 06-29-ab-bytetrack-botsort)
+
+**口径**: 固定 RF-DETR(weights/rfdetr_basketball) + cba_test1.mov + conf 0.30,只换 tracker。
+- A = rfdetr_botsort_run.py → 实际跑出 **BoostTrack**(boxmot 默认,非 occluboost)
+- B = sv_bytetrack_run.py → supervision **ByteTrack**
+
+**结果**(全量 913 帧,198 bb_venv):
+
+| 指标 | A BoostTrack | B ByteTrack |
+|------|-------------|-------------|
+| id 数 | **125** | 169 |
+| 连续度均值 | **0.65** | 0.45 |
+| 连续度中位 | **0.82** | 0.30 |
+| 短命(<5帧) | 26% | 15% |
+
+**结论**: **BoostTrack(A)更稳** — id 少 44 个,连续度中位 0.82 vs 0.30(碾压)。ByteTrack 连续度中位 0.30 是硬伤:频繁丢 id 重分配。验证了 e018/主路默认 boxmot 的决策。
+
+**注意**: supervision.ByteTrack v0.28 已 deprecated,v0.30 移除。
+
+**产出**: 198 /tmp/ab_a_botsort_full + ab_b_bytetrack_full(待 overlay + 是否拉回)
+
+---
+
+## 2026-06-29 串号排查 + 2025 SOTA 调研 (续 task 06-29-ab-bytetrack-botsort)
+
+### 框抖动 vs id 串号 — 两个独立问题
+1. **框抖动**: RF-DETR 每帧检测框位置/尺寸不稳 → EWMA 平滑(`smooth_tracks.py`, alpha=0.2 跳变>120px 重置)。**已解决**
+2. **id 串号**: 球员交错时 IoU 关联把号码跟到错的人 → tracker 参数调到天花板
+
+### 串号排查全过程 (4 轮参数实验,基线 exp2 conf0.5)
+| 实验 | 串号次数 | 长命id | 结论 |
+|------|---------|--------|------|
+| exp1 conf0.3 | 546 | 10 | 低分噪声框多 |
+| **exp2 conf0.5** | **339** | **11** | ✅ 参数最优 |
+| exp3 收紧new_track/dup_iou | 358 | 10 | 负优化 |
+| exp4 更松recovery | 372 | 9 | 负优化(误合并) |
+| exp5 lambda_emb=3.0 | 365 | 8 | ReID权重过高负优化 |
+
+**结论**: 串号 339 是参数天花板。根因 = RF-DETR 只给泛化 player 类,无球队/号码信息,纯 IoU+通用osnet ReID 无法区分交错的相似球员。
+
+### 关键 bug 修复 (本次)
+`rfdetr_botsort_run.py` ReID 死开关: 传了 reid_model 但漏 `with_reid=True`(boxmot 默认 False)。修复后长命id 6→11。
+
+### 2025 SOTA 调研结论 (减串号突破方向,按ROI)
+1. **Team Clustering(最务实)** — KMeans 球衣HSV/LAB颜色聚类,id限队内。参考 [football_analytics_cv](https://github.com/Smithaker10/football_analytics_cv) `team_classifier.py`(取上躯干15-60%高度做特征)。**项目已有 `experiments/team-clustering/` 雏形(player_red/player_blue 类)**
+2. **Jersey Number OCR** — [CVPRW2025 uncertainty-jnr](https://github.com/lukaszgrad/uncertainty-jnr) 85.62% tracklet准确率;[篮球号码数据集](https://universe.roboflow.com/roboflow-jvuq/basketball-jersey-numbers-ocr)
+3. 专用球员ReID(替osnet): [jersey-number-pipeline](https://github.com/mkoshkina/jersey-number-pipeline) 的 Centroid-ReID
+4. [roboflow/trackers](https://github.com/roboflow/trackers) RF-DETR官方栈(工程更顺,不解决根因)
+5. SAM2/3 mask propagation 抗遮挡(项目已有 sam3_* 脚本,作遮挡恢复辅助)
+
+**落地路径**: Team Clustering(方向1,复用已有雏形)→ 评估队内5v5串号 → 加号码OCR(方向2)→ SAM3遮挡恢复(方向5)

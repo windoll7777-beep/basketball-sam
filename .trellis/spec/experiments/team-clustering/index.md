@@ -4,6 +4,29 @@
 
 ---
 
+## 战略定位：减串号的核心手段（2025 SOTA 调研结论）
+
+球队聚类不只是可视化——它是 **解决 tracker id 串号的根本手段**。
+A/B 对比排查结论（见 journal 2026-06-29）：RF-DETR 只给泛化 `player` 类，
+球员交错时纯 IoU+osnet ReID 无法区分相似球员，**串号卡在 339 次/913帧（参数天花板）**。
+给 player 打上队伍标签后，id 关联限定在队内（5v5），跨队天然不串 → 直接砍掉跨队串号。
+
+**已有雏形**：`player_red` / `player_blue` cls 区分（见 `make_red_sheet.py`）。
+
+### 突破方向（按 ROI，2024-2025 参考）
+1. **Team Clustering（本目录，最务实）** — KMeans 球衣 HSV/LAB 颜色聚类。
+   参考 [football_analytics_cv/team_classifier.py](https://github.com/Smithaker10/football_analytics_cv)：
+   取球员上躯干（15%-60% 高度）球衣区域做特征，避开号码/裤子；时序投票防闪烁。
+2. **Jersey Number OCR** — 号码是唯一 ID，比颜色可靠。
+   [CVPRW2025 uncertainty-jnr](https://github.com/lukaszgrad/uncertainty-jnr) 85.62% tracklet 准确率；
+   [篮球号码 OCR 数据集](https://universe.roboflow.com/roboflow-jvuq/basketball-jersey-numbers-ocr)。
+3. **专用球员 ReID**（替 osnet）— [jersey-number-pipeline](https://github.com/mkoshkina/jersey-number-pipeline) 的 Centroid-ReID。
+4. **SAM3 mask 恢复**（项目已有 `sam3_*` 脚本）— 遮挡时 mask propagation 辅助，仍需配合本目录聚类。
+
+**落地顺序**：方向1（复用本目录雏形）→ 评估队内 5v5 串号 → 方向2 号码 OCR → 方向4 SAM3 恢复。
+
+---
+
 ## 文件清单
 
 | 文件 | 输入 | 输出 | 用途 |
