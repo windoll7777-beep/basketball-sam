@@ -265,3 +265,22 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 
 **结论**: 接受id互换现状。根治需(任一): 自标注数据微调/换高清视频/换tracker关联,均大投入。
 保留代码(smooth_tracks/team_cluster/fix_id_swap)作可复用资产。
+
+---
+
+## 2026-06-29 YOLO-pose 场地标定 — 阶段2 gate 未通过 (task yolo-pose-court-calib)
+
+**数据突破**: reloc2 篮球场地关键点数据集(1468张,18点)成功下载 — id互换调研中首条数据门槛被打破的路。
+**训练成功**: YOLO-pose (Pose mAP50 0.977), cba_test1 检测到关键点(域适配成功)。
+**阶段2 失败**: 关键点算 homography 不稳。
+- 单点x抖动35-198px(区域对不精准), 四点形状稳(3-6%)
+- 但 H 中位抖动 0.95-15(需<0.05), 球员场地距离 CV 341%(比CourtDetector 256%还差)
+- 主因: 球员跑出4点覆盖区(x324-1234 vs 框365-828), H外推误差爆炸
+
+**核心认知**: 形状稳≠H稳。4点最小homography对抖动过敏, 多点RANSAC被乱点带偏。
+关键点"区域对不精准"在算H时放大, 球员出框外推更放大。
+
+**这条路与CourtDetector同病**: 关键点精度不足以稳定约束H。reloc2标注区域级不精准是根因。
+保留 court_keypoint_calib.py + best.pt, 精度提升时可复用。
+
+**id互换全线收敛**: EWMA✅框抖 / team聚类❌ / 号码ReID❌ / 号码微调❌数据卡 / 场地标定(YOLO-pose)❌精度卡 / 场地标定(CourtDetector)❌60%帧飞。当前条件无解,需更高清视频或更精标注。
