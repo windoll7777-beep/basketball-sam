@@ -284,3 +284,30 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 保留 court_keypoint_calib.py + best.pt, 精度提升时可复用。
 
 **id互换全线收敛**: EWMA✅框抖 / team聚类❌ / 号码ReID❌ / 号码微调❌数据卡 / 场地标定(YOLO-pose)❌精度卡 / 场地标定(CourtDetector)❌60%帧飞。当前条件无解,需更高清视频或更精标注。
+
+---
+
+## 2026-06-30 成熟视频追踪方案调研 — 结论 (task mature-tracking-solutions-research)
+
+**核心**: 没现成成熟方案能直接消灭 player id switch。所有篮球/体育 repo 的 tracking 层都在用同一批通用 tracker (ByteTrack/DeepSORT/BoT-SORT),id switch 是关联算法结构性盲区,换 repo 绕不开。三条负结果 (team/号码/场地) 在这些 repo 里同样无解。
+
+**验证过的 repo (gh 活跃度交叉确认)**:
+- abdullahtarek/basketball_analysis (173★) — 你架构的成熟版镜像 (YOLO+ByteTrack+keypoint+homography+team+possession)。方向对,但 tracker 同 ByteTrack,id 天花板一致。可抄 possession/speed/distance。
+- RoyFerguson0/basketball-analytics (1★) — YOLO-pose keypoint 思路来源,已用过 (阶段1过/阶段2挂)。
+- SoccerNet/sn-tracking (101★) — 提供标准评测协议 (HOTA/IDF1/IDsw),不是 tracker。
+
+**通用 tracker 增量排序**:
+- OC-SORT (1113★) — boxmot 已收录,切 `VISION_TRACKER=ocsort` 即可对照,成本最低。观测中心+OOS 抗遮挡。
+- Hybrid-SORT (AAAI2024, 263★) — 抗遮挡+相机运动,对症。boxmot 未收录需自接。
+- StrongSORT (941★) — 外观+EMA+AFLink,但我 ReID 权重弱 (OSNet 足球域),外观层未必救回。
+- BoT-SORT/ByteTrack — 已在用 / baseline。
+
+**关键缺口**: 一直缺定量评测 (id switch 只能"看着乱")。下一步应先建 HOTA/IDsw 评测脚本,把视觉判断变硬指标,再定哪个 tracker 真有增量。
+
+**下一步建议 (按性价比)**:
+1. boxmot tracker 大轮 A/B + 上定量指标 (ocsort/botsort/occluboost/boost/strongsort)
+2. Hybrid-SORT 自接 (抗遮挡+相机运动)
+3. 抄 abdullahtarek 分析层 (改善指标不解决 id)
+4. 放弃: 场地约束/号码 ReID/team 修 id (三条全负)
+
+**环境**: firecrawl_search/WebSearch 当日全挂,改 gh API + README 验证,结论可靠。

@@ -6,6 +6,14 @@
 
 ## 战略定位：减串号的核心手段（2025 SOTA 调研结论）
 
+> ⚠️ **2026-06-30 更新（成熟方案调研，task mature-tracking-solutions-research）**：
+> "team clustering 是减串号根本手段"已**被实测推翻**——见下方"已知边界"。
+> 全量调研结论：所有篮球/体育 repo 的 tracking 层都用通用 tracker（ByteTrack/DeepSORT/BoT-SORT），
+> id switch 是关联算法结构性盲区，换 repo 绕不开；三条减串号路（team/号码/场地）已**全部验证为负**。
+> 真正增量在 **tracker 主路替代（OC-SORT boxmot 已收录/Hybrid-SORT 自接）+ 定量评测（HOTA/IDF1/IDsw）**。
+> 详见 `journal-1.md` 2026-06-30 段 + `.trellis/tasks/06-30-mature-tracking-solutions-research/research/candidates.md`。
+> team clustering 的正确定位是**独立球衣分类能力**（可视化/战术板/号码识别队内限定基础），**非 id 互换解法**。
+
 球队聚类不只是可视化——它是 **解决 tracker id 串号的根本手段**。
 A/B 对比排查结论（见 journal 2026-06-29）：RF-DETR 只给泛化 `player` 类，
 球员交错时纯 IoU+osnet ReID 无法区分相似球员，**串号卡在 339 次/913帧（参数天花板）**。
