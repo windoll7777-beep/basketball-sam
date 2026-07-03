@@ -311,3 +311,37 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 4. 放弃: 场地约束/号码 ReID/team 修 id (三条全负)
 
 **环境**: firecrawl_search/WebSearch 当日全挂,改 gh API + README 验证,结论可靠。
+
+---
+
+## 2026-07-03 号码识别 6 路穷尽验证 — 彻底负结果 (task jersey-number-temporal-voting)
+
+**起因**: 6-29 免训练号码 ReID 失效后,本次重试,赌"tracklet 时序投票"能救单帧噪声。
+
+**Phase 0 诊断** (ocr_diagnose.py + ocr_aggregate.py): uncertainty-jnr ViT-B 对 5 个长 tracklet 逐帧 OCR,全 pred 坍缩到 "1",score<0.1。整框版偶有"id36→9/id70→25"信号,但**裁成号码区后信号消失** —— 证明整框的"信号"是模型对外观(球衣色)的伪相关,不是真认号码。
+
+**Phase 1 多帧叠加** (multiframe_enhance.py, ECC 对齐+均值融合, 30 帧): score 不升反 uncertainty 升到 0.9996。**多帧降噪把"糊"平均得更干净,但补不出缺失的笔画信息**。
+
+**Phase 2 单帧兜底** (enhance_ocr.py):
+- 锐化 (LANCZOS+Unsharp): score 0.010,无效
+- Real-ESRGAN ×4 超分: score 0.010,M3 评"像皮肤/织物纹理,看不到数字" —— AI 超分只平滑像素,补不出真实笔画
+
+**Phase 2+ VLM** (MiniMax-M3, 走 ~/.hermes/.env 的 MINIMAX_CN_API_KEY):
+- 单图: "看不清"
+- 5 图同球员: 诚实承认"笔画被横向运动模糊拉成条纹,无法辨认"
+- **新认知**: 号码糊不只因分辨率低,还因**运动模糊**叠加
+
+**去模糊验证** (cv2 维纳反卷积, 水平运动核 L15/21/31): **有害**。不同核长给出"9/23/33"完全不同号码,L31 涨到"中把握猜33" —— 反卷积振铃伪影把噪声放大成假笔画轮廓,M3 顺着假象乱猜,比"看不清"更坏(虚假自信)。
+
+**NAFNet 死磕未成**: 权重仅在 OpenXLab 需登录,HF 镜像无。但按维纳反卷积已显示"假信号骗过 VLM"的模式,NAFNet 对号码文字大概率也是"看起来清楚数字仍脑补",ROI 极低,主动放弃。
+
+**根因双重且不可逆**: ①号码区 20-40px 分辨率不足 ②运动模糊拖影叠加。信号在原图物理性缺失,任何模型(专用OCR/AI超分/大VLM/去模糊)都补不出。
+
+**6 路全负汇总**: 免训练OCR❌ / 多帧叠加❌ / 锐化❌ / Real-ESRGAN超分❌ / MiniMax-M3(单图/多图)❌ / 维纳去模糊❌(有害)。
+
+**保留代码** (courtstate/experiments/jersey_number/): ocr_diagnose.py / ocr_aggregate.py / multiframe_enhance.py / enhance_ocr.py —— 可复用,换高清源或自标注微调时能直接跑。
+
+**唯一出路 (均已排除或未试)**: 换高清视频源(用户称现实源不现实) / 自标注篮球号码微调专用OCR(760张数据卡死)。
+
+**结论**: 号码识别在当前视频分辨率下实锤无解。转 HOTA 定量评测(需先标 300 帧 GT),把"串号"从肉眼变硬指标。
+
