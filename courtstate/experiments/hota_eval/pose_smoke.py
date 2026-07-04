@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 VIDEO = Path(os.environ.get("POSE_VIDEO", "/tmp/hota_annot/cba_test3.mp4"))
 FRAME = int(os.environ.get("POSE_FRAME", "50"))
@@ -62,7 +63,7 @@ def main() -> int:
             quad = [(int(kpts[i][0]), int(kpts[i][1])) for i in (ls, rs, rhip, lhip)
                     if not (kpts[i][0] == 0 and kpts[i][1] == 0)]
             if len(quad) == 4:
-                cv2.polylines(frame, [np(quad)], True, (0, 0, 255), 3)
+                cv2.polylines(frame, [np.array(quad, dtype=np.int32)], True, (0, 0, 255), 3)
     # 画 detection 框
     if res.boxes is not None:
         for b in res.boxes:
@@ -71,11 +72,6 @@ def main() -> int:
     cv2.imwrite(str(OUT), frame)
     print(f"wrote {OUT} persons={n_person}", flush=True)
     return 0
-
-
-def np(quad):
-    import numpy
-    return numpy.array(quad, dtype=numpy.int32)
 
 
 if __name__ == "__main__":
