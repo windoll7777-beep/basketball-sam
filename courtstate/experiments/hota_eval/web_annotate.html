@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOTA 球衣号标注</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111827;
+      --panel: #1f2937;
+      --muted: #9ca3af;
+      --line: #374151;
+      --accent: #2563eb;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: #f9fafb;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: minmax(640px, 1fr) 380px;
+      min-height: 100vh;
+    }
+    .stage, .side { padding: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .topbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .topbar input[type="file"] { max-width: 220px; }
+    button, .file-label {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+      font: inherit;
+    }
+    button.secondary, .file-label.secondary { background: #4b5563; }
+    button.danger { background: var(--danger); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .file-label { display: inline-block; }
+    .file-label input { display: none; }
+    .viewer {
+      position: relative;
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      border-radius: 12px;
+      background: black;
+    }
+    video, canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      cursor: crosshair;
+    }
+    .side {
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .muted { color: var(--muted); font-size: 14px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .stat {
+      background: rgba(255,255,255,0.03);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 14px;
+    }
+    .selected {
+      border: 1px solid var(--accent);
+      background: rgba(37, 99, 235, 0.12);
+    }
+    .jersey-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      max-height: 420px;
+      overflow: auto;
+      margin-top: 10px;
+    }
+    .jersey-grid button {
+      padding: 10px 0;
+      background: #374151;
+    }
+    .log {
+      max-height: 280px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .log-item {
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding-bottom: 6px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="stage">
+      <div class="topbar">
+        <label class="file-label">
+          载入视频
+          <input id="videoFile" type="file" accept="video/*" />
+        </label>
+        <label class="file-label secondary">
+          载入 tracks_window.json
+          <input id="tracksFile" type="file" accept="application/json" />
+        </label>
+        <label class="file-label secondary">
+          载入 roster.json（可选）
+          <input id="rosterFile" type="file" accept="application/json" />
+        </label>
+        <button id="playBtn" class="secondary" disabled>播放/暂停</button>
+        <button id="prevBtn" class="secondary" disabled>前一帧</button>
+        <button id="nextBtn" class="secondary" disabled>后一帧</button>
+        <button id="exportJsonBtn" disabled>导出 JSON</button>
+        <button id="exportCsvBtn" disabled>导出 CSV</button>
+      </div>
+      <div class="card viewer">
+        <video id="video" playsinline></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div><strong>使用方法</strong></div>
+        <div class="muted">先载入 `review.mp4` 和 `tracks_window.json`。播放到想看的帧，直接点框，再点右侧球衣号。你只管认号，不用改框。</div>
+      </div>
+    </section>
+    <aside class="side">
+      <div class="card">
+        <div><strong>当前状态</strong></div>
+        <div class="stats">
+          <div class="stat"><div class="muted">视频</div><div id="videoName">未载入</div></div>
+          <div class="stat"><div class="muted">轨迹</div><div id="tracksName">未载入</div></div>
+          <div class="stat"><div class="muted">当前帧</div><div id="frameText">-</div></div>
+          <div class="stat"><div class="muted">已标注</div><div id="labelCount">0</div></div>
+          <div class="stat"><div class="muted">队伍模式</div><div id="teamMode">未知</div></div>
+          <div class="stat"><div class="muted">当前队伍</div><div id="teamText">-</div></div>
+          <div class="stat"><div class="muted">名单</div><div id="rosterName">未载入</div></div>
+          <div class="stat"><div class="muted">名单内候选</div><div id="rosterHint">全部</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div><strong>说明</strong></div>
+        <div class="muted">红框=A 队，蓝框=B 队。已尽量只在同队内做重复框去重，避免把两队挤在一起的人误删。</div>
+      </div>
+
+      <div class="card selected">
+        <div><strong>当前选中</strong></div>
+        <div id="selectedText">先点一个框</div>
+        <button id="clearCurrentBtn" class="danger" disabled style="margin-top:10px;">删除当前帧这条标注</button>
+        <div class="jersey-grid" id="jerseyGrid"></div>
+      </div>
+      <div class="card">
+        <div><strong>最近标注</strong></div>
+        <div class="log" id="log"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const state = {
+      videoUrl: null,
+      tracks: null,
+      framesByClip: new Map(),
+      labels: [],
+      selected: null,
+      fps: 25,
+      roster: null,
+    };
+
+    const els = {
+      video: document.getElementById('video'),
+      overlay: document.getElementById('overlay'),
+      videoFile: document.getElementById('videoFile'),
+      tracksFile: document.getElementById('tracksFile'),
+      playBtn: document.getElementById('playBtn'),
+      prevBtn: document.getElementById('prevBtn'),
+      nextBtn: document.getElementById('nextBtn'),
+      exportJsonBtn: document.getElementById('exportJsonBtn'),
+      exportCsvBtn: document.getElementById('exportCsvBtn'),
+      clearCurrentBtn: document.getElementById('clearCurrentBtn'),
+      videoName: document.getElementById('videoName'),
+      tracksName: document.getElementById('tracksName'),
+      frameText: document.getElementById('frameText'),
+      labelCount: document.getElementById('labelCount'),
+      teamMode: document.getElementById('teamMode'),
+      teamText: document.getElementById('teamText'),
+      rosterFile: document.getElementById('rosterFile'),
+      rosterName: document.getElementById('rosterName'),
+      rosterHint: document.getElementById('rosterHint'),
+      selectedText: document.getElementById('selectedText'),
+      jerseyGrid: document.getElementById('jerseyGrid'),
+      log: document.getElementById('log'),
+    };
+
+    function currentClipFrame() {
+      return Math.max(0, Math.round(els.video.currentTime * state.fps));
+    }
+
+    function currentFrameRows() {
+      if (!state.tracks) return [];
+      return state.framesByClip.get(currentClipFrame()) || [];
+    }
+
+    function currentFrameAbs() {
+      if (!state.tracks) return null;
+      return state.tracks.start_frame + currentClipFrame();
+    }
+
+    function syncCanvas() {
+      const rect = els.video.getBoundingClientRect();
+      els.overlay.width = rect.width;
+      els.overlay.height = rect.height;
+      draw();
+    }
+
+    function scaleRow(row) {
+      const vw = els.video.videoWidth || 1;
+      const vh = els.video.videoHeight || 1;
+      return {
+        ...row,
+        sx1: row.x1 * els.overlay.width / vw,
+        sy1: row.y1 * els.overlay.height / vh,
+        sx2: row.x2 * els.overlay.width / vw,
+        sy2: row.y2 * els.overlay.height / vh,
+      };
+    }
+
+    function draw() {
+      const ctx = els.overlay.getContext('2d');
+      ctx.clearRect(0, 0, els.overlay.width, els.overlay.height);
+      const rows = currentFrameRows().map(scaleRow);
+      for (const row of rows) {
+        const selected = state.selected && state.selected.obj_id === row.obj_id;
+        ctx.strokeStyle = `rgb(${row.color.join(',')})`;
+        ctx.lineWidth = selected ? 4 : 2;
+        ctx.strokeRect(row.sx1, row.sy1, row.sx2 - row.sx1, row.sy2 - row.sy1);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillRect(row.sx1, Math.max(0, row.sy1 - 22), 52, 20);
+        ctx.fillStyle = '#000';
+        ctx.font = '14px sans-serif';
+        ctx.fillText(row.label, row.sx1 + 4, Math.max(14, row.sy1 - 7));
+      }
+      const absFrame = currentFrameAbs();
+      els.frameText.textContent = absFrame === null ? '-' : `${absFrame + 1} / clip ${currentClipFrame() + 1}`;
+    }
+
+    function enableControls() {
+      const ready = !!state.videoUrl && !!state.tracks;
+      els.playBtn.disabled = !ready;
+      els.prevBtn.disabled = !ready;
+      els.nextBtn.disabled = !ready;
+      els.exportJsonBtn.disabled = !ready;
+      els.exportCsvBtn.disabled = !ready;
+    }
+
+    function updateSelectedText() {
+      if (!state.selected) {
+        els.selectedText.textContent = '先点一个框';
+        els.teamText.textContent = '-';
+        els.clearCurrentBtn.disabled = true;
+        return;
+      }
+      const absFrame = currentFrameAbs();
+      const team = state.selected.team || '未分队';
+      els.selectedText.textContent = `${state.selected.label} · 当前帧 ${absFrame + 1}`;
+      els.teamText.textContent = team;
+      const exists = state.labels.some((item) => item.frame_idx === absFrame && item.obj_id === state.selected.obj_id);
+      els.clearCurrentBtn.disabled = !exists;
+    }
+
+    function updateLog() {
+      els.labelCount.textContent = String(state.labels.length);
+      els.log.innerHTML = '';
+      for (const item of [...state.labels].slice(-20).reverse()) {
+        const div = document.createElement('div');
+        div.className = 'log-item';
+        div.innerHTML = `<code>frame=${item.frame_idx + 1} ${item.label} -> #${item.jersey_number}</code>`;
+        els.log.appendChild(div);
+      }
+      updateSelectedText();
+    }
+
+    function upsertLabel(jerseyNumber) {
+      if (!state.selected || currentFrameAbs() === null) return;
+      const inRoster = (() => {
+        if (!state.roster || !state.selected.team) return true;
+        const allowed = rosterForTeam(state.selected.team) || [];
+        return allowed.includes(jerseyNumber);
+      })();
+      if (!inRoster) {
+        const btn = els.jerseyGrid.querySelector(`button[data-num="${jerseyNumber}"]`);
+        flashOffRoster(btn);
+      }
+      const frameIdx = currentFrameAbs();
+      const entry = {
+        frame_idx: frameIdx,
+        clip_frame: currentClipFrame(),
+        obj_id: state.selected.obj_id,
+        team: state.selected.team || '',
+        label: state.selected.label,
+        jersey_number: jerseyNumber,
+      };
+      const idx = state.labels.findIndex((item) => item.frame_idx === entry.frame_idx && item.obj_id === entry.obj_id);
+      if (idx >= 0) state.labels[idx] = entry;
+      else state.labels.push(entry);
+      updateLog();
+    }
+
+    function deleteCurrentLabel() {
+      if (!state.selected || currentFrameAbs() === null) return;
+      const frameIdx = currentFrameAbs();
+      state.labels = state.labels.filter((item) => !(item.frame_idx === frameIdx && item.obj_id === state.selected.obj_id));
+      updateLog();
+    }
+
+    function download(name, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportJson() {
+      const payload = {
+        start_frame: state.tracks?.start_frame,
+        end_frame: state.tracks?.end_frame,
+        labels: state.labels,
+      };
+      download('jersey_labels.json', JSON.stringify(payload, null, 2), 'application/json');
+    }
+
+    function exportCsv() {
+      const rows = ['frame_idx,clip_frame,obj_id,team,label,jersey_number'];
+      for (const item of state.labels) {
+        rows.push([item.frame_idx, item.clip_frame, item.obj_id, item.team || '', item.label, item.jersey_number].join(','));
+      }
+      download('jersey_labels.csv', rows.join('\n'), 'text/csv;charset=utf-8');
+    }
+
+    function loadTracksText(text, name) {
+      const payload = JSON.parse(text);
+      state.tracks = payload;
+      state.framesByClip = new Map(payload.frames.map((frame) => [frame.clip_frame, frame.rows]));
+      els.tracksName.textContent = name;
+      els.teamMode.textContent = payload.team_aware ? 'A/B 分队' : '未分队';
+      updateSelectedText();
+      enableControls();
+      draw();
+    }
+
+    function handleCanvasClick(event) {
+      if (!state.tracks) return;
+      const rect = els.overlay.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const hit = currentFrameRows()
+        .map(scaleRow)
+        .find((row) => x >= row.sx1 && x <= row.sx2 && y >= row.sy1 && y <= row.sy2);
+      state.selected = hit ? { obj_id: hit.obj_id, team: hit.team || '', label: hit.label } : null;
+      refreshRosterHint();
+      updateSelectedText();
+      draw();
+    }
+
+    function stepFrame(delta) {
+      if (!state.videoUrl) return;
+      els.video.pause();
+      els.video.currentTime = Math.max(0, els.video.currentTime + delta / state.fps);
+    }
+
+    function buildJerseyButtons() {
+      for (let i = 0; i <= 99; i += 1) {
+        const btn = document.createElement('button');
+        btn.dataset.num = String(i);
+        btn.textContent = String(i);
+        btn.type = 'button';
+        btn.addEventListener('click', () => upsertLabel(i));
+        els.jerseyGrid.appendChild(btn);
+      }
+    }
+
+    function rosterForTeam(team) {
+      if (!state.roster) return null;
+      const list = state.roster[team];
+      return Array.isArray(list) ? list : null;
+    }
+
+    function refreshRosterHint() {
+      const team = state.selected ? state.selected.team : '';
+      if (!state.roster) {
+        els.rosterHint.textContent = '全部';
+      } else if (!team) {
+        els.rosterHint.textContent = '未选框';
+      } else {
+        const list = rosterForTeam(team) || [];
+        els.rosterHint.textContent = list.length ? list.join(',') : '空';
+      }
+      els.jerseyGrid.querySelectorAll('button').forEach((btn) => {
+        const num = Number(btn.dataset.num);
+        if (!state.roster || !state.selected || !state.selected.team) {
+          btn.style.opacity = '1';
+          btn.style.outline = '';
+          return;
+        }
+        const allowed = rosterForTeam(state.selected.team) || [];
+        const inList = allowed.includes(num);
+        btn.style.opacity = inList ? '1' : '0.25';
+        btn.style.outline = inList ? '2px solid #22c55e' : '';
+      });
+    }
+
+    function flashOffRoster(btn) {
+      if (!btn) return;
+      const old = btn.style.background;
+      btn.style.background = '#dc2626';
+      setTimeout(() => { btn.style.background = old; }, 250);
+    }
+
+    buildJerseyButtons();
+    els.videoFile.addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
+      state.videoUrl = URL.createObjectURL(file);
+      els.video.src = state.videoUrl;
+      els.videoName.textContent = file.name;
+      await els.video.play().catch(() => {});
+      els.video.pause();
+      state.fps = 25;
+      enableControls();
+      syncCanvas();
+    });
+    els.tracksFile.addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      loadTracksText(await file.text(), file.name);
+    });
+    els.rosterFile.addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        state.roster = JSON.parse(await file.text());
+        els.rosterName.textContent = file.name;
+      } catch (err) {
+        els.rosterName.textContent = '解析失败';
+        state.roster = null;
+      }
+      refreshRosterHint();
+    });
+    els.video.addEventListener('loadedmetadata', syncCanvas);
+    els.video.addEventListener('timeupdate', draw);
+    els.video.addEventListener('seeked', draw);
+    window.addEventListener('resize', syncCanvas);
+    els.overlay.addEventListener('click', handleCanvasClick);
+    els.playBtn.addEventListener('click', () => els.video.paused ? els.video.play() : els.video.pause());
+    els.prevBtn.addEventListener('click', () => stepFrame(-1));
+    els.nextBtn.addEventListener('click', () => stepFrame(1));
+    els.exportJsonBtn.addEventListener('click', exportJson);
+    els.exportCsvBtn.addEventListener('click', exportCsv);
+    els.clearCurrentBtn.addEventListener('click', deleteCurrentLabel);
+  </script>
+</body>
+</html>
