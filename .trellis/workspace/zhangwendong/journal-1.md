@@ -345,3 +345,57 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 
 **结论**: 号码识别在当前视频分辨率下实锤无解。转 HOTA 定量评测(需先标 300 帧 GT),把"串号"从肉眼变硬指标。
 
+
+---
+
+## 2026-07-04 YOLO-pose 可行性 + 篮球动作识别开源调研
+
+**起因**: team_cluster 判错(同色球衣 + 框边漏手臂)反复治不了,用户提议用 YOLO-pose 关键点精准定位躯干。同时为后续动作识别铺路,调研篮球 pose/动作开源项目。
+
+### Phase 1: pose smoke (pose_smoke.py, courtstate/experiments/hota_eval/)
+
+抽 test3.mp4 两帧(站立 50/对抗 420),YOLOv8n-pose 预训练(零训练),画 17 关键点 + 骨架 + 躯干四边形(肩-肩-髋-髋)。发飞书。
+
+**用户判断: "还挺准的"** —— 720p 下球员框 ~150px,YOLOv8n-pose 关键点落在肩/肘/髋/膝/踝上,可用。**结论: pose 在 720p 可用,接 team 判色零训练。**
+
+### Phase 2: GitHub 调研(4 项目 + 2 论文)
+
+| 项目/论文 | 架构 | 数据 | 开源 | 准确率 | 对本项目价值 |
+|---|---|---|---|---|---|
+| **hkair/Basketball-Action-Recognition** (⭐90) | R(2+1)D 3D-CNN (kinetics 预训练) + OpenCV CSRT tracker | SpaceJam 32K 样本(单球员 mp4+joints .npy) | ✅ 全开 | 85% | **最贴需求** — tracking+action 一条龙,3060ti 可跑,弱环(CSRT)用 occluboost 替换即升级 |
+| **EITNet** (arxiv 2410.09954, 2024) | EfficientDet + I3D + TimeSformer | 自标 | ❌ 论文级 | 92% | 最准最轻(12.5M/1.2GFLOPs),但需复现,适合下一阶段参考 |
+| **LittleFish-Coder/basketball-sports-ai** (⭐31) | YOLOv8 检测 + YOLOv8-pose + 自标 shot | NCKU 女篮(私有) | ✅ | - | YOLOv8 全套可抄,Roboflow 标注流程可复用 |
+| **chonyy/AI-basketball-analysis** (⭐1.3k) | Faster R-CNN + **OpenPose** | COCO | ✅ | - | ⚠️ 2020 老项目,OpenPose 被 YOLOv8-pose 取代,不推荐抄 |
+| **GameSense** (PMC12770396) | hierarchical spatio-temporal transformer | - | - | - | 多目标追踪+动作+战术,思路与本项目一致,论文级 |
+| **STG-DB** (pmid:42373681) | 多人骨架分离 + 时序稳定 + 抗遮挡 | - | - | - | 直击痛点(遮挡/糊/多人混淆),论文级 |
+
+### 关键结论
+
+1. **现在接 pose 做 team 判色: 零训练**。YOLOv8n-pose 预训练够准(smoke 验证)。参考 LittleFish-Coder 的 pose_estimation 模块。
+
+2. **动作识别三条候选路(ROI 排序)**:
+   - **路 A (推荐): 抄 hkair** — R(2+1)D + SpaceJam 数据,代码数据现成,3060ti 能跑,10 类动作(Block/Pass/Run/Dribble/Shoot/Ball-in-Hand/Defence/Pick/No-Action/Walk)
+   - 路 B: 复现 EITNet — 最准(92%)最轻,但无代码,工作量大
+   - 路 C: YOLOv8-pose + ST-GCN — 学术主流,需自标关键点序列
+
+3. **hkair 的坑(自述)**: off-ball 防守易误判为运球(两者都弯腰屈髋,姿态相似)。
+
+4. **SpaceJam 数据集**: github.com/simonefrancia/SpaceJam,32K 样本含 clips(mp4) + joints(.npy),篮球单球员动作,适合直接 fine-tune。
+
+### 阶段判断
+
+- **当前(HOTA task)**: pose 不接,先标完 GT 跑通评测。pose 是后面动作分析的事。
+- **下一阶段(动作识别)**: 走路 A(hkair),用 occluboost 替换其 CSRT 弱环。
+- **远期(精细战术)**: 参考 GameSense + STG-DB 论文。
+
+### 保留资产
+
+- `courtstate/experiments/hota_eval/pose_smoke.py` — 单帧 pose 可视化,验证 720p 可行性
+- `/tmp/hota_annot/pose_smoke_50.png`, `pose_smoke_420.png` — smoke 产物
+
+**约束记录**:
+- Constraint: 720p 下 pose 关键点虽可用,但精细动作分析(投篮角度)仍受分辨率物理限制
+- Rejected: chonyy/AI-basketball-analysis — OpenPose 过时,被 YOLOv8-pose 取代
+- Directive: 动作识别走 hkair 路线(R(2+1)D + SpaceJam),不现在做
+- Confidence: smoke 证明 pose 可用;hkair 路线代码数据现成
+- Scope-risk: 低,调研结论不影响当前 HOTA task
