@@ -28,6 +28,9 @@ MAX_FRAMES = int(os.environ.get("ANNOT_MAX_FRAMES", "300"))
 START_FRAME_ENV = os.environ.get("ANNOT_START_FRAME", "").strip()
 OUT_DIR = Path(os.environ.get("ANNOT_OUT_DIR", "/tmp/hota_annot"))
 SELFTEST = os.environ.get("ANNOT_SELFTEST", "0") in {"1", "true", "True"}
+# 多短段模式：ANNOT_MULTI=N 选 N 个互不重叠的短段，每段独立产物（clipN_ 前缀）
+MULTI = int(os.environ.get("ANNOT_MULTI", "1"))
+MULTI_GAP = int(os.environ.get("ANNOT_MULTI_GAP", str(MAX_FRAMES)))
 
 PLAYER_PALETTE = [
     (0, 255, 0),
@@ -93,6 +96,23 @@ def count_short_lived_ids(
     return sum(1 for seen in counts.values() if seen <= 3)
 
 
+def _pairwise_min_distance(rows: list[dict[str, int | str]]) -> float:
+    """帧内所有框中心两两最小距离的均值。人群密集时小。"""
+    centers = [box_center(r) for r in rows]
+    if len(centers) < 2:
+        return 9999.0
+    dists: list[float] = []
+    for i in range(len(centers)):
+        for j in range(i + 1, len(centers)):
+            dx = centers[i][0] - centers[j][0]
+            dy = centers[i][1] - centers[j][1]
+            dists.append((dx * dx + dy * dy) ** 0.5)
+    dists.sort()
+    # 取最小的三分之一均值（关注最挤的那团），避开远处散落的人拉高均值
+    k = max(1, len(dists) // 3)
+    return sum(dists[:k]) / k
+
+
 def score_window(
     by_frame: dict[int, list[dict[str, int | str]]],
     start_frame: int,
@@ -101,12 +121,21 @@ def score_window(
     end_frame = start_frame + window_size - 1
     counts: list[int] = []
     transitions = 0
+    density_penalty = 0.0
+    sampled = 0
     for frame_idx in range(start_frame, end_frame + 1):
-        curr_ids = frame_ids(by_frame, frame_idx)
+        rows = by_frame.get(frame_idx, [])
+        curr_ids = {int(r["obj_id"]) for r in rows}
         counts.append(len(curr_ids))
         if frame_idx > start_frame:
             prev_ids = frame_ids(by_frame, frame_idx - 1)
             transitions += len(curr_ids.symmetric_difference(prev_ids))
+        # 每 5 帧采样一次密度（省算力），密集就重罚
+        if sampled % 5 == 0 and rows:
+            min_dist = _pairwise_min_distance(rows)
+            if min_dist < 60:  # 框中心很近 = 挤在一起
+                density_penalty += (60 - min_dist) * 8
+        sampled += 1
     non_empty = sum(1 for count in counts if count > 0)
     if non_empty == 0:
         return {
@@ -118,13 +147,21 @@ def score_window(
             "count_range": 0,
             "transitions": transitions,
             "short_lived_ids": 0,
+            "density_penalty": round(density_penalty, 1),
         }
 
     count_range = max(counts) - min(counts)
     short_lived_ids = count_short_lived_ids(by_frame, start_frame, end_frame)
     mean_count = sum(counts) / len(counts)
     empty_frames = window_size - non_empty
-    score = int(non_empty * 1000 - transitions * 20 - count_range * 50 - short_lived_ids * 30 - empty_frames * 200)
+    score = int(
+        non_empty * 1000
+        - transitions * 20
+        - count_range * 50
+        - short_lived_ids * 30
+        - empty_frames * 200
+        - density_penalty
+    )
     return {
         "start_frame": start_frame,
         "end_frame": end_frame,
@@ -134,6 +171,7 @@ def score_window(
         "count_range": count_range,
         "transitions": transitions,
         "short_lived_ids": short_lived_ids,
+        "density_penalty": round(density_penalty, 1),
     }
 
 
@@ -160,6 +198,34 @@ def select_window(
     candidates.sort(key=lambda item: (float(item["score"]), float(item["mean_count"])), reverse=True)
     best = candidates[0]
     return int(best["start_frame"]), int(best["end_frame"]), candidates[:5]
+
+
+def select_multi_windows(
+    by_frame: dict[int, list[dict[str, int | str]]],
+    window_size: int,
+    count: int,
+    min_gap: int,
+) -> list[tuple[int, int]]:
+    """选 count 个互不重叠（间隔 >= min_gap）的高分短段，避开跳球混战。"""
+    if not by_frame:
+        return []
+    min_frame = min(by_frame)
+    max_frame = max(by_frame)
+    if max_frame - min_frame + 1 <= window_size:
+        return [(min_frame, max_frame)]
+    candidates = [
+        score_window(by_frame, start_frame, window_size)
+        for start_frame in range(min_frame, max_frame - window_size + 2)
+    ]
+    candidates.sort(key=lambda item: float(item["score"]), reverse=True)
+    chosen: list[tuple[int, int]] = []
+    for cand in candidates:
+        s, e = int(cand["start_frame"]), int(cand["end_frame"])
+        if all(s > prev_e + min_gap or e < prev_s - min_gap for prev_s, prev_e in chosen):
+            chosen.append((s, e))
+            if len(chosen) >= count:
+                break
+    return chosen
 
 
 def slice_players(
@@ -491,6 +557,24 @@ def _self_check() -> None:
         7: [{"frame_idx": 7, "obj_id": 10, "x1": 0, "y1": 0, "x2": 10, "y2": 10, "team": "A"}],
     }
     data = {**stable, **noisy}
+
+    # 人群密度评分：挤在一起应该得分更低
+    dense = {
+        0: [
+            {"frame_idx": 0, "obj_id": 1, "x1": 0, "y1": 0, "x2": 10, "y2": 10, "team": "A"},
+            {"frame_idx": 0, "obj_id": 2, "x1": 5, "y1": 5, "x2": 15, "y2": 15, "team": "B"},
+        ],
+    }
+    spread = {
+        0: [
+            {"frame_idx": 0, "obj_id": 1, "x1": 0, "y1": 0, "x2": 10, "y2": 10, "team": "A"},
+            {"frame_idx": 0, "obj_id": 2, "x1": 200, "y1": 200, "x2": 210, "y2": 210, "team": "B"},
+        ],
+    }
+    score_dense = score_window(dense, 0, 1)["score"]
+    score_spread = score_window(spread, 0, 1)["score"]
+    assert score_spread > score_dense, f"spread should score higher: {score_spread} vs {score_dense}"
+
     start_frame, end_frame, top = select_window(data, 4, None)
     assert start_frame == 0
     assert end_frame == 3
@@ -539,6 +623,41 @@ def _self_check() -> None:
     report_tmp.unlink(missing_ok=True)
 
 
+def _process_window(
+    players_all: dict[int, list[dict[str, int | str]]],
+    team_aware: bool,
+    start_frame: int,
+    end_frame: int,
+    top_candidates: list[dict[str, int | float]],
+    explicit_start: int | None,
+    prefix: str,
+) -> None:
+    """处理单个窗口：去重 + 写 gt/corrections/report/tracks_window/review。"""
+    gt_path = OUT_DIR / f"{prefix}gt_draft.txt"
+    corrections_path = OUT_DIR / f"{prefix}corrections.csv"
+    review_path = OUT_DIR / f"{prefix}review.mp4"
+    report_path = OUT_DIR / f"{prefix}window_report.json"
+    tracks_window_path = OUT_DIR / f"{prefix}tracks_window.json"
+
+    players_raw = slice_players(players_all, start_frame, end_frame)
+    players = dedupe_players(players_raw)
+    dedupe_stats = collect_dedupe_stats(players_raw, players)
+    gt_rows = write_gt_draft(players, gt_path)
+    write_corrections_template(corrections_path)
+    write_window_report(report_path, start_frame, end_frame, top_candidates, explicit_start, dedupe_stats, team_aware)
+    write_tracks_window_json(tracks_window_path, players, start_frame, end_frame, team_aware)
+    review_frames = write_review_video(players, VIDEO, review_path, start_frame, end_frame)
+
+    print(f"[{prefix}]selected_window={start_frame + 1}-{end_frame + 1} frames={review_frames}", flush=True)
+    print(
+        f"[{prefix}]players_frames={len(players)} gt_rows={gt_rows} removed_boxes={dedupe_stats['removed_boxes']} team_aware={team_aware} density_penalty={top_candidates[0].get('density_penalty','-') if top_candidates else '-'}",
+        flush=True,
+    )
+    print(f"[{prefix}]wrote {gt_path}", flush=True)
+    print(f"[{prefix}]wrote {tracks_window_path}", flush=True)
+    print(f"[{prefix}]wrote {review_path} frames={review_frames}", flush=True)
+
+
 def main() -> int:
     if SELFTEST:
         _self_check()
@@ -555,35 +674,19 @@ def main() -> int:
         return 1
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    gt_path = OUT_DIR / "gt_draft.txt"
-    corrections_path = OUT_DIR / "corrections.csv"
-    review_path = OUT_DIR / "review.mp4"
-    report_path = OUT_DIR / "window_report.json"
-    tracks_window_path = OUT_DIR / "tracks_window.json"
-
     players_all = load_players(TRACKS)
     team_aware = has_team_info(players_all)
     explicit_start = int(START_FRAME_ENV) if START_FRAME_ENV else None
-    start_frame, end_frame, top_candidates = select_window(players_all, MAX_FRAMES, explicit_start)
-    players_raw = slice_players(players_all, start_frame, end_frame)
-    players = dedupe_players(players_raw)
-    dedupe_stats = collect_dedupe_stats(players_raw, players)
-    gt_rows = write_gt_draft(players, gt_path)
-    write_corrections_template(corrections_path)
-    write_window_report(report_path, start_frame, end_frame, top_candidates, explicit_start, dedupe_stats, team_aware)
-    write_tracks_window_json(tracks_window_path, players, start_frame, end_frame, team_aware)
-    review_frames = write_review_video(players, VIDEO, review_path, start_frame, end_frame)
 
-    print(f"selected_window={start_frame + 1}-{end_frame + 1} frames={review_frames}", flush=True)
-    print(
-        f"players_frames={len(players)} gt_rows={gt_rows} removed_boxes={dedupe_stats['removed_boxes']} team_aware={team_aware}",
-        flush=True,
-    )
-    print(f"wrote {gt_path}", flush=True)
-    print(f"wrote {corrections_path}", flush=True)
-    print(f"wrote {report_path}", flush=True)
-    print(f"wrote {tracks_window_path}", flush=True)
-    print(f"wrote {review_path} frames={review_frames}", flush=True)
+    if MULTI > 1 and explicit_start is None:
+        windows = select_multi_windows(players_all, MAX_FRAMES, MULTI, MULTI_GAP)
+        print(f"multi mode: selected {len(windows)} windows", flush=True)
+        for i, (s, e) in enumerate(windows):
+            _process_window(players_all, team_aware, s, e, [], None, f"clip{i + 1}_")
+        return 0
+
+    start_frame, end_frame, top_candidates = select_window(players_all, MAX_FRAMES, explicit_start)
+    _process_window(players_all, team_aware, start_frame, end_frame, top_candidates, explicit_start, "")
     return 0
 
 

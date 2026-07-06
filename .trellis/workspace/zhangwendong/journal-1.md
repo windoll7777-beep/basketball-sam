@@ -399,3 +399,56 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 - Directive: 动作识别走 hkair 路线(R(2+1)D + SpaceJam),不现在做
 - Confidence: smoke 证明 pose 可用;hkair 路线代码数据现成
 - Scope-risk: 低,调研结论不影响当前 HOTA task
+
+## 2026-07-06 — HOTA/GT300 会话上下文整理
+
+### 当前任务
+
+- Trellis 任务: `.trellis/tasks/07-03-hota-eval-gt300`
+- 状态: `in_progress`
+- 目标: 标 300 帧 player GT, 将 tracks.jsonl 转 MOT, 用 TrackEval 输出 HOTA / DetA / AssA / IDF1 / IDsw, 把 ID 串号从肉眼判断变成硬指标。
+- 数据约束: `runs/cba2_occ_rec2/tracks.jsonl` + `input_video/cba_test1.mov`; 重活放 198 / `/tmp`; GT 个人产出不入仓。
+
+### 上个会话关键进展
+
+1. `annot_helper.py` 从单窗口升级到多短段标注辅助:
+   - 新增 `ANNOT_MULTI` / `ANNOT_MULTI_GAP`。
+   - 自动选择多个互不重叠窗口, 输出 `clipN_gt_draft.txt`、`clipN_tracks_window.json`、`clipN_review.mp4` 等独立产物。
+   - 窗口评分加入 density penalty, 避开跳球/人群密集混战段。
+   - 自检覆盖密集窗口降分、跨队重复框去重、team-aware tracks_window JSON。
+
+2. `web_annotate.html` 支持 URL 参数自动加载:
+   - `?v=` / `?video=` 直接设置视频源。
+   - `?t=` / `?tracks=` 加载 tracks window JSON。
+   - `?r=` / `?roster=` 加载 roster。
+   - 方便在本地 server 中直接打开 clip 标注页面, 减少手动选择文件。
+
+3. 已生成并保留多条实验资产:
+   - `clip1_tracks_window.json` / `clip2_tracks_window.json` / `clip3_tracks_window.json`。
+   - `keypoint_mapper.html`、`keypoint_mapper_v2.html`、`keypoint_mapper_v3.html`。
+   - pose / SAM2 / player embedding / Kaliczynski heatmap / tracker fusion 相关 smoke 与实验脚本。
+
+4. 截图上下文:
+   - 用户要求重新识别 `/Users/zhangwendong/Downloads/iShot_2026-07-06_13.54.38.png` 的中场附近坐标点。
+   - 该截图尺寸约 3024×1898, 用于继续 keypoint / court mapping 标注。
+   - 上个会话因读取大图后上下文过载, 需要在本会话保留该事实, 避免丢失标注线索。
+
+### 当前工作区判断
+
+- 当前分支: `feat/rfdetr-bytetrack`
+- 修改文件: `courtstate/experiments/hota_eval/annot_helper.py`, `courtstate/experiments/hota_eval/web_annotate.html`
+- 新增实验文件集中在 `courtstate/experiments/hota_eval/`。
+- `.codegraph/` 是本地索引/daemon 产物, 不纳入提交。
+
+### 后续顺序
+
+1. 先继续用多短段标注流完成 player GT 修正。
+2. 再跑 `tracks_to_mot.py` / `run_eval.py` 假 GT 自检和真实 GT baseline。
+3. baseline HOTA / AssA / IDF1 / IDsw 落 journal, 后续 tracker A/B 以此对照。
+
+**约束记录**:
+- Constraint: GT 不入仓; 只提交脚本、轻量配置、任务上下文。
+- Directive: 当前先保上下文并提交, 不继续派发实现代理。
+- Rejected: `.codegraph/daemon.pid` 等本地 codegraph 状态文件不提交。
+- Confidence: 中等; transcript 过大, 结合 Trellis/memory/当前 diff 抽取了可延续上下文。
+- Scope-risk: 中; `hota_eval` 新增文件很多, 属实验资产提交, 后续仍需按 Phase 2.2 做独立检查。

@@ -455,6 +455,36 @@
     }
 
     buildJerseyButtons();
+
+    async function autoLoadFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const v = params.get('v') || params.get('video');
+      const t = params.get('t') || params.get('tracks');
+      const r = params.get('r') || params.get('roster');
+      if (v) {
+        // 直设 src，不 fetch blob —— 兼容性最好，浏览器自己流式加载
+        state.videoUrl = v;
+        els.video.src = v;
+        els.videoName.textContent = v;
+      }
+      if (t) {
+        try {
+          const resp = await fetch(t);
+          loadTracksText(await resp.text(), t);
+        } catch (err) { console.warn('tracks load fail:', err); }
+      }
+      if (r) {
+        try {
+          state.roster = JSON.parse(await (await fetch(r)).text());
+          els.rosterName.textContent = r;
+          refreshRosterHint();
+        } catch (err) { console.warn('roster load fail:', err); }
+      }
+      enableControls();
+      syncCanvas();
+    }
+
+    autoLoadFromUrl();
     els.videoFile.addEventListener('change', async (event) => {
       const file = event.target.files?.[0];
       if (!file) return;

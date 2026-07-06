@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>FIBA 球场关键点对应工具 v2</title>
+<style>
+body { font-family: sans-serif; margin: 20px; }
+.wrap { display: flex; gap: 20px; align-items: flex-start; }
+canvas { border: 2px solid #333; background: #c8a877; cursor: crosshair; }
+.info { font-size: 14px; max-width: 380px; }
+.info div { margin: 4px 0; padding: 4px; background: #f0f0f0; }
+button { margin: 8px 4px 0 0; padding: 8px 16px; cursor: pointer; }
+input { padding: 6px; }
+.mappings { max-height: 400px; overflow-y: auto; background: #fff; padding: 8px; border: 1px solid #ccc; font-family: monospace; font-size: 12px; }
+</style></head>
+<body>
+<h3>FIBA 球场关键点对应工具 v2（精确尺寸）</h3>
+<p>输入 Roboflow 关键点号 → 在 FIBA 球场上点击该点真实位置 → 记录。标满 8+ 个点导出。</p>
+<div class="wrap">
+  <div>
+    <canvas id="court" width="700" height="400"></canvas>
+    <div style="margin-top:8px;">
+      关键点号: <input id="kpId" type="number" min="0" max="32" style="width:60px;">
+      <button onclick="setMode()">开始标记</button>
+      <button onclick="undo()">撤销</button>
+      <button onclick="clearAll()">清空</button>
+      <button onclick="exportMappings()">导出 JSON</button>
+      <button onclick="copyOutput()">复制</button>
+    </div>
+    <textarea id="output" style="width:700px;height:70px;margin-top:8px;font-family:monospace;font-size:11px;" placeholder="导出后显示 JSON"></textarea>
+  </div>
+  <div class="info">
+    <div>当前模式: <span id="mode" style="color:#d00;font-weight:bold;">未选择</span></div>
+    <div>已标记数: <span id="count">0</span></div>
+    <h3>已标记对应</h3>
+    <div class="mappings" id="mappings"></div>
+    <p style="font-size:12px;color:#666;">FIBA 尺寸：28m × 15m，三分线半径 6.75m（底线 6.60m），罚球圈半径 1.80m，篮筐距底线 1.575m，油漆区 4.9m × 5.8m。</p>
+  </div>
+</div>
+<script>
+// FIBA 官方尺寸（米）
+const COURT_L = 28, COURT_W = 15;
+const RIM_DIST = 1.575;       // 篮筐距底线
+const PAINT_W = 4.9;          // 油漆区宽
+const PAINT_L = 5.8;          // 油漆区长（底线到罚球线）
+const FT_R = 1.80;            // 罚球圈半径
+const THREE_R = 6.75;         // 三分线圆弧半径
+const THREE_STRAIGHT = 2.99;  // 三分线直线段（从底线起算的平行段距边线）
+
+const canvas = document.getElementById('court');
+const ctx = canvas.getContext('2d');
+// 留白 30px
+const M = 30;
+const PX_PER_M_X = (canvas.width - 2*M) / COURT_L;
+const PX_PER_M_Y = (canvas.height - 2*M) / COURT_W;
+function toCanvas(xm, ym) { return [M + xm*PX_PER_M_X, M + ym*PX_PER_M_Y]; }
+function fromCanvas(px, py) { return [(px-M)/PX_PER_M_X, (py-M)/PX_PER_M_Y]; }
+
+let mode = false, currentKp = null;
+let mappings = [];
+
+function drawCourt() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineWidth = 2;
+  // 边线
+  let [x1,y1] = toCanvas(0,0), [x2,y2] = toCanvas(COURT_L,COURT_W);
+  ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+  // 中线
+  let [mx1,my1] = toCanvas(14,0), [mx2,my2] = toCanvas(14,15);
+  ctx.beginPath(); ctx.moveTo(mx1,my1); ctx.lineTo(mx2,my2); ctx.stroke();
+  // 中圈
+  ctx.beginPath(); ctx.arc(toCanvas(14,7.5)[0], toCanvas(14,7.5)[1], FT_R*PX_PER_M_X*1.8, 0, 2*Math.PI); ctx.stroke();
+  // 左半场
+  drawHalf(0, 1);
+  // 右半场（镜像）
+  drawHalf(COURT_L, -1);
+  // 标注已映射点
+  ctx.font = '13px sans-serif';
+  for (let m of mappings) {
+    let [cx,cy] = toCanvas(m.fiba_x_m, m.fiba_y_m);
+    ctx.fillStyle = '#0a0'; ctx.beginPath(); ctx.arc(cx,cy,8,0,2*Math.PI); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(m.kpId, cx-5, cy+5);
+  }
+}
+
+function drawHalf(edge, dir) {
+  // dir=1: 左半场（edge=0, 球场向右延伸）; dir=-1: 右半场
+  const rimX = edge + dir * RIM_DIST;
+  const paintEdgeX = edge + dir * 0;
+  const paintFtX = edge + dir * PAINT_L;
+  // 油漆区矩形
+  let [px1,py1] = toCanvas(paintEdgeX, (15-PAINT_W)/2);
+  let [px2,py2] = toCanvas(paintFtX, (15+PAINT_W)/2);
+  ctx.strokeRect(Math.min(px1,px2), py1, Math.abs(px2-px1), py2-py1);
+  // 罚球圈（半圆，朝中场方向）
+  let [ftCx, ftCy] = toCanvas(paintFtX, 7.5);
+  ctx.beginPath();
+  if (dir > 0) ctx.arc(ftCx, ftCy, FT_R*PX_PER_M_X, -Math.PI/2, Math.PI/2);
+  else ctx.arc(ftCx, ftCy, FT_R*PX_PER_M_X, Math.PI/2, 3*Math.PI/2);
+  ctx.stroke();
+  // 罚球圈背半圆（虚线 - 限制区外）
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  if (dir > 0) ctx.arc(ftCx, ftCy, FT_R*PX_PER_M_X, Math.PI/2, 3*Math.PI/2);
+  else ctx.arc(ftCx, ftCy, FT_R*PX_PER_M_X, -Math.PI/2, Math.PI/2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 三分线：底线两侧直线段 + 圆弧
+  // 直线段：从底线距边线 THREE_STRAIGHT 平行到与圆弧相切
+  const cornerAngle = Math.acos(THREE_STRAIGHT / THREE_R); // 圆心到切点角度
+  // 三分线圆心 = 篮筐
+  let [rimCx, rimCy] = toCanvas(rimX, 7.5);
+  // 三分线圆弧角度：从底线方向算
+  ctx.beginPath();
+  if (dir > 0) {
+    ctx.arc(rimCx, rimCy, THREE_R*PX_PER_M_X, -cornerAngle, cornerAngle);
+  } else {
+    ctx.arc(rimCx, rimCy, THREE_R*PX_PER_M_X, Math.PI-cornerAngle, Math.PI+cornerAngle);
+  }
+  ctx.stroke();
+  // 三分线直线段（底线到圆弧切点）
+  let cornerY_top = 7.5 - THREE_STRAIGHT;  // 离边线
+  let cornerY_bot = 7.5 + THREE_STRAIGHT;
+  let [lx1, ly1] = toCanvas(edge, cornerY_top);
+  // 切点 x = rimX + dir * THREE_R * cos(cornerAngle) * dir... 简化：切点 x = rimX + sqrt(THREE_R^2 - THREE_STRAIGHT^2) * dir
+  let tangentX = edge + dir * Math.sqrt(THREE_R*THREE_R - THREE_STRAIGHT*THREE_STRAIGHT);
+  let [tx, ty] = toCanvas(tangentX, cornerY_top);
+  ctx.beginPath(); ctx.moveTo(lx1, ly1); ctx.lineTo(tx, ty); ctx.stroke();
+  let [lx2, ly2] = toCanvas(edge, cornerY_bot);
+  let [tx2, ty2] = toCanvas(tangentX, cornerY_bot);
+  ctx.beginPath(); ctx.moveTo(lx2, ly2); ctx.lineTo(tx2, ty2); ctx.stroke();
+  // 限制区（罚球线两端短弧，简化省略）
+  // 篮筐
+  ctx.fillStyle = '#d00';
+  ctx.beginPath(); ctx.arc(rimCx, rimCy, 3, 0, 2*Math.PI); ctx.fill();
+}
+
+canvas.onclick = function(e) {
+  if (!mode || currentKp === null) { alert('先输入点号并点"开始标记"'); return; }
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  const [xm, ym] = fromCanvas(px, py);
+  mappings.push({kpId: currentKp, fiba_x_m: +xm.toFixed(3), fiba_y_m: +ym.toFixed(3)});
+  mode = false; currentKp = null;
+  document.getElementById('mode').textContent = '未选择';
+  updateInfo(); drawCourt();
+};
+
+function setMode() {
+  const v = document.getElementById('kpId').value;
+  if (v === '') { alert('输入点号'); return; }
+  currentKp = parseInt(v); mode = true;
+  document.getElementById('mode').textContent = '点击球场标记点 #' + currentKp;
+}
+function undo() { mappings.pop(); updateInfo(); drawCourt(); }
+function clearAll() { mappings = []; updateInfo(); drawCourt(); }
+function updateInfo() {
+  document.getElementById('count').textContent = mappings.length;
+  document.getElementById('mappings').innerHTML = mappings.map(m => `点 #${m.kpId} → FIBA (${m.fiba_x_m}m, ${m.fiba_y_m}m)`).join('<br>');
+}
+function exportMappings() { document.getElementById('output').value = JSON.stringify(mappings); }
+function copyOutput() { const t = document.getElementById('output'); t.select(); document.execCommand('copy'); alert('已复制'); }
+drawCourt();
+</script>
+</body></html>
