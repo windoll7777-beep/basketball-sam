@@ -18,7 +18,11 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "07-06-shortseg-gt-density-window",
+    "07-06-pose-jersey-ocr-proof",
+    "07-06-pose-team-vs-v2-benchmark"
+  ],
   "parent": null,
   "relatedFiles": [],
   "notes": "",
