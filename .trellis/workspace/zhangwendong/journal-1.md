@@ -452,3 +452,77 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 - Rejected: `.codegraph/daemon.pid` 等本地 codegraph 状态文件不提交。
 - Confidence: 中等; transcript 过大, 结合 Trellis/memory/当前 diff 抽取了可延续上下文。
 - Scope-risk: 中; `hota_eval` 新增文件很多, 属实验资产提交, 后续仍需按 Phase 2.2 做独立检查。
+
+## court_calib: KaliCalib ch91/92 篮筐 channel 根因确认
+
+**问题**: v2 (`kali_infer_single_v2.py`) 三分弧外端 y3/y4 外推飞出画面。
+
+**根因** (跨 4 处源码交叉验证):
+1. `data/datasets/viewds.py:223-242` — 7×13=91 平面点 (z=0) + 2 篮筐 `[157.5, FW/2, -305]` / `[FL-157.5, FW/2, -305]` (z=-305=离地 3.05m)。
+2. `viewds.py:284-287` — 水平翻转时显式用索引 91/92 交换两篮筐, 锁死语义。
+3. `config/train.py:35` — `weights = torch.ones((94, ...))`, 模型输出 94 通道 heatmap。
+4. `kalicalib/estimateHomography.py:205` — 原版 `nbPoints = out.shape[0]-1-2`, H 拟合 loop `range(nbPoints)` **排除** ch91/92 篮筐; drawTemplateFigure line 129 `perspectiveTransform(...)[:-2]` 画线也丢。
+5. 本地 `kali_infer.py:28` `COURT_PTS = FP2D[:-2]`、v2 `nbp = out.shape[0]-1-2` 沿用此缺陷。
+
+**结论**: ch91/ch92 确为两个篮筐中心, 非他物。原版 KaliCalib 本身就在 H 拟合时丢弃篮筐 —— 三分弧 (圆心=篮筐, r=675) 失去圆心约束 → 外推飞出画面。
+
+**修复方案** (待落 v2): ch91/92 的 peak (阈值 ≥0.5) 经 moments 质心 → 作为额外 src/dst 并入 `findHomography`, 让 RANSAC 同拟合场地+篮筐。篮筐 z=-305 非平面, 但单应性只需平面 xy `[157.5, FW/2]` / `[FL-157.5, FW/2]` (与 `get_field_points` 最后两点 xy 一致), 篮筐高度靠语义保证画面内。
+
+**验证**: Test3 (10 帧样本) 重跑, 查三分弧端点投影是否回画面内 (`/tmp/kali_hdiag.py` 的 inside 判定)。
+
+**约束记录**:
+- Constraint: channel 语义须以源码为准, 不靠记忆/推测。
+- Source: github.com/CEA-LIST/KaliCalib (官方, 15★), 文件缓存在 `/tmp/kali_{model_resnet,losses,train,estH,viewds,defaults}.py`。
+- Not-tested: 未在 v2 落地; 下一步即改。
+- Confidence: 高; 4 处源码闭环。
+
+### ❌ 负结果: 篮筐点并入平面 H 拟合无效
+
+**假设**: 把 ch91/92 篮筐质心 (peak≥0.5) 作额外 src/dst 并入 `findHomography`, 能约束三分弧圆心, 把外推的近篮筐拉回画面。
+
+**实验**: v2 加篮筐块, 5 帧 (test3_frames) 对比改前/改后。
+- 内点: 2 帧略升 (f1100 27→31, f200 26→27), f2000 反降 (17→18 但被质量门 reject), 3 帧无变化。
+- 6 点投影 (f1100, 有篮筐 H vs 无篮筐 H): 近篮筐 -1175→-922 (仍飞出画面), 近弧端点同样仍飞出。**未把近篮筐拉回画面**。
+
+**根因**: 篮筐 z=-305 不在球场平面 (z=0), 把它的平面 xy `[157.5,750]` 当共面点塞进单应性 **几何不自洽**——篮筐热力图质心对应 3D 篮筐中心的透视投影, 不是平面点投影, 存在系统偏差, RANSAC 把篮筐点判成 outlier, 约束没生效, 反而微扰 H (f2000 由 drawn 变 rejected 即证)。
+
+**判定**: 方案"篮筐点并入平面 H" 死路, 已回退 v2。
+
+**新方案 (方案 2, 待落地)**: 不改 H 求解, 改 **画线层**——三分弧圆心直接用模型检测的篮筐质心 (画面坐标), 不走 H 投影。规避 3D 非平面问题。`draw_court` 里 `bx_near/bx_far` 当前是球场坐标经 H 投影, 改为读 ch91/92 质心画面坐标作弧心。
+
+**约束记录**:
+- Rejected: 篮筐点并入平面 findHomography (3D 非平面致几何不自洽)。
+- Confidence: 高; 6 点投影实证近篮筐未回画面。
+- Next: 方案 2 改 draw_court 三分弧圆心。
+
+### 2026-07-08 KaliCalib V2 点位模板与当前资产状态
+
+**同步结论**:
+- `courtstate/experiments/court_calib/kali_infer_single.py` 是原版/基线；`kali_infer_single_v2.py` 是当前 V2。
+- V2 的 `KEY_W=510`、`FT_R=140` 只影响 `draw_court()` 的 overlay 画线层，不影响模型 heatmap 识别，也不影响 `findHomography` 的 `COURT_PTS` 输入模板。
+- 若目标是把人/球点映射到二维球场坐标，应修正或筛除参与 H 的输入点，而不是只改 overlay 几何。
+- Kali 模板点来自 `get_field_points()`：7 行 × 13 列 = 91 个场地平面点 `idx 0-90`；再追加 `idx 91-92` 两个篮筐点，`z=-305`。
+- `COURT_PTS = get_field_points()[:-2][:, :2]`，因此 H 只使用 `0-90`，篮筐点不参与 H。
+- 罚球区候选干预点初步列为 `{28,29,35,36,41,42,48,49,54,55,61,62,67,68,74,75}`。
+
+**已生成并通过 Hermes 飞书发送**:
+- `/tmp/kali_points_all/kali_all_template_points.png`
+- `/tmp/kali_points_all/kali_all_template_points.csv`
+- `/tmp/kali_points_all/kali_all_template_points.json`
+
+**未完成项**:
+- 实际图片预测 `idx` overlay 暂未生成。
+- 原因：历史 Kali 临时资产 `/tmp/kali_env`、`/tmp/kali_pkg`、`/tmp/kali_repo_models/model_test.pth`、`/tmp/kali_single_orig` 已被清理；当前深度查找 `/Users/zhangwendong`、`/tmp`、`/opt`、`/var/tmp` 未找到 `kalicalib/model_resnet.py` 或 `model_test.pth`。
+- 历史记忆显示之前可用路径为 `/tmp/kali_pkg` 和 `/tmp/kali_repo_models/model_test.pth`。
+
+**【2026-07-08 23:46 纠正】上条"资产已清理"判定错误，实测仍在**：
+- `/tmp/kali_env`（venv，torch 2.12.1+torchvision 0.27.1）✅ 在
+- `/tmp/kali_pkg`（含 `kalicalib/model_resnet.py`、`estimateHomography.py` 等）✅ 在
+- `/tmp/kali_repo_models/model_test.pth`（58 MB 权重）✅ 在
+- `/tmp/kali_single_orig/`（原版单图输出）❌ 确已清理，但**非关键资产**——脚本可随时重跑生成
+- 实测：原版 `kali_infer_single.py` 跑 `~/Downloads/iShot_2026-07-06_13.54.38.png` 成功，kp=53 H=OK，输出 `/tmp/kali_single_orig/`（已重生成）
+- 结论：上条"找不到 model_test.pth / kalicalib 包"为误判（可能为早期时间点快照或查找路径不对），实际资产齐全，方案 2 可直接落地。obs 3689（claude-mem）同步判定为错误，但因 `observation_add` 需 server runtime 无法回写纠正，以本条 journal 为准。
+
+**同步限制**:
+- `claude-mem` 当前是 worker runtime，`observation_add` 被拒绝：`requires CLAUDE_MEM_RUNTIME=server`。
+- 本条已先写入 Trellis journal，作为项目内持久记录。
