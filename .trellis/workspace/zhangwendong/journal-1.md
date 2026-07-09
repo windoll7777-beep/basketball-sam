@@ -664,3 +664,37 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 - Directive: pose 角度价值转向动作识别；球员追踪增强走坐标投影。
 - Confidence: 高，circular 统计 + 队内/跨队双口径验证。
 - Scope-risk: 低，评估脚本不影响其他流程。
+
+
+## Session 3: pose 特征区分度评估（ID 串号可行性）
+
+**Date**: 2026-07-09
+**Task**: pose 特征区分度评估（ID 串号可行性）
+**Branch**: `feat/rfdetr-bytetrack`
+
+### Summary
+
+pose_feature_discrim.py 评估区分度：整体3.49×但纯角度仅1.46×，队内角度≈跨队→pose几何无独立区分贡献，87%靠颜色。结论：角度救不了同队串号，价值转向动作识别。ID串号检测不建议立项，球员追踪增强走坐标投影。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8542282` | (see git log) |
+| `03fe756` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
