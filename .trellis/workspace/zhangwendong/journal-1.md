@@ -555,3 +555,41 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 - 本条已写入 Trellis journal。
 - Git 尚未干净：`.codegraph/`、多个 `courtstate/experiments/court_calib/kali_*.py`、`start-fresh-session.sh` 仍是未提交/未跟踪状态。
 - 后续接正式实现前，建议先整理并提交实验资产快照，避免上下文丢失。
+
+## 2026-07-09 — pose 关节活动特征抽取（task 07-09-pose-joint-feature-extract）
+
+**脚本**：`courtstate/experiments/hota_eval/pose_feature_extract.py`
+
+输入 tracks + 视频，YOLOv8-pose 抽 9 角度 + torso crop HSV/LAB + pose_quality，输出独立 `tracks_pose.jsonl`（不动主 tracks、不改 TrackRecord）。
+
+**9 角度**：左/右肘、左/右膝（关节角）、躯干朝向、躯干-上臂/大腿夹角左右共 4 个。
+
+**环境关键决策**：
+- bb_venv torch `2.12.1+cu130` 需 driver≥545，198 实际 535（CUDA 12.2）→ `torch.cuda.is_available()=False`，全程 CPU。
+- 扫 198 所有 python 环境，现成可用的：`sam3_venv`（torch 2.5.1+cu121 + ultralytics 8.4.87，GPU True）。
+- 复用 sam3_venv，不新建环境、不动 bb_venv。
+
+**实测（clip1/clip2，198 GPU）**：
+| clip | n+CPU 基线 | s+GPU+小目标放大 |
+|------|-----------|-----------------|
+| clip1 | 74.1% (706/953) | **98.4%** (938/953) |
+| clip2 | - | **98.0%** (926/945) |
+
+- 小目标放大（PFE_SMALL=120，框短边<120 则 crop×1.5 单独跑 pose）救回 clip1 92 框。
+- 原全程红框小目标 id95（14%→97%）、id313（15%→90%）。
+- 角度时序方差证实特征区分度：id290 肘角 std 28°、id66 肘角 std 38°（活跃），id311 std 13°（静态）。
+
+**review mp4**：绿骨架+黄关键点+框标注 id/quality/左肘角/左膝角，已发飞书。
+
+**提交**：b410c35（脚本 + task PRD），未 push。
+
+**约束记录**：
+- Constraint: 独立 jsonl 不改 TrackRecord；路径全走 env 不硬编码 `/Users/`。
+- Rejected: bb_venv 降 torch 风险高 → 复用 sam3_venv；bb_venv 装 cu121 → 不动现有环境。
+- Directive: 只产特征不消费；坐标投影/战术板轨迹、ID 串号检测另开 task。
+- Confidence: 高，self-check + 两段实测验证。
+- Scope-risk: 低，experiments 资产不进稳定 consumers 路径。
+
+**下一步候选**：
+1. ID 串号检测（用 pose 特征向量比对相邻 tracklet，原始动机）。
+2. 坐标投影（Kali H → court_xy，战术板轨迹）。

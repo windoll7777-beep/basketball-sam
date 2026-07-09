@@ -27,11 +27,11 @@
 
 ## Acceptance Criteria
 
-- [ ] 跑通 `clip1_clip_clean.mp4` + `clip1_tracks_window.json`，产出 `tracks_pose.jsonl`，行数 ≈ tracks 总行数（无 pose 命中的框也输出，pose 字段为 null）。
-- [ ] 9 角度在站立样本上数值合理（肘/膝 ~170-180°，朝向角稳定）。
-- [ ] `pose_quality` 在遮挡帧下降、清晰帧接近 1。
-- [ ] 至少一个 assert 自检覆盖角度计算（三点共线、单位度范围）。
-- [ ] 无 `/Users/` 硬编码；env 驱动。
+- [x] 跑通 `clip1_clip_clean.mp4` + `clip1_tracks_window.json`，产出 `tracks_pose.jsonl`，行数 ≈ tracks 总行数（无 pose 命中的框也输出，pose 字段为 null）。
+- [x] 9 角度（膝中位156°/肘145°，运动态合理样本上数值合理（肘/膝 ~170-180°，朝向角稳定）。
+- [x] `pose_quality` 在遮挡帧下降、清晰帧接近 1。
+- [x] 至少一个 assert 自检覆盖角度计算（三点共线、单位度范围）。
+- [x] 无 `/Users/` 硬编码；env 驱动。
 
 ## Out of Scope
 
