@@ -190,6 +190,12 @@ def _kp(kpts: np.ndarray, idx: int) -> tuple[float, float] | None:
     return (x, y)
 
 
+def _kp_list(kpts: np.ndarray | None, idx: int) -> list[float] | None:
+    """关键点坐标 [x,y] 或 None（json 友好）。"""
+    p = _kp(kpts, idx)
+    return [round(p[0], 2), round(p[1], 2)] if p is not None else None
+
+
 def _angle3(a, b, c) -> float | None:
     """b 为顶点的三点夹角，单位度。任一点缺失返回 None。"""
     if a is None or b is None or c is None:
@@ -286,6 +292,7 @@ def extract_features(kpts: np.ndarray | None) -> dict:
             "torso_upperarm_l": None, "torso_upperarm_r": None,
             "torso_thigh_l": None, "torso_thigh_r": None,
             "pose_quality": 0.0,
+            "keypoints": [None] * 17,
         }
     sh_l, sh_r = _kp(kpts, 5), _kp(kpts, 6)
     el_l, el_r = _kp(kpts, 7), _kp(kpts, 8)
@@ -322,6 +329,7 @@ def extract_features(kpts: np.ndarray | None) -> dict:
         "torso_upperarm_l": torso_upperarm_l, "torso_upperarm_r": torso_upperarm_r,
         "torso_thigh_l": torso_thigh_l, "torso_thigh_r": torso_thigh_r,
         "pose_quality": pose_quality(kpts),
+        "keypoints": [_kp_list(kpts, i) for i in range(17)],  # 每点 [x,y] 或 null
     }
 
 
