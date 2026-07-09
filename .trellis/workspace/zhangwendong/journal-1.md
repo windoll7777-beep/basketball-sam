@@ -593,3 +593,37 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 **下一步候选**：
 1. ID 串号检测（用 pose 特征向量比对相邻 tracklet，原始动机）。
 2. 坐标投影（Kali H → court_xy，战术板轨迹）。
+
+
+## Session 2: pose 关节活动特征抽取脚本（s-pose+GPU+小目标放大，98%命中）
+
+**Date**: 2026-07-09
+**Task**: pose 关节活动特征抽取脚本（s-pose+GPU+小目标放大，98%命中）
+**Branch**: `feat/rfdetr-bytetrack`
+
+### Summary
+
+新增 pose_feature_extract.py：YOLOv8-pose 抽 9 角度+torso crop+pose_quality，输出独立 tracks_pose.jsonl。复用 198 sam3_venv(cu121 GPU)，s 模型+小目标放大实测 clip1/clip2 命中 98.0-98.4%（n+CPU 基线 74.1%）。原全程红框小目标 id95/313 救回。不碰坐标投影/ID 串号检测（另开 task）。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b410c35` | (see git log) |
+| `f1ab51e` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
