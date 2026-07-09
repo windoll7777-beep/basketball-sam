@@ -627,3 +627,40 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 ### Next Steps
 
 - None - task complete
+
+## 2026-07-09 — pose 特征区分度评估（task 07-09-pose-feature-discrim-eval）
+
+**脚本**：`courtstate/experiments/hota_eval/pose_feature_discrim.py`（circular mean 角度 + z-score 颜色，队内/跨队拆分）。
+
+**目的**：量化 pose 特征能否区分不同球员，决定 ID 串号检测可行性，避免重蹈 team_cluster/号码ReID 覆辙。
+
+**实测 clip1+clip2（34 id）**：
+
+| 指标 | 值 | 含义 |
+|------|-----|------|
+| 整体区分度 P50 | 3.49× | 跨人 vs 同人（颜色主导） |
+| 纯角度区分度 P50 | **1.46×** | 剥离颜色后弱 |
+| 队内（同色球衣）区分度 P50 | 2.18× | 同队分人核心指标 |
+| 颜色贡献 | 87.3% | 区分靠球衣色 |
+| 角度贡献 | 8.9% | pose 几何贡献小 |
+
+**决定性发现**：队内 pose 角度距离 P50=0.325 ≈ 跨队 0.319 —— pose 几何对「区分不同人」无独立贡献。
+
+**对 ID 串号检测的判断**：
+1. pose 角度救不了同队相似球员串号（几何=不合格身份特征），与 team_cluster 颜色聚类问题同类。
+2. 颜色部分与 team_cluster 重叠，但 torso crop（肩-髋四点）比整框抓色精准，可能误判更低（待对照）。
+3. 角度真正价值在动作状态（方差分析 id290 肘角 std 28°），适合投篮/运球识别，不适合 ReID。
+
+**下一步建议**：
+- ID 串号检测不建议单独立项（只能靠颜色，与 team_cluster 同质）。
+- pose 角度价值转向动作识别。
+- 球员追踪增强的真正杠杆 = 坐标投影（脚底位移/速度），非 pose。
+
+**提交**：8542282（脚本 + PRD 结论）。
+
+**约束记录**：
+- Constraint: 纯分析脚本，不改 CV 主链路、不产新 jsonl。
+- Rejected: ID 串号检测单独立项（pose 角度区分度不足，颜色与 team_cluster 同质）。
+- Directive: pose 角度价值转向动作识别；球员追踪增强走坐标投影。
+- Confidence: 高，circular 统计 + 队内/跨队双口径验证。
+- Scope-risk: 低，评估脚本不影响其他流程。
