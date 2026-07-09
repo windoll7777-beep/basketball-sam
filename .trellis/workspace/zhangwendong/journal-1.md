@@ -698,3 +698,54 @@ pose_feature_discrim.py 评估区分度：整体3.49×但纯角度仅1.46×，�
 ### Next Steps
 
 - None - task complete
+
+## 2026-07-09 — Kali H 真实轨迹稳定性验证（task 07-09-kali-h-trace-stability）
+
+**脚本**：`courtstate/experiments/court_calib/kali_trace_stability.py`
+
+逐帧算 Kali H（原版 RANSAC 35px），真实 tracker 脚底投战术板画跨帧轨迹，量化稳定性。
+
+### 核心结论：H 稳，可进 tracks_court
+
+| 指标 | 值 | 对比 |
+|------|-----|------|
+| H 成功率 | **100%** | CourtDetector 60%帧飞 |
+| 场内率 | 93% | — |
+| 长命场内 id 抖动 median | **23cm** | 真实步幅水平 |
+
+**修正旧认知**：journal 2026-06-29「H 抖动 0.95-15 不稳」结论错了——混入出框外推失败案例。实际 H 本身稳，长命场内 id（65/308/314/66/95）轨迹可信。
+
+### 抖动长尾来源（非 H 问题）
+
+- 短命 id（3-4帧，284/98/315）：出框外推飞（893-1333cm），预期。
+- 偶发 max（100-400cm）：单帧 H 抖。
+→ tracks_court 前加 H 平滑 + 异常剔除。
+
+### 脚底取法对比（用户质疑驱动，三种实测）
+
+| 取法 | 抖动 median | mean |
+|------|-----------|------|
+| **框底边中心 (cx,y2)** | **23cm** | 82cm |
+| 脚踝中点 (ankle_x,ankle_y) | 45cm | 99cm |
+| 融合 (ankle_x,y2) | 23cm | 83cm |
+
+**关键发现**：脚踝 y 偏高框高 16%（稳定），两脚踝独立抖动放大中点抖动 → 脚踝 y 不可用。
+默认采用**框底边中心（最稳）**，脚踝 x 横向校正留 tracks_court。
+
+### 资产持久化
+
+- Kali pkg+model(58MB) 固化到 198 `~/kali_assets/`（/tmp 被清过一次，不再放 /tmp）。
+- `pose_feature_extract.py` 加 keypoints dump（17 点坐标，供脚底/动作复用）。
+- sam3_venv（torch 2.5.1+cu121）跑 Kali + pose，GPU。
+
+### 飞书发图记录
+
+- hermes venv(python3.13) SSL 坏（SSLV3_ALERT_BAD_RECORD_MAC），改用 curl 直连飞书 API 发图。
+- 脚本：/tmp/feishu_send3.sh（images 端点，绕开坏 venv）。
+
+**约束记录**：
+- Constraint: 纯验证脚本，不改 CV 主链路、不产新 jsonl。
+- Directive: 脚底默认框底边中心；tracks_court 加 H 平滑+异常剔除+可选脚踝横向校正。
+- Confidence: 高，H 100% + 三种脚底双口径验证。
+- Scope-risk: 低。
+- Next: tracks_court.jsonl 实现（新 task）。
