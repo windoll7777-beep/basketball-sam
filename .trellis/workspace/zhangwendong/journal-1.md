@@ -749,3 +749,37 @@ pose_feature_discrim.py 评估区分度：整体3.49×但纯角度仅1.46×，�
 - Confidence: 高，H 100% + 三种脚底双口径验证。
 - Scope-risk: 低。
 - Next: tracks_court.jsonl 实现（新 task）。
+
+
+## Session 4: Kali H 真实轨迹稳定性验证（H 稳，可进 tracks_court）
+
+**Date**: 2026-07-10
+**Task**: Kali H 真实轨迹稳定性验证（H 稳，可进 tracks_court）
+**Branch**: `feat/rfdetr-bytetrack`
+
+### Summary
+
+kali_trace_stability.py 验证：H成功率100%(CourtDetector 60%飞)，长命场内id抖动median 23cm=稳。脚底三种取法对比：框底边中心(23cm)最稳，脚踝y偏高框高16%不可用。默认框底边。Kali资产固化198 ~/kali_assets。pose脚本加keypoints dump。可进tracks_court.jsonl。
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e1b0824` | (see git log) |
+| `4a404dd` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
