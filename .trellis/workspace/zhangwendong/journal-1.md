@@ -526,3 +526,32 @@ id互换真正需要:号码ReID(唯一ID)或更强检测,后处理色标签是�
 **同步限制**:
 - `claude-mem` 当前是 worker runtime，`observation_add` 被拒绝：`requires CLAUDE_MEM_RUNTIME=server`。
 - 本条已先写入 Trellis journal，作为项目内持久记录。
+
+## 2026-07-09 19:04 — Kali 原版 H 10 帧战术板验证 + 后续 tracks_court 接入
+
+**用户目标**:
+- 不是只做战术板可视化，而是为后续两件事打底：
+  1. 用球员脚底二维坐标位移、速度、pose 关节活动作为追踪特征，缓解遮挡/交叉/同队球衣相似导致的 ID 串号。
+  2. 用二维球场坐标支撑战术分析，把横向/纵向移动速度和跑位轨迹呈现在战术图上。
+
+**当前结论**:
+- 用户视觉判断：Kali 原版 H 比 far-only / weighted / hybrid 实验更稳定，先以原版为后续接入基线。
+- 已将 `courtstate/experiments/court_calib/kali_tactics_demo.py` 的 H 求解临时换回原版逻辑：全部关键点参与，`cv2.findHomography(..., cv2.RANSAC, 35.0, maxIters=2000)`。
+- 已对 `/tmp/cba_multi` 前 10 帧生成原版战术板效果图：`/tmp/kali_tactics_original_10/`。
+- 已生成总览图：`/tmp/kali_tactics_original_10/original_10_contact_sheet.jpg`。
+- 已通过 Hermes 飞书发送总览图，随后按用户要求逐帧单独发送 10 张图：`f50/f100/f200/f300/f400/f500/f600/f700/f800/f900_tactics.jpg`。
+
+**重要限制**:
+- 当前 `kali_tactics_demo.py` 仍使用脚本内 `mock_tracks`，不是 RF-DETR/ByteTrack 真实 tracks。
+- JSON 里的“场内/场外”统计只反映 mock 点投影，不代表真实球员定位质量。
+
+**建议下一步**:
+- 不先改 tracker 主链路。
+- 新增独立增强层：输入旧 `tracks.jsonl` + 视频帧 + Kali H，输出 `tracks_court.jsonl`。
+- 增强字段建议：`foot_px`（bbox 底边中心）、`court_xy`（球场 cm）、`vx_cms`、`vy_cms`、`speed_cms`、`team`、`pose_quality`。
+- 再渲染全程二维战术板轨迹图，用真实 tracks 验证脚底轨迹是否稳定。
+
+**提交状态**:
+- 本条已写入 Trellis journal。
+- Git 尚未干净：`.codegraph/`、多个 `courtstate/experiments/court_calib/kali_*.py`、`start-fresh-session.sh` 仍是未提交/未跟踪状态。
+- 后续接正式实现前，建议先整理并提交实验资产快照，避免上下文丢失。

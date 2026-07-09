@@ -21,6 +21,8 @@ frames/
 
 # courtstate runtime
 .claude/
+.codegraph/
+start-fresh-session.sh
 
 # OMC / harness session state (regenerated each session)
 # skills/ 是入仓的项目知识；其余 state 每会话重生成，忽略
