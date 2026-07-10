@@ -1238,3 +1238,40 @@ court 叠加 cost 反升 uncertain。根因：无跨 shot 身份 GT，无法判�
 - Scope-risk: 高（无跨 shot 身份 GT，D promotion gate 难闭环）。
 - Not-tested: 真实 QA 人工操作成本未统计；team/appearance ablation 未做。
 - Next: 抽典型 uncertain case 验证 QA 流程 + 估人工成本；或建少量跨 shot 身份 GT 才能评 gate。
+
+## 2026-07-11 — Phase D.3 续：team 硬约束防过合并
+
+### 核心结论
+
+逐帧 team 分队（HSV+LAB+KMeans）作**跨队硬约束**，砍掉过合并：9 个合并组→4 个，gid36(23)/gid91(18) 过合并消失。剩余 4 组全同队、2-tracklet 小合并，合理。
+
+### 做法（A 路线）
+
+逐帧抽 team（team_cluster.py 复用，12170 行全标 A/B，ratio 0.55），聚合进 tracklet summary（逐帧投票多数 + team_confidence）。关联加硬约束：跨队禁止合并（USE_TEAM 默认开）。
+
+### ablation 对比
+
+| 配置 | edges | global_ids | uncertain | 合并组(>=2) | 最大组 |
+|------|-------|-----------|-----------|------------|--------|
+| motion only | 2422 | 174 | 132 | 9 | 23 |
+| motion+team | 1185 | 192 | 133 | 4 | 2 |
+| motion+team+court | 1185 | 223 | 144 | - | - |
+
+team 砍跨队边一半，过合并清零。court 叠加仍反升 uncertain（设计粗，黑盒，停用）。
+
+### 含义
+
+- team 是净改进：防误合并，不增误合并。
+- uncertain 69% 剩余 = 同队内多人难分，需 appearance（球衣/ReID）才能降。
+- B 阶段已知 osnet 篮球增益有限，appearance 要重训或换号码 OCR。
+
+### 远端执行
+
+team_cluster CPU 重活但非模型推理（颜色聚类），用 sam3_venv 跑，不用 taskset 绑核降优先级（拖系统）。12170 行约 2 分钟跑完。
+
+**约束记录**：
+- Constraint: team 硬约束（跨队禁止合并）默认开；court 暂停（黑盒）。
+- Directive: uncertain 剩余待 appearance（球衣/ReID/号码 OCR）。
+- Confidence: 中高（team 硬约束净改进 + 过合并清零验证）。
+- Scope-risk: 中（uncertain 仍高，自动质量未量化）。
+- Next: 是否上 appearance（osnet 重训或号码 OCR），或 D 按 team 改进收口。

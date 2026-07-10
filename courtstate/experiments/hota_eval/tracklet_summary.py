@@ -42,6 +42,12 @@ def summarize(rows: list[dict]) -> dict:
     court_vel = None
     if c1[0] is not None and c2[0] is not None and dt > 0:
         court_vel = round(((c2[0] - c1[0]) ** 2 + (c2[1] - c1[1]) ** 2) ** 0.5 / dt, 1)
+    # team 逐帧投票多数
+    from collections import Counter
+    teams = [r.get("team") for r in rows if r.get("team") in ("A", "B")]
+    team_vote = Counter(teams)
+    team_id, team_n = (team_vote.most_common(1)[0] if team_vote else (None, 0))
+    team_conf = round(team_n / len(teams), 2) if teams else 0.0
     return {
         "tracklet_key": f"{first['shot_id']}:{first['tracklet_id']}",
         "shot_id": first["shot_id"],
@@ -61,8 +67,8 @@ def summarize(rows: list[dict]) -> dict:
         "court_x_last": c2[0],
         "court_y_last": c2[1],
         "court_velocity": court_vel,  # cm/s
-        "team_id": None,  # ablation +team 时填
-        "team_confidence": None,
+        "team_id": team_id,  # 逐帧投票多数（A/B）
+        "team_confidence": team_conf,
         "appearance_emb": None,  # ablation +appearance 时填
         "mean_score": round(sum(r["score"] for r in rows) / len(rows), 3),
         "occlusion_count": occ,

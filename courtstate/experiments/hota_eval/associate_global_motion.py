@@ -33,6 +33,7 @@ GAP_MAX = int(os.environ.get("ASSOC_GAP_MAX", "150"))
 CONF_LO = float(os.environ.get("ASSOC_CONF_LO", "0.5"))
 MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
 USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
+USE_TEAM = os.environ.get("ASSOC_USE_TEAM", "1") in ("1", "true", "True")  # team 默认开（硬约束）
 W_COURT = float(os.environ.get("ASSOC_W_COURT", "0.5"))
 
 
@@ -57,6 +58,9 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
         return None, ["time_order"]
     if gap > GAP_MAX:
         return None, ["gap_too_large"]
+    # team 硬约束：跨队禁止合并（V1 ablation 默认开）
+    if USE_TEAM and a.get("team_id") and b.get("team_id") and a["team_id"] != b["team_id"]:
+        return None, ["cross_team"]
     # 速度约束：a 末 -> b 首 的位移 / dt 不能超 VEL_MAX
     dt = gap / 25.0
     dx = b["cx_first"] - a["cx_last"]
