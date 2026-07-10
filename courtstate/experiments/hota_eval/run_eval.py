@@ -27,34 +27,40 @@ if not hasattr(np, "float"):
 SEQ_DIR = Path(os.environ.get("EVAL_SEQ_DIR", "/tmp/mot/seq"))
 TRACKS = Path(os.environ.get("EVAL_TRACKS", "/tmp/mot/tracks.txt"))
 TRACKER = os.environ.get("EVAL_TRACKER", "cba2_occ_rec2")
+SEQNAME = os.environ.get("EVAL_SEQNAME", "cba_test1")
 OUT = Path(os.environ.get("EVAL_OUT", "/tmp/mot/metrics.json"))
 TE_ROOT = Path(os.environ.get("TRACK_EVAL", str(Path.home() / "TrackEval")))
 
 
 def main() -> int:
-    if not TE_ROOT.exists():
-        print(f"TrackEval not found at {TE_ROOT}, clone it first", file=sys.stderr); return 1
-    sys.path.insert(0, str(TE_ROOT))
+    # TE_ROOT 存在则插路径用源码版；否则依赖 site-packages (pip 安装)。
+    if TE_ROOT.exists():
+        sys.path.insert(0, str(TE_ROOT))
+    else:
+        try:
+            import trackeval  # noqa: F401
+        except ImportError:
+            print(f"TrackEval not found at {TE_ROOT} nor site-packages", file=sys.stderr)
+            return 1
 
-    # TrackEval 期望布局 (SKIP_SPLIT_FOL=True):
-    #   <GT_FOLDER>/<seq>/gt/gt.txt
-    #   <TRACKERS_FOLDER>/<tracker>/data/<seq>.txt
-    #   <SEQMAP_FILE> 列序列名
-    seqname = "cba_test1"
-    seq_gt_dir = SEQ_DIR / seqname / "gt"; seq_gt_dir.mkdir(parents=True, exist_ok=True)
-    gt_src = SEQ_DIR / "gt.txt"
-    if not (seq_gt_dir / "gt.txt").exists():
-        if gt_src.exists():
-            (seq_gt_dir / "gt.txt").write_bytes(gt_src.read_bytes())
-        else:
-            print(f"no GT found (looked for {gt_src})", file=sys.stderr); return 1
-
-    tracker_data = SEQ_DIR / "trackers" / TRACKER / "data"
-    tracker_data.mkdir(parents=True, exist_ok=True)
-    tlink = tracker_data / f"{seqname}.txt"
-    if tlink.exists() or tlink.is_symlink():
-        tlink.unlink()
-    tlink.symlink_to(TRACKS.resolve())
+    # build_eval_seqs.py 产出 TrackEval 原生布局:
+    #   <SEQ_DIR>/<seqname>/gt/gt.txt
+    #   <SEQ_DIR>/<seqname>/seqinfo.ini
+    #   <SEQ_DIR>/trackers/<T>/data/<seqname>.txt
+    seqname = SEQNAME
+    gt_path = SEQ_DIR / seqname / "gt" / "gt.txt"
+    if not gt_path.exists():
+        print(f"no GT found: {gt_path}", file=sys.stderr); return 1
+    tracks_path = SEQ_DIR / "trackers" / TRACKER / "data" / f"{seqname}.txt"
+    if tracks_path.exists():
+        pass  # build_eval_seqs 已就位
+    elif TRACKS.exists():
+        tracks_path.parent.mkdir(parents=True, exist_ok=True)
+        if tracks_path.exists() or tracks_path.is_symlink():
+            tracks_path.unlink()
+        tracks_path.symlink_to(TRACKS.resolve())
+    else:
+        print(f"tracks not found: {tracks_path} nor {TRACKS}", file=sys.stderr); return 1
 
     seqmap = SEQ_DIR / "seqmaps" / "seqmap.txt"
     seqmap.parent.mkdir(parents=True, exist_ok=True)
@@ -62,7 +68,8 @@ def main() -> int:
 
     # seqinfo.ini (seqLength 从 tracks 最大帧推, frameRate 从视频, imw/imh 固定)
     max_frame = 0
-    for line in TRACKS.open():
+    src_tracks = tracks_path if tracks_path.exists() else TRACKS
+    for line in src_tracks.open():
         max_frame = max(max_frame, int(line.split(",", 1)[0]))
     ini = SEQ_DIR / seqname / "seqinfo.ini"
     ini.write_text(
@@ -86,7 +93,7 @@ def main() -> int:
         "SKIP_SPLIT_FOL": True, "SEQMAP_FILE": str(seqmap),
         "DO_PREPROC": False, "PRINT_CONFIG": False,
     }
-    evaluator = Evaluator({})
+    evaluator = Evaluator({"PLOT_CURVES": False})
     dataset = MotChallenge2DBox(dataset_config)
     metrics = [HOTA(), CLEAR(), Identity()]
     raw_res, raw_msg = evaluator.evaluate([dataset], metrics)
@@ -99,6 +106,13 @@ def main() -> int:
         def _mean(d: dict, k: str) -> float | None:
             v = d.get(k)
             return float(v.mean()) if hasattr(v, "mean") else (float(v) if v is not None else None)
+
+        def _first_mean(d: dict, *keys: str) -> float | None:
+            for key in keys:
+                if key in d:
+                    return _mean(d, key)
+            return None
+
         cls_res = raw_res["MotChallenge2DBox"][TRACKER][seqname]["pedestrian"]
         hota = cls_res["HOTA"]; clear = cls_res["CLEAR"]; ident = cls_res["Identity"]
         out = {
@@ -106,11 +120,11 @@ def main() -> int:
             "DetA": _mean(hota, "DetA"),
             "AssA": _mean(hota, "AssA"),
             "IDF1": _mean(ident, "IDF1"),
-            "IDsw": _mean(clear, "IDs"),
+            "IDsw": _first_mean(clear, "IDSW", "IDs"),
             "MOTA": _mean(clear, "MOTA"),
             "MOTP": _mean(clear, "MOTP"),
-            "precision": _mean(clear, "precision"),
-            "recall": _mean(clear, "recall"),
+            "precision": _first_mean(clear, "CLR_Pr", "precision"),
+            "recall": _first_mean(clear, "CLR_Re", "recall"),
         }
     except (KeyError, TypeError) as e:
         out = {"error": str(e),

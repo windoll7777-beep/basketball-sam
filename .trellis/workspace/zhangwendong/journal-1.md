@@ -783,3 +783,159 @@ kali_trace_stability.py 验证：H成功率100%(CourtDetector 60%飞)，长命�
 ### Next Steps
 
 - None - task complete
+
+## 2026-07-10 — Phase A HOTA baseline closure（task 07-03-hota-eval-gt300，父 07-10-cba-production-tracking-roadmap）
+
+roadmap 首个子任务，建评测事实。**代理 trellis-implement 执行，停在 needs_human。**
+
+### 核心结论：A 未过 gate，卡人工 GT 身份抽检
+
+当前 GT = tracker predictions 预标注（身份同源）→ 评测必然全满分，无判别力。脚本/sanity 全绿，拦路是 PRD R2.1「人工只做修正」未执行。**不能解锁 B（07-10-sports-tracker-ab）。**
+
+### baseline 指标（GT=pred 自测，无意义）
+
+| seq | HOTA | DetA | AssA | IDF1 | IDsw |
+|-----|------|------|------|------|------|
+| clip1/2/3 + combined | 100 | 100 | 100 | 100 | 0* |
+
+`*` 同源，真基线等人工修正 GT 后重跑 `run_eval.py`。
+
+### 三 clip 数据核对
+
+| clip | 源帧范围 | 帧数 | id 数 | team |
+|------|---------|------|-------|------|
+| clip1 | 1038–1137 | 100 | 16 | A/B 全 |
+| clip2 | 384–483 | 100 | 27 | — |
+| clip3 | 1918–2017 | 100 | 23 | — |
+
+### 失败事件分类（基于预标注 tracks 自身异常，32 件）
+
+| taxonomy | type | 数 | 说明 |
+|----------|------|----|------|
+| identity_switch_or_reacquire | gap_resurrect | 21 | 同 id 中断>5帧重现，疑似身份丢失+重分配 |
+| spurious_or_id_walk | short_lived | 8 | id 存活<5帧，疑似误检/ID游走 |
+| reassociation_burst | id_explosion | 3 | 单帧涌现>3新 id，重关联失败 |
+
+代表性失败帧（src frame_idx）：clip1 1038/1048/1096/1118/1119/1126/1134；clip2 384/412/425/436/446/454/469；clip3 1918/1934/1945/1951/1977。
+
+### 代码变更
+
+- 改 `courtstate/experiments/hota_eval/run_eval.py`：env 驱动 `EVAL_SEQNAME`、吃 TrackEval 原生布局、`PLOT_CURVES:False` 绕 198 缺 matplotlib。
+- 新建 `courtstate/experiments/hota_eval/build_eval_seqs.py`：tracks_window.json → MOT per-clip + combined + manifest。
+- fake-GT sanity 通过：pred 当 GT 跑出满分 IDsw=0，证脚本无 bug。
+
+### 产物（/tmp，不入仓）
+
+- GT：`/tmp/cba_tracking_cycle/gt/v1/{clip1,clip2,clip3,combined}/gt/gt.txt` + `manifest.json`（`reviewer=""` 待签）
+- tracks：`/tmp/cba_tracking_cycle/gt/v1/trackers/cba2_occ_rec2/data/{clip1,clip2,clip3,combined}.txt`
+- eval：`/tmp/cba_tracking_cycle/eval/combined.json`（198）
+- 源（198）：`runs/cba2_occ_rec2/tracks.jsonl` md5 `29e937beb990b052134f774eb695f740`；`input_video/cba_test1.mov` md5 `80ea18a1eebce3b37babe3537f1a4621`
+
+### 阻塞与未验证项
+
+- **blocker**：缺人工 GT。非脚本/环境问题。
+- matplotlib 缺失（198）—— `PLOT_CURVES:False` 绕过，指标正常。
+- precision/recall/IDsw 在 GT=pred 时为 null，run_eval 补提取逻辑等真 GT 落地再加（ponytail）。
+
+### 并行：Build-vs-Buy 研究完成（task 07-10-build-vs-buy-assessment）
+
+`docs/research/2026-07-10-build-vs-buy.md`。8 供应商矩阵，**无 POC 候选**。仅 Stats Perform AutoStats 一个 unknown（声称从 broadcast 视频提取篮球 tracking，但无 API/定价/CBA 证据，需授权后询价，15 题问卷草稿不发送）。PlaySight/Hudl Focus/SportVU 依赖场馆硬件，归联盟/场馆级替代。不阻塞主线。
+
+**约束记录**：
+- Constraint: 串行——A 不过 gate 不开 B；实现任务同时只一个在跑；研究可与 A/B 并行。
+- Directive: 身份真值必须人工抽检，不交代理；GT/产物不入仓，脚本入仓。
+- Confidence: 高（脚本/sanity 全绿，失败分类 32 件可追溯）。
+- Scope-risk: 低（仅建评测，未碰 tracker/检测）。
+- Next: 人工抽检清单 18 可疑 id → 改 gt.txt obj_id → 签 reviewer → 重跑 run_eval.py 出真 baseline → 解锁 B。
+
+
+## Session 5: Phase A HOTA baseline closure（A 未过 gate，卡人工 GT）
+
+**Date**: 2026-07-10
+**Task**: 07-03-hota-eval-gt300（父 07-10-cba-production-tracking-roadmap）
+**Branch**: `feat/rfdetr-bytetrack`
+
+### Summary
+
+trellis-implement 代理推进 Phase A：self-check pass、3 clip 数据核对（clip1 100帧16id/clip2 27id/clip3 23id）、build_eval_seqs.py 生成 MOT 序列+manifest、fake-GT sanity 通过（脚本无 bug）、run_eval.py 修好（env 驱动+绕 matplotlib）、失败事件分类 32 件（gap_resurrect 21/short_lived 8/id_explosion 3）+20 失败帧。但 GT=tracker predictions 同源 → 评测全满分无判别力，A 未过 gate。并行 Build-vs-Buy 研究完成，无 POC 候选，仅 AutoStats unknown。
+
+### Main Changes
+
+- 改 `courtstate/experiments/hota_eval/run_eval.py`（env 驱动 EVAL_SEQNAME、PLOT_CURVES:False）
+- 新建 `courtstate/experiments/hota_eval/build_eval_seqs.py`（tracks→MOT per-clip+combined+manifest）
+- 新建 `docs/research/2026-07-10-build-vs-buy.md`（8 供应商矩阵）
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| (待 commit) | Phase A 脚本 + build-vs-buy 研究，代理未 commit |
+
+### Testing
+
+- [OK] ANNOT_SELFTEST=1 annot_helper.py self-check passed
+- [OK] fake-GT sanity：pred 当 GT → 满分 IDsw=0，证脚本无 bug
+- [BLOCKER] 真 GT 身份未人工抽检，baseline 无判别力
+
+### Status
+
+[BLOCKER] **A 未过 gate — 卡人工 GT 身份抽检**
+
+### Next Steps
+
+- 人工抽检 18 可疑 id（clip1: 66,68,82,98,284,313,314 / clip2: 5,55,241,244,248,274 / clip3: 191,219,220,227,305,333）→ 改 gt.txt obj_id → 签 reviewer → 重跑 run_eval.py
+- 真 baseline 落盘 → 解锁 B（07-10-sports-tracker-ab）
+- 代码 commit（批量，不 push）
+
+## 2026-07-10 — Phase A GT 修正与正式 baseline（task 07-03-hota-eval-gt300）
+
+### 核心结论：采用 `v1_cleanmerge` 作为 Phase A baseline
+
+用户人工审查 gap/merge 对比图后，清理非球员并确认干净 identity 归并。`v1_cleanmerge` 作为正式 Phase A baseline；`v1_noisymerge` 只作为 sensitivity set，不用于 B 阶段 promotion gate 主表。
+
+### GT 修正流程
+
+1. 修复 `clip{1,2,3}_clip_clean.mp4` 的 mp4 edit-list 时间戳偏移：重编为 `start_time=0.000000`、100 帧，解决浏览器框/视频错位。
+2. 生成 gap 对比图、精确帧复核图、全 track 接触印片、merge 候选图。
+3. 用户人工确认非球员并清 GT：
+   - clip1: drop 98, 284, 315
+   - clip2: drop 38, 244, 286
+   - clip3: drop 191, 221, 305
+   - GT 2725 → 2639 行；predictions 不动，非球员输出按 FP 计入 tracker 缺陷。
+4. 用户人工确认 clean identity 归并：
+   - clip2: 49→243, 55→270, 50→47
+   - clip3: 219→204, 356→215
+5. noisy identity 归并只作 sensitivity：
+   - clip2: 275→274
+   - clip3: 353→182, 220→210, 227→223, 228→223
+   - 去重：clip3 frame 99 / combined frame 299 同帧 id=223 重复，保留面积更大框，删 1 行。
+
+### Combined 指标对比
+
+| GT 版本 | 含义 | HOTA | DetA | AssA | IDF1 | IDsw | MOTA | Precision | Recall |
+|---------|------|------|------|------|------|------|------|-----------|--------|
+| `v1` | 只清非球员，不改 identity | 98.41 | 96.84 | 100.00 | 98.40 | 0/null | 96.74 | 96.84 | 100 |
+| `v1_cleanmerge` | 干净归并 5 组（正式 baseline） | **95.61** | **96.84** | **94.39** | **94.18** | **5** | **96.55** | **96.84** | **100** |
+| `v1_noisymerge` | clean + noisy 归并（sensitivity） | 93.99 | 96.81 | 91.25 | 92.11 | 10 | 96.32 | 96.81 | 100 |
+
+### 产物路径
+
+- 正式 GT：`/tmp/cba_tracking_cycle/gt/v1_cleanmerge/`
+- sensitivity GT：`/tmp/cba_tracking_cycle/gt/v1_noisymerge/`
+- metrics：`/tmp/cba_tracking_cycle/eval/v1_cleanmerge_combined.json`、`/tmp/cba_tracking_cycle/eval/v1_noisymerge_combined.json`
+- 对比图：`/tmp/cba_tracking_cycle/gap_review/{clip*,recheck,align,contact,merges}/`
+
+### Phase A Gate
+
+[OK] **条件通过**。理由：
+- fake-GT sanity 已过，评测脚本可用。
+- GT 已经人工清非球员并确认干净 identity 归并。
+- 正式 baseline 有 combined 指标和 IDsw=5，可用于 B 阶段 tracker A/B。
+- 限制：仅 3 个 100 帧 screening clips；noisy GT 不用于主 gate，只用于敏感性复核。
+
+**约束记录**：
+- Constraint: B 阶段必须固定 `v1_cleanmerge` GT、同一检测缓存、同一帧范围；不得再为候选调 GT。
+- Directive: `v1_cleanmerge` 是 Phase B promotion gate 主 baseline；`v1_noisymerge` 只做鲁棒性复核。
+- Confidence: 中高（人工确认关键归并，仍是小样本）。
+- Scope-risk: 中（GT 仍非全量逐人精修，但足够 screening）。
+- Next: 开 B（07-10-sports-tracker-ab）：先生成固定 `detections.jsonl` + checksum，再重跑 OccluBoost baseline 对齐 `v1_cleanmerge`。

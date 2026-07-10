@@ -157,6 +157,11 @@
         <div><strong>使用方法</strong></div>
         <div class="muted">先载入 `review.mp4` 和 `tracks_window.json`。播放到想看的帧，直接点框，再点右侧球衣号。你只管认号，不用改框。</div>
       </div>
+      <div id="debugPanel" class="card" style="margin-top:12px;display:none;">
+        <button id="debugBtn" type="button">调试：dump 状态</button>
+        <button id="redrawBtn" type="button">强制重绘</button>
+        <pre id="debugOut" style="margin-top:8px;font-size:11px;white-space:pre-wrap;color:#9ca3af;"></pre>
+      </div>
     </section>
     <aside class="side">
       <div class="card">
@@ -199,6 +204,7 @@
       labels: [],
       selected: null,
       fps: 25,
+      timeOffset: 0,
       roster: null,
     };
 
@@ -228,7 +234,8 @@
     };
 
     function currentClipFrame() {
-      return Math.max(0, Math.round(els.video.currentTime * state.fps));
+      const t = Math.max(0, els.video.currentTime - state.timeOffset);
+      return Math.round(t * state.fps);
     }
 
     function currentFrameRows() {
@@ -384,6 +391,30 @@
       updateSelectedText();
       enableControls();
       draw();
+      debugDump('after loadTracks');
+    }
+
+    function debugDump(tag) {
+      const ccf = currentClipFrame();
+      const rows = currentFrameRows();
+      const info = {
+        tag,
+        tracksLoaded: !!state.tracks,
+        tracksName: els.tracksName.textContent,
+        framesMapSize: state.framesByClip.size,
+        videoUrl: !!state.videoUrl,
+        videoWH: `${els.video.videoWidth}x${els.video.videoHeight}`,
+        overlayWH: `${els.overlay.width}x${els.overlay.height}`,
+        currentTime: els.video.currentTime,
+        fps: state.fps,
+        currentClipFrame: ccf,
+        rowsThisFrame: rows.length,
+        hasKey: state.framesByClip.has(ccf),
+        allKeys: [...state.framesByClip.keys()].slice(0, 5),
+      };
+      console.log('[debug]', info);
+      if (els.debugOut) els.debugOut.textContent = JSON.stringify(info, null, 2);
+      return info;
     }
 
     function handleCanvasClick(event) {
@@ -403,7 +434,7 @@
     function stepFrame(delta) {
       if (!state.videoUrl) return;
       els.video.pause();
-      els.video.currentTime = Math.max(0, els.video.currentTime + delta / state.fps);
+      els.video.currentTime = Math.max(state.timeOffset, els.video.currentTime + delta / state.fps);
     }
 
     function buildJerseyButtons() {
@@ -515,7 +546,16 @@
       }
       refreshRosterHint();
     });
-    els.video.addEventListener('loadedmetadata', syncCanvas);
+    els.video.addEventListener('loadedmetadata', () => {
+      // mp4 edit-list 容器偏移：clip1 start_time=41.52s 会污染 currentTime。
+      // meta ready 时若 currentTime > 0，记为偏移量，currentClipFrame 里减掉。
+      const ct = els.video.currentTime;
+      if (ct > 0.5) {
+        state.timeOffset = ct;
+        console.log('[debug] detected container timeOffset =', ct);
+      }
+      syncCanvas();
+    });
     els.video.addEventListener('timeupdate', draw);
     els.video.addEventListener('seeked', draw);
     window.addEventListener('resize', syncCanvas);
@@ -526,6 +566,18 @@
     els.exportJsonBtn.addEventListener('click', exportJson);
     els.exportCsvBtn.addEventListener('click', exportCsv);
     els.clearCurrentBtn.addEventListener('click', deleteCurrentLabel);
+    // debug helpers (?debug=1)
+    els.debugPanel = document.getElementById('debugPanel');
+    els.debugBtn = document.getElementById('debugBtn');
+    els.redrawBtn = document.getElementById('redrawBtn');
+    els.debugOut = document.getElementById('debugOut');
+    if (new URLSearchParams(window.location.search).has('debug')) {
+      els.debugPanel.style.display = 'block';
+    }
+    els.debugBtn.addEventListener('click', () => { syncCanvas(); draw(); debugDump('manual'); });
+    els.redrawBtn.addEventListener('click', () => { syncCanvas(); draw(); });
+    els.video.addEventListener('click', () => draw());
+    els.video.addEventListener('pause', () => draw());
   </script>
 </body>
 </html>
