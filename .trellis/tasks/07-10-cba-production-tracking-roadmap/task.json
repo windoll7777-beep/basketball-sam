@@ -1,0 +1,33 @@
+{
+  "id": "cba-production-tracking-roadmap",
+  "name": "cba-production-tracking-roadmap",
+  "title": "CBA 720P 单转播机位生产级球员追踪路线",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "zhangwendong",
+  "assignee": "zhangwendong",
+  "createdAt": "2026-07-10",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/rfdetr-bytetrack",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "07-03-hota-eval-gt300",
+    "07-10-sports-tracker-ab",
+    "07-10-shot-tracklet-contract",
+    "07-10-offline-global-association",
+    "07-10-production-validation-licensing",
+    "07-10-build-vs-buy-assessment"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
