@@ -1150,3 +1150,46 @@ per-shot tracker（每 live shot 独立 tracker + 独立 id 空间，切镜后 I
 - Scope-risk: 中（单视频；tracker 调参待 bb_venv 对齐）。
 - Not-tested: 仅 cba_test3，未多视频；tracklet 碎片合并归 D（非调参 bug）。
 - Next: C 收口 → D（离线全局关联 + Kali court projection + team）。
+
+## 2026-07-11 — Phase D.1+D.2：tracklet summary + motion-only 关联 baseline（task 07-10-offline-global-association）
+
+### 核心结论
+
+motion-only 跨 shot 关联跑通：227 tracklet → 174 global id（合并 53），但 157（69%）uncertain/manual。
+验证 prd 预期：motion 单特征信号太弱，须 +court/+team/+appearance 才能实质降 uncertain。
+
+### D.1 tracklet summary
+
+`tracklet_summary.py`：每个 tracklet 预计算 start/end/length、cx/cy 起止、vx/vy_px（像素速度）、mean_score、occlusion_count（内部 gap>3 计遮挡）。court/team/appearance 留 null（ablation 逐步加）。
+
+统计：227 tracklet（shot1:80/shot3:74/shot5:73），length 1/18/442，短碎片 <5f 占 31%。
+
+### D.2 motion-only 关联
+
+`associate_global_motion.py`：hard constraints（同 shot 拒、时间顺序、速度上限 600px/s、gap 上限）→ motion cost（bbox 质心外推误差归一）→ union-find 贪心合并 → uncertain queue。
+
+synthetic tests（同 shot 互斥/时间顺序/速度越界/gap/遮挡恢复/ambiguous）全过。
+
+### 关键结果
+
+- GAP_MAX=150：0 边（shot 间隔 417/198 帧全拒，跨比赛段太严）。
+- GAP_MAX=500：2422 边，174 global id，但 69% uncertain。
+
+### 含义
+
+- motion-only 是 ablation 下限，框架正确但信号弱。
+- 跨 shot 合并直播比赛段本质难：3 live shot 是不同回合，无 court/team 强行合并必错。uncertain queue 正确兜底。
+- D.3 必须加 Kali court 投影 + team 才能降 uncertain（prd ablation 路径）。
+
+### 产物
+
+- `tracklet_summary.py` / `associate_global_motion.py` / `test_association.py`
+- `/tmp/cba_c/tracklet_summary.jsonl`、`/tmp/cba_c/assoc/{tracks_global,qa_queue}.jsonl`
+
+**约束记录**：
+- Constraint: 同 shot 内不连（tracker 已关联）；跨 shot hard constraint 剪枝；uncertain 不强制合并。
+- Directive: motion-only 仅 baseline；+court/+team/+appearance 按序 ablation。
+- Confidence: 中高（框架 + synthetic tests 全过，motion baseline 符合预期弱信号）。
+- Scope-risk: 中（单视频，GAP_MAX 待 tune）。
+- Not-tested: 真实跨 shot 同一人 GT 未标；Kali/team 未接入。
+- Next: D.3 +court（Kali H 投影 cba_test3）+ team（player_embed_team）ablation。

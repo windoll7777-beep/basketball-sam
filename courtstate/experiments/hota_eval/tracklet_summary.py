@@ -1,0 +1,96 @@
+"""Phase D.1 — tracklet summary（motion-only）。
+
+每个 tracklet 预计算 summary：
+  tracklet_key, shot_id, tracklet_id, start_frame, end_frame, length,
+  bbox_first/last, centroid_first/last (cx,cy),
+  court_velocity (court 投影后留 null),
+  team_id/team_confidence (留 null),
+  mean_score, occlusion_count, is_boundary.
+
+court_x/court_y/team 留 null（motion-only baseline，ablation 逐步加）。
+
+Env:
+  TS_IN   tracklets.jsonl
+  TS_OUT  tracklet_summary.jsonl (default /tmp/cba_c/tracklet_summary.jsonl)
+  TS_OCT_GAP  遮挡判定 gap（tracklet 内相邻帧间隔 > 此值算一次遮挡）, default 3
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+IN = Path(os.environ.get("TS_IN", "/tmp/cba_c/tracklets.jsonl"))
+OUT = Path(os.environ.get("TS_OUT", "/tmp/cba_c/tracklet_summary.jsonl"))
+OCC_GAP = int(os.environ.get("TS_OCT_GAP", "3"))
+
+
+def summarize(rows: list[dict]) -> dict:
+    rows.sort(key=lambda r: r["frame_idx"])
+    frames = [r["frame_idx"] for r in rows]
+    start, end = frames[0], frames[-1]
+    # 遮挡：内部帧间隔 > OCC_GAP
+    occ = sum(1 for i in range(1, len(frames)) if frames[i] - frames[i - 1] > OCC_GAP)
+    first, last = rows[0], rows[-1]
+    cx1, cy1 = (first["x1"] + first["x2"]) / 2, (first["y1"] + first["y2"]) / 2
+    cx2, cy2 = (last["x1"] + last["x2"]) / 2, (last["y1"] + last["y2"]) / 2
+    dt = (end - start) / 25.0  # 帧差转秒（25fps）
+    return {
+        "tracklet_key": f"{first['shot_id']}:{first['tracklet_id']}",
+        "shot_id": first["shot_id"],
+        "tracklet_id": first["tracklet_id"],
+        "start_frame": start,
+        "end_frame": end,
+        "length": len(rows),
+        "cx_first": round(cx1, 1),
+        "cy_first": round(cy1, 1),
+        "cx_last": round(cx2, 1),
+        "cy_last": round(cy2, 1),
+        # pixel velocity (px/s)，dt=0 时单帧
+        "vx_px": round((cx2 - cx1) / dt, 1) if dt > 0 else 0.0,
+        "vy_px": round((cy2 - cy1) / dt, 1) if dt > 0 else 0.0,
+        "court_velocity": None,  # ablation +court 时填
+        "team_id": None,  # ablation +team 时填
+        "team_confidence": None,
+        "appearance_emb": None,  # ablation +appearance 时填
+        "mean_score": round(sum(r["score"] for r in rows) / len(rows), 3),
+        "occlusion_count": occ,
+        "is_boundary": False,  # D.2 关联时标（贴 shot 边界的 tracklet）
+    }
+
+
+def main() -> int:
+    if not IN.exists():
+        raise FileNotFoundError(f"missing: {IN}")
+
+    # 按 (shot_id, tracklet_id) 分组
+    groups: dict[tuple[int, int], list[dict]] = {}
+    for line in IN.read_text().splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        key = (r["shot_id"], r["tracklet_id"])
+        groups.setdefault(key, []).append(r)
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    summaries = [summarize(rows) for rows in groups.values()]
+    summaries.sort(key=lambda s: (s["shot_id"], s["start_frame"]))
+
+    with OUT.open("w") as f:
+        for s in summaries:
+            f.write(json.dumps(s, ensure_ascii=False) + "\n")
+
+    # 简短统计
+    from collections import Counter
+    by_shot = Counter(s["shot_id"] for s in summaries)
+    lens = [s["length"] for s in summaries]
+    print(f"tracklets={len(summaries)} by_shot={dict(by_shot)}", flush=True)
+    print(f"length min/med/max={min(lens)}/{sorted(lens)[len(lens)//2]}/{max(lens)}", flush=True)
+    short = sum(1 for l in lens if l < 5)
+    print(f"short(<5f)={short} ({short*100//len(lens)}%) -> {OUT}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
