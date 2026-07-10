@@ -1066,3 +1066,55 @@ MixSort（不在 boxmot，需自接）、Deep-EIoU（许可证不明，仅研究
 - Confidence: 高（detection sha256 固定 + GT 固定 + 6 tracker 同口径 + 人工复核一致）。
 - Scope-risk: 中（3 screening clip，非整场）。
 - Next: finish B task → 规划 C（shot/tracklet 契约）→ D（离线全局关联 + Kali court projection + team）。
+
+## 2026-07-11 — Phase C：切镜检测 + live 分类（task 07-10-shot-tracklet-contract）
+
+### 核心结论：shots.jsonl 过 cut gate
+
+两步法（PySceneDetect ContentDetector + RF-DETR player 数分类）精准切出 3 段 live 比赛段，边界 {488, 904, 1410, 2101} 完全匹配人工 GT。precision/recall = 1.0，过 prd 0.95 gate。
+
+### 设计：两步法（非阈值硬压）
+
+关键发现：ContentDetector 单阈值压不掉 FP——特写↔特写画面变化幅度与比赛↔特写一样大。强行提阈值先漏真 cut。
+
+正解：
+1. ContentDetector 找全部视觉 cut（recall 100%，thr=27，min_scene_len=15）
+2. 每 shot 算 RF-DETR player_mean，≥8 = live，<8 = nonlive
+3. 合并相邻同类 shot（连续 nonlive 段内 FP cut 被吸收，不重置 ID）
+
+### cba_test3.mp4 结果
+
+| shot | 帧 | 秒 | kind | player_mean |
+|------|----|----|------|-------------|
+| 0 | 0–24 | 0–1.0s | nonlive | 1.36 |
+| 1 | 25–488 | 1.0–19.5s | **live** | 11.28 |
+| 2 | 489–904 | 19.6–36.2s | nonlive | 1.01 |
+| 3 | 905–1410 | 36.2–56.4s | **live** | 11.24 |
+| 4 | 1411–1607 | 56.4–64.3s | nonlive | 1.90 |
+| 5 | 1608–2101 | 64.3–84.0s | **live** | 9.49 |
+| 6 | 2102–2132 | 84.1–85.3s | nonlive | 3.77 |
+
+### cut GT 语义重定义
+
+用户人工标视觉 cut {488, 588, 767}（hard cut / 比赛↔特写）。
+重定义为 tracker 语义：**cut GT = live 段边界 {488, 904, 1410, 2101}**。
+理由：tracker 只在 live 段追球员；nonlive 段内 cut（588/767 在特写段内）对 tracker 无意义。
+488 命中，588/767 落 nonlive 段被吸收。用户确认。
+
+### 产物
+
+- `courtstate/experiments/hota_eval/detect_shots.py`（shot detection + live 分类 + 合并）
+- `/tmp/cba_c/shots.jsonl`（7 shot）
+- `/tmp/cba_c/det/cba_test3_detections.jsonl`（sha256 f1909ff78c0d41960daa5e5774887135582de562c8c56893de51ca5a305f704b）
+- cut 边界帧接触印片：`/tmp/cba_c/cut_boundaries_contact.png`、`fp_contact.png`
+
+### 飞书发图
+
+hermes venv SSL 仍坏。改 curl + `--http1.1` 直连飞书 API（HTTP/2 body 在本机被吞，强制 1.1 解决）。凭证 `~/.hermes/.env`，channel `oc_525e8a779cead7b8708e0b42829c956a`。
+
+**约束记录**：
+- Constraint: shot 契约 start/end 含端点、不重叠、覆盖全片；shot_id 从 0 连续；tracklet_id 仅 shot 内唯一，全局引用用 (shot_id, tracklet_id)。
+- Directive: tracker 只在 live shot 内跑；live 边界强制重置 ID；nonlive 段跳过。
+- Confidence: 高（cut precision/recall=1.0，3 live 段用户确认）。
+- Scope-risk: 低（单视频，但方法通用）。
+- Next: per-shot tracker 重置逻辑 → tracklets.jsonl；schema/round-trip/edge 测试。
