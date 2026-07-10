@@ -17,4 +17,3 @@
 - `docs/research/2026-07-10-offline-association.md`。
 - metrics/ablation 表。
 - QA 操作说明和人工成本统计。
-

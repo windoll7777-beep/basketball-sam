@@ -38,4 +38,3 @@
 - 不把 pose 角度作为身份特征。
 - 不训练端到端 transformer tracker。
 - 不实现实时全局关联。
-

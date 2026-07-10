@@ -28,4 +28,3 @@ frame_idx:int, cls:str, x1:int, y1:int, x2:int, y2:int, score:float
 - OC-SORT：BoxMOT 现成低成本候选；实验路径可用，商用仍受 BoxMOT AGPL 影响。
 - MixSort：优先验证 MIT 代码；权重和数据权利单独核对。
 - Deep-EIoU：验证体育 ReID 增量；仓库无明确 license，研究-only。
-

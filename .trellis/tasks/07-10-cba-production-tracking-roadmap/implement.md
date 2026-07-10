@@ -88,4 +88,3 @@ Gate：held-out 达到 promotion gate；否则只交付 per-shot tracklets + QA�
 - 同一候选 3 次调参仍未过 gate：停止。
 - 候选依赖非商业数据/许可证不明：可以完成研究指标，但不得进入商用核心。
 - 整场人工修正成本未下降：不得宣称生产可用。
-

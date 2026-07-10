@@ -23,4 +23,3 @@
 ## Deliverable
 
 `docs/research/2026-07-10-sports-tracker-ab.md`，以及必要的 experiments adapter。通过 gate 后才规划迁入 consumers。
-

@@ -51,4 +51,3 @@
 - 无法判断球员真实身份：标 `needs_human`，不得猜测。
 - GT 对齐帧号不明：停止评测，先解决 frame mapping。
 - fake-GT 不满分：停止真实评测。
-

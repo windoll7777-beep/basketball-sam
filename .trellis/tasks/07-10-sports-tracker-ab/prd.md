@@ -39,4 +39,3 @@
 - 不做 team/OCR/pose/SAM 身份修正。
 - 不迁移整个 TrackLab 或 SoccerNet。
 - 不在本任务做切镜和全局 ID。
-

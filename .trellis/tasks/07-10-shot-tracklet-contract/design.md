@@ -20,4 +20,3 @@ detections.jsonl + shots.jsonl -> per-shot tracker -> tracklets.jsonl
 - 低置信切点保留 confidence，允许 QA 修改。
 - 检测失败时输出单个 `unknown` shot，而不是中止整个 pipeline。
 - 无检测 shot 可以存在，不能伪造球员记录。
-

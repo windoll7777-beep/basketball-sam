@@ -9,4 +9,3 @@
 7. 写 schema/round-trip/edge-case tests。
 8. 用阶段 A clips 和至少一段包含明显切镜的视频 smoke。
 9. 输出 `docs/research/2026-07-10-shot-tracklet-contract.md`。
-

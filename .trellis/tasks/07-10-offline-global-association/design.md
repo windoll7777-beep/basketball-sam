@@ -42,4 +42,3 @@ cost = w_time*time_gap
 ```
 
 原始数据永不覆盖，corrected output 由 raw + patch replay 生成。
-

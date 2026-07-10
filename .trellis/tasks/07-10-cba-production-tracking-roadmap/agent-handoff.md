@@ -84,4 +84,3 @@ Active task: .trellis/tasks/<assigned-task>
 - 需要改变 V1 产品定义或 promotion gate。
 - 需要采购、联系供应商或使用付费 API。
 - 三次实验结果互相矛盾，无法用代码/数据差异解释。
-

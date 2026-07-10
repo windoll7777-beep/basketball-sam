@@ -10,4 +10,3 @@
 8. 生成 SBOM/license BOM；许可证不明项不得标 green。
 9. 写最终报告 `docs/research/2026-07-10-production-readiness.md`。
 10. 给出 Go / Conditional Go / No-Go，不使用“基本可以”等模糊结论。
-

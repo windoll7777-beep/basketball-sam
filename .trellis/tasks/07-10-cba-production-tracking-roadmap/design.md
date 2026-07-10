@@ -117,4 +117,3 @@ V1 优先最小代价匹配/图匹配，不新增大模型。每条关联保存 
 - Tracker 候选失败时回退到当前 OccluBoost baseline。
 - 离线关联失败时保留 per-shot 匿名 ID，加 QA 工具，不强行全局合并。
 - 球场映射失败时 bbox tracking 仍可交付，`court_x/court_y` 置空并记录状态。
-
