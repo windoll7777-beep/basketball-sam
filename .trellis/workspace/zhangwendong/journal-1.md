@@ -1018,3 +1018,51 @@ OC-SORT 未过 promotion gate（no-winner）。同时验证 A 阶段 95.61 是�
 - Confidence: 高（detection sha256 双端一致，3 clip 双 tracker 全跑通）。
 - Scope-risk: 中（仅 3 screening clip，非整场）。
 - Next: 试 boxmot 内 bytetrack/deepocsort/strongsort/sfsort；MixSort 不在 boxmot 19.0.0，Deep-EIoU 许可证不明仅研究。
+
+## 2026-07-10 — Phase B 收口：5 候选 no-winner，OccluBoost 保留（task 07-10-sports-tracker-ab）
+
+### 核心结论
+
+5 候选（ocsort/bytetrack/deepocsort/strongsort/sfsort）在固定 detection cache + v1_cleanmerge GT 下无稳定过 gate 者。**OccluBoost 保留为主路**。B 收口，进 C/D（场地投影 + team 是 D 才做）。
+
+### 全 6 tracker 指标（combined，参考）
+
+| tracker | HOTA | AssA | IDF1 | IDsw |
+|---------|------|------|------|------|
+| occluboost | 49.55 | 29.85 | 43.14 | 51 |
+| sfsort | 52.92 | 36.66 | 53.57 | 64 |
+| deepocsort | 48.69 | 31.20 | 48.03 | 85 |
+| strongsort | 48.06 | 30.99 | 46.16 | 56 |
+| ocsort | 47.12 | 29.23 | 44.05 | 79 |
+| bytetrack | 44.68 | 28.26 | 41.68 | 43 |
+
+### gate 判定
+
+sfsort combined 领先是跨 clip 拼接 artifact。per-clip AssA：sfsort −7.86 / +0.09 / −12.55，无 +3pp。所有候选 no-winner。
+
+### 人工复核
+
+occluboost vs sfsort h2h overlay 3 clip：occ 遮挡后重现保号粘性更好，sfsort 断号略多。与指标一致。
+
+### 未跑候选
+
+MixSort（不在 boxmot，需自接）、Deep-EIoU（许可证不明，仅研究）。
+
+### 关键发现
+
+1. A 阶段 95.61 是同源虚高，B 真 GT 口径 occ combined HOTA 仅 49.55 / AssA 29.85 / IDsw 51——这是后续优化真基线。
+2. combined IDsw 被跨 clip 拼接放大，promotion gate 看 per-clip。
+3. ReID 候选（deepocsort/strongsort）需 TRACK_REID=1，osnet 篮球增益有限。
+4. 纯 bbox tracking 已瓶颈，身份靠 roadmap C/D（场地投影 + team）。
+
+### Deliverable
+
+`docs/research/2026-07-10-sports-tracker-ab.md` + experiments adapter（run_tracker_on_detections.py / eval_tracker_ab.py）。
+
+**约束记录**：
+- Constraint: 后续优化基线用 B 真 GT 口径 occ HOTA 49.55/AssA 29.85/IDsw 51，不用 A 同源 95.61。
+- Rejected: 不采纳 sfsort combined 领先（跨 clip artifact）。
+- Directive: occluboost 保留主路；场地投影 + team 进 C/D。
+- Confidence: 高（detection sha256 固定 + GT 固定 + 6 tracker 同口径 + 人工复核一致）。
+- Scope-risk: 中（3 screening clip，非整场）。
+- Next: finish B task → 规划 C（shot/tracklet 契约）→ D（离线全局关联 + Kali court projection + team）。
