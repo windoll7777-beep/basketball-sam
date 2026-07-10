@@ -939,3 +939,40 @@ trellis-implement 代理推进 Phase A：self-check pass、3 clip 数据核对�
 - Confidence: 中高（人工确认关键归并，仍是小样本）。
 - Scope-risk: 中（GT 仍非全量逐人精修，但足够 screening）。
 - Next: 开 B（07-10-sports-tracker-ab）：先生成固定 `detections.jsonl` + checksum，再重跑 OccluBoost baseline 对齐 `v1_cleanmerge`。
+
+## 2026-07-10 — Phase B 启动：固定检测缓存（task 07-10-sports-tracker-ab）
+
+### 核心结论：detection cache 固定完成
+
+用 RF-DETR + sam3_venv (torch 2.5.1+cu121) 在 198 GPU 跑完 3 clip，输出 `detections.jsonl`，无 tracker id，作为 B 阶段所有候选 tracker 的同口径输入。
+
+### 关键修正
+
+1. `rfdetr_botsort_run.py` 的 `VISION_NO_TRACK=1` 分支会丢 player/referee 检测（只写 ball passthrough），不能直接当 detection cache。
+2. 新增 `courtstate/experiments/hota_eval/dump_detections.py`：输出 `detections.jsonl`，schema `{frame_idx, cls, x1, y1, x2, y2, score}`，禁止 `obj_id`/`track_id`，`DET_SELFTEST=1` schema self-check 通过。
+3. 198 `bb_venv` torch 2.12.1+cu130 与 driver（535/CUDA 12.2 能力）不匹配 → `cuda.is_available()=False`。改用 `sam3_venv`（torch 2.5.1+cu121，CUDA 可用）跑 RF-DETR。
+4. `HFRFDetrDetector` 加 `VISION_DEVICE` env override（cpu/cuda），GPU 路径仍走 half；不动 bb_venv 核心包。
+
+### detection cache 校验
+
+| clip | rows | sha256 | cls 分布 |
+|------|------|--------|---------|
+| clip1 | 1564 | 8c297b83e460b7c6801b4818e68818e9172a993008af13e6dd66e32d3ca3585d | player 1025 / referee 367 / ball 172 |
+| clip2 | 1558 | ab17cb53af096c854f86799922d756ad650676ff36f834820d098f93758d206d | player 1160 / referee 263 / ball 135 |
+| clip3 | 1553 | 6b046d128cdc0540c0a4f6c88160579c41db9f4556cd5bda9c2251c5695db663 | player 1046 / referee 328 / ball 179 |
+
+- 无 obj_id/track_id，bbox/score 全合法，schema 违规 0。
+- 产物：198 `/tmp/cba_tracking_cycle/detections/`（含 SHA256SUMS.txt），已 rsync 回本机。
+
+### 远端执行教训
+
+- 198 重启后 SSH 出现 `System is booting up (pam_nologin)`，需等 boot 完。
+- 长 SSH 会话会被 198 断开（`Connection closed by remote host`）。重活必须 nohup 本地后台 + 短 SSH 轮询 DONE/FAILED 文件。
+- sync-to-198 排除 `*.mp4`，clip3 需单独 rsync。
+
+**约束记录**：
+- Constraint: B 阶段所有 tracker 候选用同一 `detections.jsonl`（sha256 固定），不得换检测器/帧范围/GT。
+- Directive: 198 GPU 重活走 sam3_venv；bb_venv driver 不匹配，不升级核心包。
+- Confidence: 高（schema self-check + sha256 双端一致 + GPU CUDA 可用确认）。
+- Scope-risk: 低（仅检测缓存，未碰追踪）。
+- Next: 写 detections.jsonl → boxmot tracker → tracks.jsonl adapter，先重跑 OccluBoost baseline 再接 OC-SORT。

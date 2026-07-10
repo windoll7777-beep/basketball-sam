@@ -112,11 +112,13 @@ class HFRFDetrDetector:
         from transformers import AutoModelForObjectDetection, AutoImageProcessor  # type: ignore
         self._torch = torch
         self.proc = AutoImageProcessor.from_pretrained(str(model_dir))
-        self.model = AutoModelForObjectDetection.from_pretrained(str(model_dir)).to("cuda")
-        try:
-            self.model = self.model.half()
-        except Exception:
-            pass
+        self.device = os.environ.get("VISION_DEVICE", "cuda")
+        self.model = AutoModelForObjectDetection.from_pretrained(str(model_dir)).to(self.device)
+        if str(self.device).startswith("cuda"):
+            try:
+                self.model = self.model.half()
+            except Exception:
+                pass
         self.model.eval()
         self.names = {int(k): v for k, v in self.model.config.id2label.items()}
         from PIL import Image  # type: ignore
