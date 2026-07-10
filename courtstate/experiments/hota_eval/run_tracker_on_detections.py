@@ -1,0 +1,173 @@
+"""Phase B — detections.jsonl → boxmot tracker → tracks.jsonl。
+
+固定 detection cache 下跑多 tracker A/B，输出 TrackRecord schema 的 tracks.jsonl，
+再用 build_eval_seqs + run_eval 对齐 v1_cleanmerge GT。
+
+Env:
+  TRACK_DET       input detections.jsonl
+  TRACK_VIDEO     source video（boxmot update 需要 frame image）
+  TRACK_OUT       output tracks.jsonl
+  TRACKER         occluboost | botsort | boosttrack | hybridsort | ocsort ...
+  TRACK_MAX_FRAMES 0=all
+  TRACK_REID      0/1
+  TRACK_FRAME_RATE video fps override
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[3]
+CONSUMERS = ROOT / "courtstate" / "consumers"
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(CONSUMERS))
+
+from rfdetr_botsort_run import CLASS_NAMES  # noqa: E402
+from tracks_writer import TrackRecord, write_track_record  # noqa: E402
+
+
+def load_tracker(frame_rate: float):
+    """Build boxmot tracker by TRACKER env. Reuses boxmot directly (sam3_venv 19.0.0).
+
+    occluboost 复用 consumers 的调参（env 透传），其余 tracker 走默认。
+    """
+    import boxmot.trackers as bt  # type: ignore
+    name = os.environ.get("TRACKER", "occluboost").lower()
+    table = {
+        "occluboost": getattr(bt, "OccluBoost", None),
+        "botsort": getattr(bt, "BotSort", None),
+        "boosttrack": getattr(bt, "BoostTrack", None),
+        "hybridsort": getattr(bt, "HybridSort", None),
+        "ocsort": getattr(bt, "OcSort", None),
+        "bytetrack": getattr(bt, "ByteTrack", None),
+        "deepocsort": getattr(bt, "DeepOcSort", None),
+        "strongsort": getattr(bt, "StrongSort", None),
+        "sfsort": getattr(bt, "SFSORT", None),
+    }
+    cls = table.get(name)
+    if cls is None:
+        raise RuntimeError(f"unknown tracker {name!r}; available={list(table.keys())}")
+    use_reid = os.environ.get("TRACK_REID", "0") in ("1", "true", "True")
+    reid_model = None
+    if use_reid:
+        from boxmot.reid.core.reid import ReID  # type: ignore
+        dev = os.environ.get("VISION_DEVICE", "0")
+        reid_name = os.environ.get("VISION_REID_MODEL", "osnet_x1_0_msmt17.pt")
+        reid_model = ReID(reid_name, device=dev, half=True).model
+    kwargs: dict[str, object] = {"reid_model": reid_model, "frame_rate": int(frame_rate) if frame_rate else 30}
+    if use_reid:
+        kwargs["with_reid"] = True
+    if name == "occluboost":
+        kwargs["recovery_appearance_thresh"] = float(os.environ.get("VISION_RECOVERY_THRESH", "0.6"))
+        kwargs["recovery_iou_thresh"] = float(os.environ.get("VISION_RECOVERY_IOU", "0.0"))
+        kwargs["recovery_max_age"] = int(os.environ.get("VISION_RECOVERY_MAX_AGE", "8"))
+        kwargs["tentative_max_age"] = int(os.environ.get("VISION_TENTATIVE_MAX_AGE", "8"))
+        kwargs["gta_appearance_thresh"] = float(os.environ.get("VISION_GTA_THRESH", "0.35"))
+        kwargs["use_second_pass"] = os.environ.get("VISION_SECOND_PASS", "1") in ("1", "true", "True")
+        kwargs["confirm_hits"] = int(os.environ.get("VISION_CONFIRM_HITS", "3"))
+        kwargs["new_track_thresh"] = float(os.environ.get("VISION_NEW_TRACK_THRESH", "0.6"))
+        kwargs["duplicate_iou_thresh"] = float(os.environ.get("VISION_DUP_IOU", "0.7"))
+        kwargs["gta_max_gap"] = int(os.environ.get("VISION_GTA_MAX_GAP", "60"))
+        kwargs["lambda_emb_multiplier"] = float(os.environ.get("VISION_LAMBDA_EMB", "1.5"))
+        kwargs["asso_func"] = os.environ.get("VISION_ASSO_FUNC", "iou")
+    try:
+        return cls(**kwargs)
+    except TypeError:
+        return cls(reid_model=reid_model, with_reid=use_reid)
+
+DET = Path(os.environ.get("TRACK_DET", "/tmp/cba_tracking_cycle/detections/clip1_detections.jsonl"))
+VIDEO = Path(os.environ.get("TRACK_VIDEO", "courtstate/experiments/hota_eval/clip1_clip_clean.mp4"))
+OUT = Path(os.environ.get("TRACK_OUT", "/tmp/cba_tracking_cycle/tracks/clip1_occluboost/tracks.jsonl"))
+MAX_FRAMES = int(os.environ.get("TRACK_MAX_FRAMES", "0"))
+FRAME_RATE = float(os.environ.get("TRACK_FRAME_RATE", "0"))
+
+# detections.jsonl 存 cls 字符串；boxmot 透传 cls_id，输出时按同表反查。
+CLS_TO_ID = {"basketball": 0, "net": 1, "player": 2, "referee": 3, "ball": 4}
+ID_TO_CLS = {v: k for k, v in CLS_TO_ID.items()}
+
+
+def load_detections(path: Path) -> dict[int, list[list[float]]]:
+    """frame_idx -> list of [x1,y1,x2,y2,score,cls_id]."""
+    by_frame: dict[int, list[list[float]]] = {}
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        cid = CLS_TO_ID.get(r["cls"], -1)
+        if cid < 0:
+            continue
+        fi = int(r["frame_idx"])
+        by_frame.setdefault(fi, []).append(
+            [float(r["x1"]), float(r["y1"]), float(r["x2"]), float(r["y2"]), float(r["score"]), float(cid)]
+        )
+    return by_frame
+
+
+class StableIdManager:
+    """1:1 (cls, raw_id) -> 输出 id，稳定单调，回收无关。"""
+
+    def __init__(self) -> None:
+        self.map: dict[tuple[str, int], int] = {}
+        self.count: dict[str, int] = {}
+
+    def get(self, cls_name: str, raw_id: int) -> int:
+        key = (cls_name, raw_id)
+        if key in self.map:
+            return self.map[key]
+        n = self.count.get(cls_name, 0) + 1
+        self.count[cls_name] = n
+        self.map[key] = n
+        return n
+
+
+def main() -> int:
+    if not DET.exists():
+        raise FileNotFoundError(f"detections not found: {DET}")
+    if not VIDEO.exists():
+        raise FileNotFoundError(f"video not found: {VIDEO}")
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    by_frame = load_detections(DET)
+
+    cap = cv2.VideoCapture(str(VIDEO))
+    if not cap.isOpened():
+        raise RuntimeError(f"cannot open video: {VIDEO}")
+    fps = FRAME_RATE or cap.get(cv2.CAP_PROP_FPS) or 30.0
+
+    tracker = load_tracker(fps)
+    ids = StableIdManager()
+
+    rows = 0
+    frame_idx = 0
+    with OUT.open("w") as f:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            if MAX_FRAMES and frame_idx >= MAX_FRAMES:
+                break
+            dets_list = by_frame.get(frame_idx, [])
+            dets = np.array(dets_list, dtype=float) if dets_list else np.empty((0, 6))
+            for trk in tracker.update(dets, frame):
+                x1, y1, x2, y2, raw_id, score, cls_id = trk[:7]
+                cls_name = ID_TO_CLS.get(int(cls_id), str(int(cls_id)))
+                oid = ids.get(cls_name, int(raw_id))
+                write_track_record(
+                    f, TrackRecord(frame_idx, oid, cls_name, int(x1), int(y1), int(x2), int(y2), float(score))
+                )
+                rows += 1
+            frame_idx += 1
+            if frame_idx % 50 == 0:
+                print(f"frame {frame_idx} rows={rows}", flush=True)
+    cap.release()
+    print(f"tracks -> {OUT} rows={rows}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -70,6 +70,8 @@ def main() -> int:
     max_frame = 0
     src_tracks = tracks_path if tracks_path.exists() else TRACKS
     for line in src_tracks.open():
+        if not line.strip():
+            continue
         max_frame = max(max_frame, int(line.split(",", 1)[0]))
     ini = SEQ_DIR / seqname / "seqinfo.ini"
     ini.write_text(

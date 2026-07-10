@@ -976,3 +976,45 @@ trellis-implement 代理推进 Phase A：self-check pass、3 clip 数据核对�
 - Confidence: 高（schema self-check + sha256 双端一致 + GPU CUDA 可用确认）。
 - Scope-risk: 低（仅检测缓存，未碰追踪）。
 - Next: 写 detections.jsonl → boxmot tracker → tracks.jsonl adapter，先重跑 OccluBoost baseline 再接 OC-SORT。
+
+## 2026-07-10 — Phase B 第一轮：occluboost vs ocsort（detection 固定，真 GT 口径）
+
+### 核心结论
+
+OC-SORT 未过 promotion gate（no-winner）。同时验证 A 阶段 95.61 是同源虚高——真 GT 口径下 occluboost combined HOTA 仅 49.55、AssA 29.85、IDsw 51。
+
+### A/B adapter
+
+新增 `run_tracker_on_detections.py`（detections.jsonl → boxmot → tracks.jsonl）和 `eval_tracker_ab.py`（player-only 转 MOT，对齐 v1_cleanmerge GT）。
+修 `run_eval.py` 空行导致 max_frame 解析崩溃（line 73 跳空行）。
+
+### 指标（player-only，对齐 v1_cleanmerge GT）
+
+| tracker | seq | HOTA | DetA | AssA | IDF1 | IDsw | Prec | Rec |
+|---------|-----|------|------|------|------|------|------|-----|
+| occluboost | clip1 | 82.27 | 88.47 | 76.53 | 85.61 | 12 | 96.87 | 95.12 |
+| occluboost | clip2 | 67.91 | 80.46 | 57.42 | 70.15 | 24 | 90.59 | 91.97 |
+| occluboost | clip3 | 68.96 | 78.00 | 61.09 | 69.52 | 15 | 85.68 | 94.97 |
+| occluboost | combined | 49.55 | 82.38 | 29.85 | 43.14 | 51 | 91.18 | 93.97 |
+| ocsort | clip1 | 71.15 | 83.21 | 61.00 | 75.52 | 20 | 96.00 | 94.06 |
+| ocsort | clip2 | 62.25 | 74.74 | 51.98 | 61.34 | 30 | 85.80 | 92.51 |
+| ocsort | clip3 | 61.16 | 70.76 | 52.96 | 62.83 | 29 | 81.81 | 92.26 |
+| ocsort | combined | 47.12 | 76.25 | 29.23 | 44.05 | 79 | 87.93 | 92.99 |
+
+### gate 判定（vs occluboost baseline）
+
+- ocsort AssA 29.23 vs 29.85：无提升（gate 要 +3pp）
+- ocsort IDsw 79 vs 51：反升 55%（gate 要降 25%）
+- **ocsort no-winner**
+
+### 口径说明
+
+- combined AssA 29.85 远低于 per-clip（57–77）：3 clip 拼单序列，tracker 每 clip 重置 id，combined 评测时跨 clip 同 id 撞车，IDsw 被放大。**per-clip 是同口径真值**，combined 仅参考。
+- A 阶段 95.61 是 tracks 自评（同源）必然虚高；B 的 49.55 才是真水平。
+
+**约束记录**：
+- Constraint: 固定 detections.jsonl（sha256 不变）+ v1_cleanmerge GT，所有候选同口径。
+- Directive: promotion gate 看 per-clip；combined 仅参考跨 clip 行为。
+- Confidence: 高（detection sha256 双端一致，3 clip 双 tracker 全跑通）。
+- Scope-risk: 中（仅 3 screening clip，非整场）。
+- Next: 试 boxmot 内 bytetrack/deepocsort/strongsort/sfsort；MixSort 不在 boxmot 19.0.0，Deep-EIoU 许可证不明仅研究。
