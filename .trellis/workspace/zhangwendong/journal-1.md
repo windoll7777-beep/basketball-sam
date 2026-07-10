@@ -1118,3 +1118,35 @@ hermes venv SSL 仍坏。改 curl + `--http1.1` 直连飞书 API（HTTP/2 body �
 - Confidence: 高（cut precision/recall=1.0，3 live 段用户确认）。
 - Scope-risk: 低（单视频，但方法通用）。
 - Next: per-shot tracker 重置逻辑 → tracklets.jsonl；schema/round-trip/edge 测试。
+
+## 2026-07-11 — Phase C：tracklets 契约 + 测试 + 收口（task 07-10-shot-tracklet-contract）
+
+### 核心结论：shots/tracklets 契约成立，C 收口
+
+per-shot tracker（每 live shot 独立 tracker + 独立 id 空间，切镜后 ID 必重置）跑通。契约测试 schema/round-trip/edge 全过。cut P/R=1.0。
+
+### 实现
+
+- `run_tracklets_per_shot.py`：读 shots.jsonl，每 live shot 新建 tracker + ShotIdSpace，非 live 段跳过。输出 tracklets.jsonl（shot_id/tracklet_id/frame_idx/obj_id/bbox/score + null team/court）。
+- `test_shot_tracklet_contract.py`：含端点不重叠覆盖全片、shot_id 连续、tracklet_id 从 1 起、跨 shot 不延续、首帧/末帧/相邻 cuts/空检测 shot。
+
+### cba_test3 结果
+
+3 live shot，12170 行 tracklet，每 shot id 从 1 起（shot1: 1–80, shot3: 1–74, shot5: 1–73）。跨 shot id1 = frame 25 vs frame 906（不同人）。
+
+### 未解尾巴
+
+- occluboost 在 sam3_venv (boxmot 19.0.0) 调参未生效，log 显示 BoostTrack 默认参数。tracklet 偏多（70–80/shot）。B 阶段 bb_venv 正常 → boxmot 19 API 差异。契约不受影响。
+- 仅 cba_test3 单视频；prd 要 2–3 段，后续补。
+
+### Deliverable
+
+`docs/research/2026-07-10-shot-tracklet-contract.md` + `detect_shots.py` / `run_tracklets_per_shot.py` / `test_shot_tracklet_contract.py`。
+
+**约束记录**：
+- Constraint: tracklet_id 仅 shot 内唯一；全局引用用 (shot_id, tracklet_id)。
+- Directive: tracker 只在 live shot 跑；非 live 段不产 tracklet；team/court 留 D 阶段。
+- Confidence: 高（cut P/R=1.0 + 契约测试全过 + id 重置验证）。
+- Scope-risk: 中（单视频；tracker 调参待 bb_venv 对齐）。
+- Not-tested: 仅 cba_test3，未多视频；occluboost 调参未在 boxmot 19 生效。
+- Next: C 收口 → D（离线全局关联 + Kali court projection + team）。
