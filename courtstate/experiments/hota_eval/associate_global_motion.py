@@ -32,6 +32,8 @@ VEL_MAX = float(os.environ.get("ASSOC_VEL_MAX", "600"))
 GAP_MAX = int(os.environ.get("ASSOC_GAP_MAX", "150"))
 CONF_LO = float(os.environ.get("ASSOC_CONF_LO", "0.5"))
 MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
+USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
+W_COURT = float(os.environ.get("ASSOC_W_COURT", "0.5"))
 
 
 def load_summaries(path: Path) -> list[dict]:
@@ -72,6 +74,14 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
     # 时间间隔惩罚（越远越不确定）
     cost += min(0.3, gap / GAP_MAX * 0.3)
     reasons.append(f"extrap_err={err:.0f}px vel={vel:.0f}px/s gap={gap}f")
+    # court ablation：court 坐标外推误差（cm），摄像机位无关，更强信号
+    if USE_COURT and a.get("court_x_last") is not None and b.get("court_x_first") is not None:
+        pred_cx_c = a["court_x_last"] + (a.get("court_velocity") or 0) * dt
+        pred_cy_c = a["court_y_last"]
+        cerr = ((b["court_x_first"] - pred_cx_c) ** 2 + (b["court_y_first"] - pred_cy_c) ** 2) ** 0.5
+        # 200cm 外推误差 → court cost 0.5
+        cost += W_COURT * min(1.0, cerr / 400.0)
+        reasons.append(f"court_err={cerr:.0f}cm")
     return cost, reasons
 
 

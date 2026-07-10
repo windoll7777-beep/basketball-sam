@@ -1193,3 +1193,48 @@ synthetic tests（同 shot 互斥/时间顺序/速度越界/gap/遮挡恢复/amb
 - Scope-risk: 中（单视频，GAP_MAX 待 tune）。
 - Not-tested: 真实跨 shot 同一人 GT 未标；Kali/team 未接入。
 - Next: D.3 +court（Kali H 投影 cba_test3）+ team（player_embed_team）ablation。
+
+## 2026-07-11 — Phase D.3+D.4：court 投影 + QA patch replay（task 07-10-offline-global-association）
+
+### 核心结论
+
+D 转向 prd 本意：证据不足进 uncertain queue 人工 QA，不强求自动合并正确。
+court 投影成功（3 shot H 全 OK，12170 tracklet 全回填 court_x/court_y），但加进自动关联 cost 反而 uncertain 升（132→144）——缺跨 shot 身份 GT，自动调参是黑盒。court 价值转给 QA 人工判断（同 court 位置=同人可能大）。
+
+### D.3 court 投影
+
+`court_project_tracklets.py`：每 live shot 抽 5 帧算 Kali H（journal 2026-07-09 证 H 稳），取 kp 最多的代表 H，投 bbox 底中到 court cm。
+结果：shot1 kp49/shot3 kp45/shot5 kp47，court_x/y 范围合理（不同 shot 摄像机位不同，正是 court 区分球员依据）。
+
+### D.4 QA patch replay
+
+`apply_qa_patches.py`：append-only patches.jsonl（merge/split/set_global/reject）+ raw tracks_global → corrected_tracks_global。global_id 重连续编号，原始不覆盖。self-check 过。
+
+### 关联 ablation 对比（GAP_MAX=500）
+
+| 配置 | global_ids | accepted | uncertain | manual |
+|------|-----------|----------|-----------|--------|
+| motion only | 174 | 70 | 132 | 25 |
+| motion+court | 214 | 58 | 144 | 25 |
+
+court 叠加 cost 反升 uncertain。根因：无跨 shot 身份 GT，无法判对错；court cost 设计粗（标量速度丢方向、叠加而非替代 motion）。停止黑盒调参，转 QA 闭环。
+
+### 产物
+
+- `court_project_tracklets.py` / `apply_qa_patches.py`
+- `/tmp/cba_c/{tracklets_court,court_H,tracklet_summary_court}.jsonl`
+- `/tmp/cba_c/assoc/{tracks_global,qa_queue,patches,corrected_tracks_global}.jsonl`
+
+### 未完成
+
+- **QA 工具**：uncertain 157 个太多，人工全审不现实。需先抽典型 case 验证流程，再评估人工成本。
+- 跨 shot 身份 GT：无，自动关联质量无法量化。promotion gate（IDsw -30%/IDF1 +3%）无法算。
+- team 分队：未接入（ablation +team 跳过，因 court 已暴露黑盒问题）。
+
+**约束记录**：
+- Constraint: patch log append-only；原始 tracks_global 不覆盖；corrected 由 raw+patch replay 生成。
+- Directive: 证据不足进 uncertain，不强制合并；court 用于 QA 人工判断而非自动 cost。
+- Confidence: 中（court 投影 + patch replay 链路通 + self-check 过；自动关联质量无 GT 无法量化）。
+- Scope-risk: 高（无跨 shot 身份 GT，D promotion gate 难闭环）。
+- Not-tested: 真实 QA 人工操作成本未统计；team/appearance ablation 未做。
+- Next: 抽典型 uncertain case 验证 QA 流程 + 估人工成本；或建少量跨 shot 身份 GT 才能评 gate。

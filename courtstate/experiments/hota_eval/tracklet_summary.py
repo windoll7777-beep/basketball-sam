@@ -10,7 +10,7 @@
 court_x/court_y/team 留 null（motion-only baseline，ablation 逐步加）。
 
 Env:
-  TS_IN   tracklets.jsonl
+  TS_IN   tracklets.jsonl (或 tracklets_court.jsonl，含 court_x/court_y)
   TS_OUT  tracklet_summary.jsonl (default /tmp/cba_c/tracklet_summary.jsonl)
   TS_OCT_GAP  遮挡判定 gap（tracklet 内相邻帧间隔 > 此值算一次遮挡）, default 3
 """
@@ -36,6 +36,12 @@ def summarize(rows: list[dict]) -> dict:
     cx1, cy1 = (first["x1"] + first["x2"]) / 2, (first["y1"] + first["y2"]) / 2
     cx2, cy2 = (last["x1"] + last["x2"]) / 2, (last["y1"] + last["y2"]) / 2
     dt = (end - start) / 25.0  # 帧差转秒（25fps）
+    # court 坐标（若输入含 court_x/court_y）
+    c1 = first.get("court_x"), first.get("court_y")
+    c2 = last.get("court_x"), last.get("court_y")
+    court_vel = None
+    if c1[0] is not None and c2[0] is not None and dt > 0:
+        court_vel = round(((c2[0] - c1[0]) ** 2 + (c2[1] - c1[1]) ** 2) ** 0.5 / dt, 1)
     return {
         "tracklet_key": f"{first['shot_id']}:{first['tracklet_id']}",
         "shot_id": first["shot_id"],
@@ -50,13 +56,17 @@ def summarize(rows: list[dict]) -> dict:
         # pixel velocity (px/s)，dt=0 时单帧
         "vx_px": round((cx2 - cx1) / dt, 1) if dt > 0 else 0.0,
         "vy_px": round((cy2 - cy1) / dt, 1) if dt > 0 else 0.0,
-        "court_velocity": None,  # ablation +court 时填
+        "court_x_first": c1[0],
+        "court_y_first": c1[1],
+        "court_x_last": c2[0],
+        "court_y_last": c2[1],
+        "court_velocity": court_vel,  # cm/s
         "team_id": None,  # ablation +team 时填
         "team_confidence": None,
         "appearance_emb": None,  # ablation +appearance 时填
         "mean_score": round(sum(r["score"] for r in rows) / len(rows), 3),
         "occlusion_count": occ,
-        "is_boundary": False,  # D.2 关联时标（贴 shot 边界的 tracklet）
+        "is_boundary": False,
     }
 
 
