@@ -1136,7 +1136,7 @@ per-shot tracker（每 live shot 独立 tracker + 独立 id 空间，切镜后 I
 
 ### 未解尾巴
 
-- occluboost 在 sam3_venv (boxmot 19.0.0) 调参未生效，log 显示 BoostTrack 默认参数。tracklet 偏多（70–80/shot）。B 阶段 bb_venv 正常 → boxmot 19 API 差异。契约不受影响。
+- tracklet 偏多（70–80/shot）：曾误判 occluboost 在 sam3_venv (boxmot 19.0.0) 调参未生效（log 显示 BoostTrack）。核实：OccluBoost 继承 BoostTrack，log 打父类 INFO，实例类型确为 OccluBoost；bb_venv 与 sam3_venv 同版 boxmot，同 detection+同帧范围 id 数一致（81 vs 80）。**碎片是 cba_test3 真实情况，非 bug，合并归 D。**
 - 仅 cba_test3 单视频；prd 要 2–3 段，后续补。
 
 ### Deliverable
@@ -1148,5 +1148,5 @@ per-shot tracker（每 live shot 独立 tracker + 独立 id 空间，切镜后 I
 - Directive: tracker 只在 live shot 跑；非 live 段不产 tracklet；team/court 留 D 阶段。
 - Confidence: 高（cut P/R=1.0 + 契约测试全过 + id 重置验证）。
 - Scope-risk: 中（单视频；tracker 调参待 bb_venv 对齐）。
-- Not-tested: 仅 cba_test3，未多视频；occluboost 调参未在 boxmot 19 生效。
+- Not-tested: 仅 cba_test3，未多视频；tracklet 碎片合并归 D（非调参 bug）。
 - Next: C 收口 → D（离线全局关联 + Kali court projection + team）。

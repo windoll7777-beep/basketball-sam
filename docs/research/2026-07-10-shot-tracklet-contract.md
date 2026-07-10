@@ -58,9 +58,16 @@ tracklets：12170 行，3 live shot，每 shot id 从 1 起（shot1: 1–80, sho
 - [x] 同输入重复运行一致 —— ContentDetector 无随机性。
 - [x] 单测覆盖首帧、末帧、相邻 cuts、空检测 shot。
 
+## 复核：tracklet 碎片非调参 bug
+
+误判记录：log 显示 `BoostTrack` 误以为 occluboost 未生效。
+核实：`OccluBoost.__mro__ = [OccluBoost, BoostTrack, ...]`，log 打父类 INFO，实例类型确为 OccluBoost。
+bb_venv 与 sam3_venv 同版 boxmot 19.0.0，同 detection + 同帧范围 id 数一致（81 vs 80）。
+碎片是 cba_test3 真实情况，合并归 D。
+
 ## 未解尾巴
 
-- **occluboost 在 sam3_venv (boxmot 19.0.0) 调参未生效**：log 显示跑成 BoostTrack 默认参数，tracklet 偏多（70–80/shot）。B 阶段 bb_venv 的 occluboost 正常，说明 boxmot 19 API 差异。契约成立不受影响；tracker 调参单独追。
+- **tracklet 偏多（70–80/shot）**：曾怀疑 occluboost 在 sam3_venv (boxmot 19.0.0) 调参未生效（log 显示 `BoostTrack`）。后核实：OccluBoost 继承 BoostTrack，log 打的是父类 INFO，实例类型确为 OccluBoost。bb_venv 与 sam3_venv 同版 boxmot，同 detection + 同帧范围跑出 id 数一致（81 vs 80）。**碎片多是 cba_test3 该片段真实情况**（球员进出密度高），非调参 bug。碎片合并是 D 阶段任务。
 - 仅 cba_test3 单视频验证；prd 要求 2–3 段代表性视频，后续补。
 
 ## Deliverable
