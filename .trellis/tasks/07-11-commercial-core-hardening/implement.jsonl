@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/consumers/index.md", "reason": "Stable consumer promotion requirements"}
+{"file": ".trellis/tasks/07-10-cba-production-tracking-roadmap/design.md", "reason": "Architecture and commercial boundary"}

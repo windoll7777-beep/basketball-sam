@@ -3,7 +3,7 @@
   "name": "production-validation-licensing",
   "title": "阶段 E：跨比赛生产验收与许可证收口",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -18,7 +18,12 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "07-11-198-recovery-artifact-durability",
+    "07-11-cross-shot-identity-gt-qa",
+    "07-11-multigame-validation-fullgame-pilot",
+    "07-11-commercial-core-hardening"
+  ],
   "parent": "07-10-cba-production-tracking-roadmap",
   "relatedFiles": [],
   "notes": "",
