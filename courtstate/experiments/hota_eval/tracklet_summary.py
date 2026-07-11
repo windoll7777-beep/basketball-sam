@@ -48,6 +48,16 @@ def summarize(rows: list[dict]) -> dict:
     team_vote = Counter(teams)
     team_id, team_n = (team_vote.most_common(1)[0] if team_vote else (None, 0))
     team_conf = round(team_n / len(teams), 2) if teams else 0.0
+    # appearance embedding 聚合（面积×score 加权均值，偏好清晰大框）
+    emb_agg = None
+    embs = [(r.get("embedding"), (r["x2"] - r["x1"]) * (r["y2"] - r["y1"]) * r["score"]) for r in rows if r.get("embedding")]
+    if embs:
+        weights = [w for _, w in embs]
+        emb_mat = __import__("numpy").array([e for e, _ in embs])
+        w_total = sum(weights)
+        if w_total > 0:
+            emb_agg = (emb_mat * (__import__("numpy").array(weights)[:, None])).sum(0) / w_total
+            emb_agg = [round(float(x), 4) for x in emb_agg]
     return {
         "tracklet_key": f"{first['shot_id']}:{first['tracklet_id']}",
         "shot_id": first["shot_id"],
@@ -69,7 +79,7 @@ def summarize(rows: list[dict]) -> dict:
         "court_velocity": court_vel,  # cm/s
         "team_id": team_id,  # 逐帧投票多数（A/B）
         "team_confidence": team_conf,
-        "appearance_emb": None,  # ablation +appearance 时填
+        "appearance_emb": emb_agg,  # 面积×score 加权均值（512d），None=无 embedding
         "mean_score": round(sum(r["score"] for r in rows) / len(rows), 3),
         "occlusion_count": occ,
         "is_boundary": False,

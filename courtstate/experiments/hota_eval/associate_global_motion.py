@@ -35,6 +35,8 @@ MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
 USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
 USE_TEAM = os.environ.get("ASSOC_USE_TEAM", "1") in ("1", "true", "True")  # team 默认开（硬约束）
 W_COURT = float(os.environ.get("ASSOC_W_COURT", "0.5"))
+USE_APPEARANCE = os.environ.get("ASSOC_USE_APP", "0") in ("1", "true", "True")
+W_APP = float(os.environ.get("ASSOC_W_APP", "0.6"))
 
 
 def load_summaries(path: Path) -> list[dict]:
@@ -86,6 +88,14 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
         # 200cm 外推误差 → court cost 0.5
         cost += W_COURT * min(1.0, cerr / 400.0)
         reasons.append(f"court_err={cerr:.0f}cm")
+    # appearance ablation：embedding 余弦距离
+    if USE_APPEARANCE and a.get("appearance_emb") and b.get("appearance_emb"):
+        import numpy as _np
+        ea = _np.array(a["appearance_emb"]); eb = _np.array(b["appearance_emb"])
+        cos = float(ea @ eb / ((_np.linalg.norm(ea) + 1e-9) * (_np.linalg.norm(eb) + 1e-9)))
+        app_cost = (1 - cos) / 2  # 0=同, 1=异
+        cost += W_APP * app_cost
+        reasons.append(f"app_cos={cos:.2f}")
     return cost, reasons
 
 

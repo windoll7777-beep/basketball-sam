@@ -1275,3 +1275,44 @@ team_cluster CPU 重活但非模型推理（颜色聚类），用 sam3_venv 跑�
 - Confidence: 中高（team 硬约束净改进 + 过合并清零验证）。
 - Scope-risk: 中（uncertain 仍高，自动质量未量化）。
 - Next: 是否上 appearance（osnet 重训或号码 OCR），或 D 按 team 改进收口。
+
+## 2026-07-11 — Phase D 收口：appearance ablation + V1 回退（task 07-10-offline-global-association）
+
+### 核心结论
+
+D V1 自动关联做完所有 ablation，team 硬约束是唯一净改进。court/appearance 叠 cost 反升 uncertain（黑盒）。osnet 同队不同人 cos med=0.682 区分不出，验证 B 结论。回退 per-shot IDs，uncertain 待号码 OCR/专用 ReID（超 V1）。
+
+### appearance ablation
+
+逐帧 OSNet 512d embedding（boxmot ReID GPU，12170 行），面积×score 加权均值聚合进 summary。关联加 appearance cost（余弦距离 W_APP=0.6）。
+
+| 配置 | uncertain |
+|------|-----------|
+| motion+team | 133 |
+| motion+team+appearance | 140（反升）|
+
+appearance 叠 cost 抬 uncertain，和 court 同 pattern。根因：cost 叠加 + uncertain 阈值固定，任何新 cost 都抬高总 cost 超 uncertain。
+
+osnet 区分力验证：同队跨 shot 不同人 cos med=0.682（同色球衣看着都像），硬 filter 也无阈值空间 → osnet 通用域对篮球无效。
+
+### D 收口理由
+
+1. 缺跨 shot 身份 GT，promotion gate 算不出（根本缺口）。
+2. uncertain 69% 真难题，需号码 OCR/专用 ReID（超 V1 范围）。
+3. court/appearance cost 黑盒，无 GT 调参无意义。
+4. team 硬约束已是净改进（过合并清零），V1 可用。
+
+按 prd「未过 gate 明确回退 per-shot IDs + QA」收口。
+
+### 远端坑
+
+198 重启 /tmp 清空（tracklets_court 本机有备份）。boxmot ReID 要 device=0 不接受 cuda；CUDA_VISIBLE_DEVICES=cuda 无效值要 unset。embedding 跑 ~1h（osnet 逐帧 + 视频解码）。
+
+**约束记录**：
+- Constraint: D V1 回退 per-shot IDs（C 产物）+ uncertain queue。
+- Rejected: court/appearance 自动 cost（黑盒抬 uncertain，停）；osnet 通用域（篮球无效）。
+- Directive: uncertain 待号码 OCR/专用篮球 ReID 重训，超 V1 新任务。
+- Confidence: 中（ablation 完整 + osnet 验证一致 + team 改进实测，但自动质量无 GT 无法量化）。
+- Scope-risk: 高（单视频 + 无跨 shot GT）。
+- Not-tested: QA 人工成本未闭环；held-out gate 未算。
+- Next: 标少量跨 shot 身份 GT / 号码 OCR 新任务，否则进 E。
