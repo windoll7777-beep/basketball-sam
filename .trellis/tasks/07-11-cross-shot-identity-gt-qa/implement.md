@@ -8,4 +8,3 @@
 6. 对 motion、team、court、appearance 产物统一评测。
 7. 计时处理 20 个 uncertain cases，估算每场 QA 成本。
 8. 写报告并决定 D 是否只保留 team hard constraint + per-shot fallback。
-

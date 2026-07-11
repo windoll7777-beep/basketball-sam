@@ -20,4 +20,3 @@
 - [ ] contracts、resume 和错误处理有测试。
 - [ ] 输出质量与人工成本引用 E2 证据。
 - [ ] 给出 Go / Conditional Go / No-Go。
-

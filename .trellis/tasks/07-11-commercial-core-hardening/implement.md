@@ -7,4 +7,3 @@
 5. 用 E2 frozen clip 做 regression。
 6. 写部署/恢复/数据保留 runbook。
 7. 依据质量、人工成本和许可证做最终 Go/No-Go。
-

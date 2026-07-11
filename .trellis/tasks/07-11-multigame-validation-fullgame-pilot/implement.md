@@ -8,4 +8,3 @@
 6. 选择 held-out 比赛跑整场，验证 resume 和 artifact durability。
 7. 计时 QA，汇总产品 SLO。
 8. 未过 gate 时停止迁移，不用更多启发式掩盖。
-

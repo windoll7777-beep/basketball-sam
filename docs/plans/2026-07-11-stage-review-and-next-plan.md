@@ -146,4 +146,3 @@ Gate：没有可审计 GT，就停止所有跨-shot自动关联调参。
 | E2 12–20 clips 验证 | 3–5 天 | 是 | multi-game metrics |
 | E2 整场 pilot | 1–2 天 | 是 | full-game report |
 | E3 license/core hardening | 2–4 天 | 部分 | BOM + stable runner + Go/No-Go |
-
