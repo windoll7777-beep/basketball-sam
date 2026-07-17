@@ -95,3 +95,26 @@ The trainer must pass all of the following before a full run:
 - A1 is not promoted: it regresses A0 test F1 by 5.7 points and introduces two
   false merges. A0 remains the current best experiment because it has higher
   F1 and zero false merges.
+
+## A2 part-visibility result and decision
+
+- A direct OSNet part-visibility loss was rejected because the accepted
+  training manifest has no explicit human-part visibility mask. Its SAM mask is
+  a foreground mask and cannot be treated as a part-occlusion label.
+- The bounded A2 input-branch ablation fused frozen A0 cosine scores with the
+  existing KPR medoid score, whose part cosines are weighted by paired KPR
+  visibility products. Both the fusion weight and threshold were selected on
+  validation only.
+- Artifact:
+  `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/a2-part-fusion-9659716`.
+- Full held-out coverage passed: validation 11/11 and test 7/7. The validation
+  selector chose primary A0 weight 1.0 and KPR part-visibility weight 0.0.
+- Frozen test therefore matched A0 exactly: precision 1.0, recall 0.75, F1
+  0.857, zero false merges, and one missed merge (`5:16__5:19`).
+- A2 is No-Go: the visibility branch contributes no validation-selected weight
+  and produces no improvement over A0.
+- This artifact is also explicitly non-promotable because the historical KPR
+  prototype lacks frozen upstream pose and generation checksums. The evaluator
+  checksum-binds the manifest, A0 checkpoint and scores, frozen KPR prototype
+  and scores, current KPR weight reference, and config reference without
+  claiming the missing historical provenance.
