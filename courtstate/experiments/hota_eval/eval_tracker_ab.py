@@ -34,7 +34,9 @@ def tracks_to_mot_player(tracks_jsonl: Path, offset: int = 0) -> list[str]:
         r = json.loads(line)
         if r.get("cls") != "player":
             continue
-        frame = int(r["frame_idx"]) + 1 + offset  # 1-indexed
+        # R8 associated tracks retain the global source frame for provenance
+        # and carry clip_frame for the fixed 100-frame TrackEval sequence.
+        frame = int(r.get("clip_frame", r["frame_idx"])) + 1 + offset  # 1-indexed
         oid = int(r["obj_id"])
         x1, y1 = float(r["x1"]), float(r["y1"])
         w = float(r["x2"]) - x1
