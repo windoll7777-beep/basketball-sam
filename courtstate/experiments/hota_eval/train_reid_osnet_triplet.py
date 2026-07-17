@@ -13,7 +13,7 @@ import random
 import site
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from collections import defaultdict
 from pathlib import Path
 from types import ModuleType
@@ -46,6 +46,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--weight-decay", type=float, default=5e-4)
     parser.add_argument("--margin", type=float, default=0.3)
     parser.add_argument("--id-loss-weight", type=float, default=0.0)
+    parser.add_argument("--temporal-loss-weight", type=float, default=0.0)
+    parser.add_argument("--temporal-max-gap", type=int, default=30)
+    parser.add_argument("--min-temporal-identity-coverage", type=float, default=0.8)
     parser.add_argument("--seed", type=int, default=198)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--min-free-gpu-mib", type=int, default=3500)
@@ -79,24 +82,42 @@ def set_deterministic(seed: int) -> None:
 
 
 class ReIDDataset(Dataset):
-    def __init__(self, rows: list[dict], identity_index: dict[str, int], transform: transforms.Compose) -> None:
+    def __init__(
+        self,
+        rows: list[dict],
+        identity_index: dict[str, int],
+        transform: transforms.Compose,
+        include_temporal_metadata: bool = False,
+    ) -> None:
         self.rows = rows
         self.identity_index = identity_index
         self.transform = transform
+        self.include_temporal_metadata = include_temporal_metadata
 
     def __len__(self) -> int:
         return len(self.rows)
 
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, int, str]:
+    def __getitem__(self, index: int) -> tuple:
         row = self.rows[index]
         with Image.open(row["image_path"]) as image:
             tensor = self.transform(image.convert("RGB"))
         identity = self.identity_index.get(str(row["identity_id"]), -1)
-        return tensor, identity, str(row["tracklet_key"])
+        result = tensor, identity, str(row["tracklet_key"])
+        if self.include_temporal_metadata:
+            return result + (int(row["frame_idx"]),)
+        return result
 
 
 class PKBatchSampler(Sampler[list[int]]):
-    def __init__(self, labels: list[int], identities_per_batch: int, instances_per_identity: int, seed: int) -> None:
+    def __init__(
+        self,
+        labels: list[int],
+        identities_per_batch: int,
+        instances_per_identity: int,
+        seed: int,
+        temporal_rows: list[dict] | None = None,
+        temporal_max_gap: int = 30,
+    ) -> None:
         if identities_per_batch < 2 or instances_per_identity < 2:
             raise ValueError("PK sampling requires at least two identities and two instances")
         self.identities_per_batch = identities_per_batch
@@ -109,6 +130,30 @@ class PKBatchSampler(Sampler[list[int]]):
         self.identities = sorted(self.by_identity)
         if len(self.identities) < identities_per_batch:
             raise ValueError("not enough train identities for requested P")
+        self.temporal_pairs: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        if temporal_rows is not None:
+            if len(temporal_rows) != len(labels):
+                raise ValueError("temporal rows and labels must have the same length")
+            if temporal_max_gap < 1:
+                raise ValueError("temporal max gap must be positive")
+            by_identity_tracklet: dict[tuple[int, str], list[tuple[int, int]]] = defaultdict(list)
+            for index, (label, row) in enumerate(zip(labels, temporal_rows)):
+                by_identity_tracklet[(int(label), str(row["tracklet_key"]))].append(
+                    (int(row["frame_idx"]), index)
+                )
+            for (identity, _), entries in sorted(by_identity_tracklet.items()):
+                if len(self.by_identity[identity]) < self.instances_per_identity:
+                    continue
+                ordered = sorted(entries)
+                for (left_frame, left_index), (right_frame, right_index) in zip(ordered, ordered[1:]):
+                    gap = right_frame - left_frame
+                    if 0 < gap <= temporal_max_gap:
+                        self.temporal_pairs[identity].append((left_index, right_index))
+            self.temporal_identities = sorted(self.temporal_pairs)
+            if not self.temporal_identities:
+                raise ValueError("temporal sampling requested but no eligible adjacent-frame pairs exist")
+        else:
+            self.temporal_identities = []
         self.num_batches = math.ceil(len(labels) / (identities_per_batch * instances_per_identity))
 
     def set_epoch(self, epoch: int) -> None:
@@ -120,11 +165,26 @@ class PKBatchSampler(Sampler[list[int]]):
     def __iter__(self) -> Iterator[list[int]]:
         rng = random.Random(self.seed + self.epoch)
         for _ in range(self.num_batches):
-            selected = rng.sample(self.identities, self.identities_per_batch)
+            if self.temporal_identities:
+                selected = rng.sample(self.identities, self.identities_per_batch)
+                if not any(identity in self.temporal_pairs for identity in selected):
+                    selected[rng.randrange(len(selected))] = rng.choice(self.temporal_identities)
+            else:
+                selected = rng.sample(self.identities, self.identities_per_batch)
             batch = []
             for identity in selected:
                 indices = self.by_identity[identity]
-                if len(indices) >= self.instances_per_identity:
+                temporal_pairs = self.temporal_pairs.get(identity)
+                if temporal_pairs:
+                    pair = rng.choice(temporal_pairs)
+                    chosen = list(pair)
+                    remaining = [index for index in indices if index not in pair]
+                    needed = self.instances_per_identity - len(chosen)
+                    chosen.extend(rng.sample(remaining, min(needed, len(remaining))))
+                    if len(chosen) < self.instances_per_identity:
+                        chosen.extend(rng.choices(indices, k=self.instances_per_identity - len(chosen)))
+                    batch.extend(chosen)
+                elif len(indices) >= self.instances_per_identity:
                     batch.extend(rng.sample(indices, self.instances_per_identity))
                 else:
                     batch.extend(rng.choices(indices, k=self.instances_per_identity))
@@ -144,6 +204,33 @@ def batch_hard_triplet(features: torch.Tensor, labels: torch.Tensor, margin: flo
     loss = F.relu(hardest_positive - hardest_negative + margin).mean()
     accuracy = float((hardest_negative > hardest_positive).float().mean().item())
     return loss, accuracy
+
+
+def temporal_consistency_loss(
+    features: torch.Tensor,
+    tracklet_keys: Sequence[str],
+    frame_indices: torch.Tensor,
+    max_gap: int,
+) -> tuple[torch.Tensor, int]:
+    """Penalize cosine distance for genuine nearby frames in one tracklet."""
+    if max_gap < 1:
+        raise ValueError("temporal max gap must be positive")
+    if len(tracklet_keys) != len(features) or len(frame_indices) != len(features):
+        raise ValueError("temporal metadata must align with feature rows")
+    frame_indices = frame_indices.to(features.device)
+    same_tracklet = torch.tensor(
+        [[left == right for right in tracklet_keys] for left in tracklet_keys],
+        dtype=torch.bool,
+        device=features.device,
+    )
+    gaps = frame_indices[None, :] - frame_indices[:, None]
+    eligible = same_tracklet & gaps.gt(0) & gaps.le(max_gap)
+    pair_count = int(eligible.sum().item())
+    if pair_count == 0:
+        raise ValueError("temporal loss requested but batch has no eligible same-tracklet positive-gap pairs")
+    normalized = F.normalize(features, dim=1)
+    cosine = normalized @ normalized.T
+    return (1.0 - cosine[eligible]).mean(), pair_count
 
 
 def load_pretrained(model: nn.Module, path: Path) -> dict:
@@ -275,8 +362,16 @@ def main() -> int:
     args = parse_args()
     if args.workers < 0 or args.workers > 4:
         raise ValueError("--workers must be between 0 and 4")
-    if args.epochs < 1 or args.lr <= 0 or args.margin < 0 or args.id_loss_weight < 0:
-        raise ValueError("epochs/lr/margin/id-loss-weight are invalid")
+    if (
+        args.epochs < 1
+        or args.lr <= 0
+        or args.margin < 0
+        or args.id_loss_weight < 0
+        or args.temporal_loss_weight < 0
+        or args.temporal_max_gap < 1
+        or not 0 < args.min_temporal_identity_coverage <= 1
+    ):
+        raise ValueError("epochs/lr/margin/loss weights/temporal-max-gap are invalid")
     set_deterministic(args.seed)
     device = torch.device(args.device)
     gpu_memory = None
@@ -329,13 +424,27 @@ def main() -> int:
         row for row in samples if row["split"] == "validation" and str(row["tracklet_key"]) in validation_tracklets
     ]
 
-    train_dataset = ReIDDataset(train_rows, identity_index, train_transform())
+    temporal_enabled = args.temporal_loss_weight > 0
+    train_dataset = ReIDDataset(
+        train_rows,
+        identity_index,
+        train_transform(),
+        include_temporal_metadata=temporal_enabled,
+    )
     batch_sampler = PKBatchSampler(
         labels,
         args.identities_per_batch,
         args.instances_per_identity,
         args.seed,
+        temporal_rows=train_rows if temporal_enabled else None,
+        temporal_max_gap=args.temporal_max_gap,
     )
+    temporal_identity_coverage = len(batch_sampler.temporal_identities) / len(batch_sampler.identities)
+    if temporal_enabled and temporal_identity_coverage < args.min_temporal_identity_coverage:
+        raise ValueError(
+            "temporal identity coverage is too low: "
+            f"{temporal_identity_coverage:.3f} < {args.min_temporal_identity_coverage:.3f}"
+        )
     train_loader = DataLoader(
         train_dataset,
         batch_sampler=batch_sampler,
@@ -392,6 +501,14 @@ def main() -> int:
         "validation_samples": len(validation_rows),
         "validation_pairs": len(validation_pairs),
         "test_pairs_evaluated": 0,
+        "temporal_sampling": {
+            "enabled": temporal_enabled,
+            "max_gap": args.temporal_max_gap,
+            "eligible_identities": len(batch_sampler.temporal_identities),
+            "identity_coverage": temporal_identity_coverage,
+            "minimum_identity_coverage": args.min_temporal_identity_coverage,
+            "eligible_adjacent_pairs": sum(len(pairs) for pairs in batch_sampler.temporal_pairs.values()),
+        },
         "gpu_memory_at_start": gpu_memory,
     }
     (args.output / "run.json").write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
@@ -406,9 +523,16 @@ def main() -> int:
         total_loss = 0.0
         total_triplet_loss = 0.0
         total_id_loss = 0.0
+        total_temporal_batch_loss = 0.0
+        total_temporal_loss = 0.0
+        total_temporal_pairs = 0
         total_accuracy = 0.0
         batches = 0
-        for images, batch_labels, _ in train_loader:
+        for batch in train_loader:
+            if temporal_enabled:
+                images, batch_labels, tracklet_keys, frame_indices = batch
+            else:
+                images, batch_labels, _ = batch
             images = images.to(device, non_blocking=True)
             batch_labels = batch_labels.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
@@ -421,13 +545,30 @@ def main() -> int:
                     id_loss = F.cross_entropy(logits, batch_labels)
                 else:
                     id_loss = torch.zeros((), device=device)
-                loss = triplet_loss + args.id_loss_weight * id_loss
+                if temporal_enabled:
+                    temporal_loss, temporal_pairs = temporal_consistency_loss(
+                        features,
+                        tracklet_keys,
+                        frame_indices,
+                        args.temporal_max_gap,
+                    )
+                else:
+                    temporal_loss = torch.zeros((), device=device)
+                    temporal_pairs = 0
+                loss = (
+                    triplet_loss
+                    + args.id_loss_weight * id_loss
+                    + args.temporal_loss_weight * temporal_loss
+                )
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
             total_loss += float(loss.item())
             total_triplet_loss += float(triplet_loss.item())
             total_id_loss += float(id_loss.item())
+            total_temporal_batch_loss += float(temporal_loss.item())
+            total_temporal_loss += float(temporal_loss.item()) * temporal_pairs
+            total_temporal_pairs += temporal_pairs
             total_accuracy += accuracy
             batches += 1
             if args.max_train_batches is not None and batches >= args.max_train_batches:
@@ -462,6 +603,11 @@ def main() -> int:
             "train_loss": total_loss / batches,
             "train_triplet_loss": total_triplet_loss / batches,
             "train_id_loss": total_id_loss / batches,
+            "train_temporal_loss": total_temporal_batch_loss / batches,
+            "train_temporal_pair_weighted_loss": (
+                total_temporal_loss / total_temporal_pairs if total_temporal_pairs else 0.0
+            ),
+            "train_temporal_pairs": total_temporal_pairs,
             "train_batch_hard_accuracy": total_accuracy / batches,
             "train_batches": batches,
             "lr": optimizer.param_groups[0]["lr"],
