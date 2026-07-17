@@ -55,21 +55,21 @@ def load_summaries(path: Path) -> list[dict]:
     return out
 
 
-def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
-    """a -> b 候选边的 cost + reasons。None=hard constraint 拒绝。
+def edge_components(a: dict, b: dict) -> dict:
+    """Return auditable cost components for one directed temporal edge.
 
     默认只连跨 shot；启用 ASSOC_SAME_SHOT 后允许同 shot 时间不重叠碎片。
     """
     reasons = []
     # 同 shot 不连
     if not ALLOW_SAME_SHOT and a["shot_id"] == b["shot_id"]:
-        return None, ["same_shot"]
+        return {"allowed": False, "hard_rejection": "same_shot", "reasons": ["same_shot"]}
     # 时间顺序：a 必须在 b 前
     gap = b["start_frame"] - a["end_frame"]
     if gap < 1:
-        return None, ["time_order"]
+        return {"allowed": False, "hard_rejection": "time_order", "reasons": ["time_order"]}
     if gap > GAP_MAX:
-        return None, ["gap_too_large"]
+        return {"allowed": False, "hard_rejection": "gap_too_large", "reasons": ["gap_too_large"]}
     # team 硬约束：跨队禁止合并（V1 ablation 默认开）
     team_reliable = all(
         item.get("team_id")
@@ -78,7 +78,7 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
         for item in (a, b)
     )
     if USE_TEAM and team_reliable and a["team_id"] != b["team_id"]:
-        return None, ["cross_team"]
+        return {"allowed": False, "hard_rejection": "cross_team", "reasons": ["cross_team"]}
     dt = gap / 25.0
     has_court = USE_COURT and all(
         value is not None
@@ -89,37 +89,60 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
         dy = b["court_y_first"] - a["court_y_last"]
         vel = (dx * dx + dy * dy) ** 0.5 / dt
         if vel > COURT_VEL_MAX:
-            return None, ["court_velocity_exceed"]
+            return {"allowed": False, "hard_rejection": "court_velocity_exceed", "reasons": ["court_velocity_exceed"]}
         use_extrapolation = gap <= EXTRAP_MAX_GAP
         pred_x = a["court_x_last"] + ((a.get("court_vx") or 0.0) * dt if use_extrapolation else 0.0)
         pred_y = a["court_y_last"] + ((a.get("court_vy") or 0.0) * dt if use_extrapolation else 0.0)
         err = ((b["court_x_first"] - pred_x) ** 2 + (b["court_y_first"] - pred_y) ** 2) ** 0.5
         scale = 400.0 if use_extrapolation else 600.0
-        cost = W_COURT * min(1.0, err / scale)
+        evidence_cost = W_COURT * min(1.0, err / scale)
         mode = "extrap" if use_extrapolation else "endpoint"
         reasons.append(f"court_{mode}_err={err:.0f}cm vel={vel:.0f}cm/s gap={gap}f")
+        evidence_mode = f"court_{mode}"
     else:
         dx = b["cx_first"] - a["cx_last"]
         dy = b["cy_first"] - a["cy_last"]
         vel = (dx * dx + dy * dy) ** 0.5 / dt
         if vel > VEL_MAX:
-            return None, ["velocity_exceed"]
+            return {"allowed": False, "hard_rejection": "velocity_exceed", "reasons": ["velocity_exceed"]}
         pred_x = a["cx_last"] + a["vx_px"] * dt
         pred_y = a["cy_last"] + a["vy_px"] * dt
         err = ((b["cx_first"] - pred_x) ** 2 + (b["cy_first"] - pred_y) ** 2) ** 0.5
-        cost = min(1.0, err / 200.0)
+        evidence_cost = min(1.0, err / 200.0)
         reasons.append(f"pixel_err={err:.0f}px vel={vel:.0f}px/s gap={gap}f")
+        evidence_mode = "pixel_extrap"
     # 时间间隔惩罚（越远越不确定）
-    cost += min(0.3, gap / GAP_MAX * 0.3)
+    temporal_gap_cost = min(0.3, gap / GAP_MAX * 0.3)
+    appearance_cosine = None
+    appearance_cost = None
     # appearance ablation：embedding 余弦距离
     if USE_APPEARANCE and a.get("appearance_emb") and b.get("appearance_emb"):
         import numpy as _np
         ea = _np.array(a["appearance_emb"]); eb = _np.array(b["appearance_emb"])
-        cos = float(ea @ eb / ((_np.linalg.norm(ea) + 1e-9) * (_np.linalg.norm(eb) + 1e-9)))
-        app_cost = (1 - cos) / 2  # 0=同, 1=异
-        cost += W_APP * app_cost
-        reasons.append(f"app_cos={cos:.2f}")
-    return cost, reasons
+        appearance_cosine = float(ea @ eb / ((_np.linalg.norm(ea) + 1e-9) * (_np.linalg.norm(eb) + 1e-9)))
+        appearance_cost = W_APP * ((1 - appearance_cosine) / 2)  # weighted; 0=同, W_APP=异
+        reasons.append(f"app_cos={appearance_cosine:.2f}")
+    total_cost = evidence_cost + temporal_gap_cost + (appearance_cost or 0.0)
+    return {
+        "allowed": True,
+        "hard_rejection": None,
+        "reasons": reasons,
+        "gap_frames": gap,
+        "evidence_mode": evidence_mode,
+        "evidence_cost": evidence_cost,
+        "temporal_gap_cost": temporal_gap_cost,
+        "appearance_enabled": USE_APPEARANCE,
+        "appearance_available": appearance_cosine is not None,
+        "appearance_cosine": appearance_cosine,
+        "appearance_cost": appearance_cost,
+        "total_cost": total_cost,
+    }
+
+
+def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
+    """a -> b candidate cost and reasons; None means a hard rejection."""
+    components = edge_components(a, b)
+    return components.get("total_cost"), components["reasons"]
 
 
 def build_edges(summaries: list[dict]) -> list[tuple[int, int, float, list[str]]]:
@@ -132,6 +155,83 @@ def build_edges(summaries: list[dict]) -> list[tuple[int, int, float, list[str]]
             if cost is not None:
                 edges.append((i, j, cost, reasons))
     return edges
+
+
+def build_edge_records(summaries: list[dict]) -> list[dict]:
+    """Build accepted and hard-rejected candidate records for audit output."""
+    records = []
+    for i in range(len(summaries)):
+        for j in range(i + 1, len(summaries)):
+            components = edge_components(summaries[i], summaries[j])
+            records.append(
+                {
+                    "left_index": i,
+                    "right_index": j,
+                    "left_tracklet_key": summaries[i]["tracklet_key"],
+                    "right_tracklet_key": summaries[j]["tracklet_key"],
+                    **components,
+                }
+            )
+    return records
+
+
+def finalize_edge_records(
+    summaries: list[dict], records: list[dict], global_ids: dict[int, int], qa: list[dict]
+) -> list[dict]:
+    """Add reciprocal-best, margin and final association decisions."""
+    allowed = [record for record in records if record["allowed"]]
+    candidates: dict[int, list[tuple[float, int]]] = {index: [] for index in range(len(summaries))}
+    for record in allowed:
+        i, j = record["left_index"], record["right_index"]
+        candidates[i].append((record["total_cost"], j))
+        candidates[j].append((record["total_cost"], i))
+    for values in candidates.values():
+        values.sort()
+    qa_by_key = {row["tracklet_key"]: row for row in qa}
+    output = []
+    for record in records:
+        updated = dict(record)
+        if not record["allowed"]:
+            updated.update({"decision": "rejected", "reciprocal_best": False})
+            output.append(updated)
+            continue
+        i, j = record["left_index"], record["right_index"]
+        left_values, right_values = candidates[i], candidates[j]
+        left_best = left_values[0][0] if left_values else None
+        right_best = right_values[0][0] if right_values else None
+        left_second = left_values[1][0] if len(left_values) > 1 else None
+        right_second = right_values[1][0] if len(right_values) > 1 else None
+        reciprocal = bool(left_values and right_values and left_values[0][1] == j and right_values[0][1] == i)
+        left_margin = left_second - left_best if left_second is not None else None
+        right_margin = right_second - right_best if right_second is not None else None
+        merged = global_ids[i] == global_ids[j]
+        endpoint_statuses = [
+            qa_by_key.get(summaries[index]["tracklet_key"], {}).get("status", "accepted")
+            for index in (i, j)
+        ]
+        if merged:
+            decision = "accepted"
+        elif reciprocal and any(status in ("uncertain", "manual") for status in endpoint_statuses):
+            decision = "uncertain"
+        else:
+            decision = "different"
+        updated.update(
+            {
+                "left_best_cost": left_best,
+                "left_second_cost": left_second,
+                "left_margin": left_margin,
+                "right_best_cost": right_best,
+                "right_second_cost": right_second,
+                "right_margin": right_margin,
+                "reciprocal_best": reciprocal,
+                "confidence_pass": record["total_cost"] <= CONF_LO,
+                "margin_pass": all(margin is None or margin >= MARGIN for margin in (left_margin, right_margin)),
+                "same_global_id": merged,
+                "decision": decision,
+            }
+        )
+        output.append(updated)
+    return output
 
 
 def assign_global_ids(summaries: list[dict], edges: list) -> tuple[dict, list[dict]]:
@@ -246,7 +346,12 @@ def main() -> int:
     if not IN.exists():
         raise FileNotFoundError(f"missing: {IN}")
     summaries = load_summaries(IN)
-    edges = build_edges(summaries)
+    edge_records = build_edge_records(summaries)
+    edges = [
+        (record["left_index"], record["right_index"], record["total_cost"], record["reasons"])
+        for record in edge_records
+        if record["allowed"]
+    ]
     gid_map, qa = assign_global_ids(summaries, edges)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -265,6 +370,10 @@ def main() -> int:
     with (OUT_DIR / "qa_queue.jsonl").open("w") as f:
         for q in qa:
             f.write(json.dumps(q, ensure_ascii=False) + "\n")
+
+    with (OUT_DIR / "edge_evidence.jsonl").open("w") as f:
+        for record in finalize_edge_records(summaries, edge_records, gid_map, qa):
+            f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
     if TRACKLETS.exists():
         gid_by_key = {s["tracklet_key"]: gid_map[i] for i, s in enumerate(summaries)}
@@ -289,7 +398,7 @@ def main() -> int:
         by_status[qm["status"] if qm else "accepted"] += 1
     print(f"tracklets={len(summaries)} edges={len(edges)} global_ids={n_globals}", flush=True)
     print(f"status={dict(by_status)} qa={len(qa)}", flush=True)
-    print(f"-> {OUT_DIR}/tracks_global.jsonl + qa_queue.jsonl + tracks_associated.jsonl", flush=True)
+    print(f"-> {OUT_DIR}/tracks_global.jsonl + qa_queue.jsonl + tracks_associated.jsonl + edge_evidence.jsonl", flush=True)
     return 0
 
 
