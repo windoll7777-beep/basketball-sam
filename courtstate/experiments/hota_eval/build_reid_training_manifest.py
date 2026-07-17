@@ -144,8 +144,8 @@ def choose_split_anchors(
             )
             candidates.append(
                 (
-                    len(validation_ids | test_ids),
                     validation["sample_count"] + test["sample_count"],
+                    len(validation_ids | test_ids),
                     balance_error,
                     validation["stable_key"],
                     test["stable_key"],

@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from build_reid_training_manifest import build_manifest
+from build_reid_training_manifest import build_manifest, choose_split_anchors
 from validate_reid_training_manifest import validate_records
 
 
@@ -99,6 +99,31 @@ def t_evaluation_anchors_keep_both_classes_in_heldout_splits() -> None:
         }
         assert heldout_labels == {"same", "different"}
         assert len(details["split_anchors"][split]["pair_ids"]) == 2
+
+
+def t_split_anchors_prefer_small_sample_bundles() -> None:
+    identities = [
+        {"identity_id": identity_id, "sample_count": 500 if identity_id in {"a", "b"} else 1}
+        for identity_id in "abcdefghz"
+    ]
+    edges = [
+        {"pair_id": "big-same", "label": "same", "identity_ids": ["a"]},
+        {"pair_id": "big-different", "label": "different", "identity_ids": ["a", "b"]},
+        {"pair_id": "small-same-1", "label": "same", "identity_ids": ["c", "d"]},
+        {"pair_id": "small-different-1", "label": "different", "identity_ids": ["d", "e"]},
+        {"pair_id": "small-same-2", "label": "same", "identity_ids": ["f", "g"]},
+        {"pair_id": "small-different-2", "label": "different", "identity_ids": ["g", "h"]},
+    ]
+    anchors = choose_split_anchors(
+        identities,
+        edges,
+        seed=198,
+        targets={"train": 700.0, "validation": 150.0, "test": 150.0},
+    )
+    anchored_ids = set(anchors["validation"]["identity_ids"] + anchors["test"]["identity_ids"])
+    assert not anchored_ids & {"a", "b"}
+    assert anchors["validation"]["sample_count"] <= 4
+    assert anchors["test"]["sample_count"] <= 4
 
 
 def t_identity_label_supersedes_evaluation_conflict() -> None:
