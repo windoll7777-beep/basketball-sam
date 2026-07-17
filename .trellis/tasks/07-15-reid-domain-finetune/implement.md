@@ -12,8 +12,9 @@
 4. Reproduce frozen generic OSNet, sports OSNet, and KPR baselines on the new
    split before training.
 5. Implement a resumable pretrained-backbone trainer for the 8GB worker.
-   - Start with one CPU core, `num_workers=0`, and BLAS/OpenMP thread counts of
-     one; raise DataLoader workers only after the worker remains stable.
+   - Use one CPU core for lightweight manifests. Start training with two CPU
+     cores and `num_workers=2`; raise to at most four only after the worker
+     remains stable. Keep BLAS/OpenMP thread counts explicit.
    - Run only one training or evaluation process at a time on `bb198`.
    - Run A0: batch-hard triplet.
    - Run A1: A0 plus ID classification on curated components.

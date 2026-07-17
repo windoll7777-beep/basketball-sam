@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from build_reid_training_manifest import build_manifest
+from validate_reid_training_manifest import validate_records
 
 
 RATIOS = {"train": 0.70, "validation": 0.15, "test": 0.15}
@@ -53,6 +54,18 @@ def t_trusted_same_merges_without_split_leakage() -> None:
     assert len({row["split"] for row in output_samples if row["identity_id"] == ids["1:1"]}) == 1
     assert set(splits.values()) == {"train", "validation", "test"}
     assert details["audit"]["accepted_samples"] == len(samples)
+
+
+def t_validator_accepts_generated_contract() -> None:
+    source_samples = [
+        sample(1, 1, 1), sample(1, 1, 2), sample(1, 2, 3), sample(1, 2, 4),
+        sample(1, 3, 5), sample(1, 3, 6), sample(1, 4, 7), sample(1, 4, 8),
+    ]
+    identities, samples, negatives, pairs, details = build(source_samples, [])
+    manifest = {"schema_version": 1, "git_commit": "abc123", **details}
+    result = validate_records(manifest, identities, samples, negatives, pairs, check_image_files=False)
+    assert result["accepted_samples"] == len(samples)
+    assert result["splits"] == details["audit"]["splits"]
 
 
 def t_evaluation_same_does_not_create_training_identity() -> None:
