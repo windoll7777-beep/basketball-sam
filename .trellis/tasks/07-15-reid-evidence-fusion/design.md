@@ -50,6 +50,15 @@ association tracklet. If domain-consistent appearance covers less than 95% of
 eligible tracklets or any mapping is ambiguous, stop with No-Go for the A3
 integration; do not silently use raw bbox crops as a substitute.
 
+The existing R7 masked-crop artifact is from `cba_test3`, while the frozen HOTA
+screening GT is from `cba_test1.mov`. Direct reuse is forbidden. R8 must first
+regenerate the same SAM mask/crop contract for the three fixed `cba_test1`
+windows using the frozen OccluBoost boxes, then run the unchanged quality gate.
+The frozen window payload does not contain `court_region`; the adapter must
+leave it `unknown`, and the existing court projection must enrich it before
+SAM extraction. Allowing `unknown` through the SAM filter or relabeling it
+`inside` without projection is forbidden because R7 allowed only `inside`.
+
 ## Evidence output
 
 For every candidate edge, write:
@@ -66,7 +75,9 @@ edge evidence and overlays are separate artifacts.
 
 1. Run a 100-frame smoke and confirm complete output, no cross-team merge and
    deterministic rerun.
-2. Run A and B on all three frozen clips.
+2. Run three variants on all frozen clips: raw OccluBoost, A (conservative
+   offline association without appearance), and B (the identical association
+   with A3 appearance).
 3. Report per-clip HOTA, AssA, IDF1, IDsw, precision and recall. Combined is
    shown separately and never decides promotion.
 4. Report candidate/accepted/uncertain/rejected counts, false merges, missed
