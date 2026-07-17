@@ -27,6 +27,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--torchreid-root", required=True, type=Path)
     parser.add_argument("--extra-site-packages", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--scored-output", type=Path)
     parser.add_argument("--model", default="osnet_x1_0")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--batch-size", type=int, default=32)
@@ -39,6 +40,10 @@ def main() -> int:
     args = parse_args()
     if args.output.exists():
         raise FileExistsError(f"refusing to overwrite output: {args.output}")
+    if args.scored_output is not None and args.scored_output.exists():
+        raise FileExistsError(f"refusing to overwrite scored output: {args.scored_output}")
+    if args.scored_output is not None and args.output.resolve() == args.scored_output.resolve():
+        raise ValueError("--output and --scored-output must be different paths")
     if args.workers < 0 or args.workers > 4:
         raise ValueError("--workers must be between 0 and 4")
     device = torch.device(args.device)
@@ -96,6 +101,7 @@ def main() -> int:
     threshold = float(selected["threshold"])
     output = {
         "schema_version": 1,
+        "model": args.model,
         "checkpoint": str(args.checkpoint),
         "checkpoint_sha256": sha256(args.checkpoint),
         "checkpoint_epoch": int(checkpoint["epoch"]),
@@ -105,6 +111,13 @@ def main() -> int:
         "fixed_threshold_test": fixed_metrics(test_rows, threshold),
         "coverage": {"validation": len(validation_rows), "test": len(test_rows)},
     }
+    if args.scored_output is not None:
+        args.scored_output.parent.mkdir(parents=True, exist_ok=True)
+        with args.scored_output.open("w") as target:
+            for row in sorted(scored, key=lambda item: (str(item["split"]), str(item["pair_id"]))):
+                target.write(json.dumps(row, sort_keys=True) + "\n")
+        output["scored_pairs"] = str(args.scored_output)
+        output["scored_pairs_sha256"] = sha256(args.scored_output)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
     print(json.dumps(output, sort_keys=True), flush=True)

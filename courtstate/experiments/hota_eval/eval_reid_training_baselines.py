@@ -226,10 +226,13 @@ def main() -> int:
         "eligible_heldout_pairs": len(pairs),
         "models": models,
     }
-    (args.output / "metrics.json").write_text(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
-    with (args.output / "scored_pairs.jsonl").open("w") as target:
+    scored_path = args.output / "scored_pairs.jsonl"
+    with scored_path.open("w") as target:
         for row in all_scored:
             target.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    output["scored_pairs"] = str(scored_path)
+    output["scored_pairs_sha256"] = sha256(scored_path)
+    (args.output / "metrics.json").write_text(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
     print(json.dumps(output, ensure_ascii=False, sort_keys=True), flush=True)
     return 0
 
