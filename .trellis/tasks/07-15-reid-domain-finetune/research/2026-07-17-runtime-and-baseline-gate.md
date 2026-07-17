@@ -81,3 +81,17 @@ The trainer must pass all of the following before a full run:
   experimental promotion gate, but the result remains conditional because the
   test set has only seven pairs and the ImageNet initialization license has not
   been cleared for promotion.
+
+## A1 result and decision
+
+- Variant: A0 batch-hard triplet plus identity cross-entropy at weight 1.0.
+- Artifact: `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/a1-id-triplet-7cf6c92`.
+- Best checkpoint: epoch 3, SHA-256
+  `ed5512f6514c1e9bb369a29ea324c429699b109d5fd58164986c6bd77cee0744`.
+- Validation: 11/11 pairs covered, precision/recall/F1 = 1.0/1.0/1.0.
+- Frozen test: 7/7 pairs covered, precision 0.667, recall 1.0, F1 0.800.
+  There were two false merges (`3:15__3:20` and `5:19__5:21`) and no missed
+  merges.
+- A1 is not promoted: it regresses A0 test F1 by 5.7 points and introduces two
+  false merges. A0 remains the current best experiment because it has higher
+  F1 and zero false merges.
