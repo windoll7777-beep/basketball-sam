@@ -144,8 +144,9 @@ def choose_split_anchors(
             )
             candidates.append(
                 (
-                    balance_error,
                     len(validation_ids | test_ids),
+                    validation["sample_count"] + test["sample_count"],
+                    balance_error,
                     validation["stable_key"],
                     test["stable_key"],
                     validation,
@@ -154,8 +155,24 @@ def choose_split_anchors(
             )
     if not candidates:
         return {}
-    _, _, _, _, validation, test = min(candidates)
+    _, _, _, _, _, validation, test = min(candidates)
     return {"validation": validation, "test": test}
+
+
+def assigned_edge_gain(
+    identity_id: str,
+    split: str,
+    evaluation_edges: list[dict],
+    assigned_splits: dict[str, str],
+) -> int:
+    gain = 0
+    for edge in evaluation_edges:
+        if identity_id not in edge["identity_ids"]:
+            continue
+        other_ids = [candidate for candidate in edge["identity_ids"] if candidate != identity_id]
+        if other_ids and all(assigned_splits.get(candidate) == split for candidate in other_ids):
+            gain += 1
+    return gain
 
 
 def assign_splits(
@@ -167,15 +184,25 @@ def assign_splits(
     total_ratio = sum(ratios.values())
     if abs(total_ratio - 1.0) > 1e-9 or any(value <= 0 for value in ratios.values()):
         raise ValueError(f"split ratios must be positive and sum to 1, got {ratios}")
+    evaluation_edges = evaluation_edges or []
+    edge_degree = {
+        row["identity_id"]: sum(row["identity_id"] in edge["identity_ids"] for edge in evaluation_edges)
+        for row in identities
+    }
     ordered = sorted(
         identities,
-        key=lambda row: (-row["sample_count"], stable_order_key(seed, row["identity_id"])),
+        key=lambda row: (
+            -edge_degree[row["identity_id"]],
+            -row["sample_count"],
+            stable_order_key(seed, row["identity_id"]),
+        ),
     )
     total_samples = sum(row["sample_count"] for row in ordered)
     targets = {split: ratios[split] * total_samples for split in SPLITS}
     assigned = {split: 0 for split in SPLITS}
-    anchors = choose_split_anchors(identities, evaluation_edges or [], seed, targets)
+    anchors = choose_split_anchors(identities, evaluation_edges, seed, targets)
     anchored_ids = set()
+    assigned_splits = {}
     identity_by_id = {row["identity_id"]: row for row in identities}
     for split, anchor in anchors.items():
         for identity_id in anchor["identity_ids"]:
@@ -183,16 +210,22 @@ def assign_splits(
             row["split"] = split
             assigned[split] += row["sample_count"]
             anchored_ids.add(identity_id)
+            assigned_splits[identity_id] = split
     for row in (row for row in ordered if row["identity_id"] not in anchored_ids):
         split = min(
             SPLITS,
             key=lambda candidate: (
+                max(0.0, assigned[candidate] + row["sample_count"] - targets[candidate]) / targets[candidate],
+                -assigned_edge_gain(
+                    row["identity_id"], candidate, evaluation_edges, assigned_splits
+                ),
                 (assigned[candidate] + row["sample_count"]) / targets[candidate],
                 SPLITS.index(candidate),
             ),
         )
         row["split"] = split
         assigned[split] += row["sample_count"]
+        assigned_splits[row["identity_id"]] = split
 
     if len(ordered) >= len(SPLITS):
         counts = {split: sum(row["split"] == split for row in ordered) for split in SPLITS}

@@ -24,8 +24,10 @@ commit, random seed, split version, model/weight identifier, and license status.
 3. Assign whole identity components to train/validation/test. Never split one
    identity or tracklet across partitions. Deterministically stratify a minimal
    disjoint pair of `Same`/`Different` evaluation anchors into validation and
-   test before sample-count balancing, so both held-out partitions remain
-   evaluable without turning evaluation edges into training identities.
+   test before sample-count balancing, then prefer graph-adjacent identities
+   while filling without avoidable ratio overflow. This keeps both held-out
+   partitions evaluable without turning evaluation edges into training
+   identities.
 4. Where only one game is available, keep whole shots grouped and report that
    cross-game generalization remains unmeasured. R9 owns the cross-game gate.
 5. Generate train hard negatives only from train identities. Evaluation labels
