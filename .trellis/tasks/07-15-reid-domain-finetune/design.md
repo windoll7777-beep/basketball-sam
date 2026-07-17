@@ -74,3 +74,7 @@ pretrained baseline and record a no-go result.
   manifests without bulky arrays, configs, metrics, and task documentation.
 - If the worker disconnects, resume from the last checkpoint; do not restart or
   overwrite a completed run directory.
+- Run A0 in an isolated, lockfile-backed `uv` project with a driver-compatible
+  PyTorch build. Do not mutate `bb_venv` or update the host NVIDIA driver for
+  this experiment. The trainer refuses CUDA fallback and refuses to start below
+  the configured free-memory gate.

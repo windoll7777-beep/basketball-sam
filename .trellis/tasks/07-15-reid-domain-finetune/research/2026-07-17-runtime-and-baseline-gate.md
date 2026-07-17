@@ -1,0 +1,67 @@
+# Runtime and Frozen Baseline Gate — 2026-07-17
+
+## Accepted manifest
+
+- Builder commit: `41b1c92`.
+- Remote artifact:
+  `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/training-manifest-41b1c92`.
+- 5,791 accepted samples, 65 identities, zero rejected identities.
+- Identity-disjoint splits: train 4,055 samples / 30 identities; validation
+  868 / 19; test 868 / 16.
+- Full validator checked every image path. Evaluation-only coverage is 11
+  validation pairs (6 Same / 5 Different) and 7 test pairs (4 Same / 3
+  Different).
+
+## Frozen baselines
+
+Thresholds were selected on validation only and frozen for test.
+
+| Model | Validation F1 | Test precision | Test recall | Test F1 |
+| --- | ---: | ---: | ---: | ---: |
+| generic OSNet pair scores | 0.857 | 0.750 | 0.750 | 0.750 |
+| KPR medoid | 0.857 | 0.667 | 1.000 | 0.800 |
+
+Metrics artifact:
+`/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/frozen-baselines-41b1c92`.
+
+## Weight and license gate
+
+- Sports OSNet exists at
+  `/home/d0ng/gta/gta-link/reid_checkpoints/sports_model.pth.tar-60`, size
+  30,393,613 bytes, SHA-256
+  `8d5b2fd8763db34c2aad69810466adf413f0426d9f8119d322227e0e639c5fbd`.
+  Its license remains unclear, so it is evaluation-only and cannot be promoted.
+- KPR exists at `/home/d0ng/kpr/pretrained_models/kpr.pth.tar`, size
+  403,457,219 bytes, SHA-256
+  `9bea1e6dd887fb7af8c2f154912cce846c8c809c4c2357df4b89282889b31a20`.
+- OSNet x1.0 ImageNet initialization exists at
+  `/home/d0ng/.cache/torch/checkpoints/osnet_x1_0_imagenet.pth`, size
+  10,910,553 bytes, SHA-256
+  `fe2d63f9157c28a4a8d8ca29bec12d5b2988ac0346d712025789ea9174968e79`.
+  A0 remains internal-evaluation-only until the pretrained data/weight license
+  is explicitly cleared.
+- The MSMT17 weight used to produce the generic frozen pair scores was not
+  found locally. The frozen score file remains usable as a checksum-pinned
+  baseline, but it is not a valid fine-tuning initialization.
+
+## CUDA runtime gate
+
+- Worker: RTX 3060 Ti 8 GB; driver `535.309.01`.
+- Existing `bb_venv`: PyTorch `2.12.1+cu130`; system Python sees
+  `2.11.0+cu130`. Both reject driver 535 and report CUDA unavailable.
+- `uv 0.11.28` was installed without changing shell profiles.
+- Isolated project: `/home/d0ng/reid-r7-runtime`.
+- Requested runtime: PyTorch `2.5.1`, torchvision `0.20.1`, official CUDA 12.1
+  wheels. Installation is limited to CPU 0-3 with two concurrent downloads and
+  two concurrent installs. Completion/CUDA validation remains pending because
+  the subsequent read-only status calls were blocked by the approval service.
+
+## A0 launch gate
+
+The trainer must pass all of the following before a full run:
+
+1. `torch.cuda.is_available()` is true in the isolated runtime.
+2. At least 3,500 MiB GPU memory is free.
+3. A one-epoch/two-batch smoke run completes with AMP and two DataLoader workers.
+4. Validation covers all 11 pairs; test pairs are not evaluated during training.
+5. The full run is the only training/evaluation process launched on this GPU.

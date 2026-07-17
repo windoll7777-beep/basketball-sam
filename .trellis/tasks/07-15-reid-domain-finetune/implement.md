@@ -24,8 +24,11 @@
    - Run A1: A0 plus ID classification on curated components.
    - Run A2: best prior run plus part visibility.
    - Run A3: best prior run plus temporal consistency.
+   - Before A0, pass a two-batch CUDA smoke run in the isolated `uv` runtime;
+     require at least 3,500 MiB free GPU memory and record peak allocation.
 6. Select thresholds on validation only; run the held-out test once per frozen
-   candidate and write a common-format ablation table.
+   candidate with `eval_reid_osnet_checkpoint.py` and write a common-format
+   ablation table. The trainer itself must not emit test metrics.
 7. Inspect every test false merge and the highest-scoring same-team hard
    negatives. Record `Go`, `Conditional Go`, or `No-Go` with the unique main
    remaining cause.
