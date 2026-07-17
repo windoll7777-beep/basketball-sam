@@ -1,0 +1,84 @@
+# Design
+
+## Scope and safety boundary
+
+R8 is an evaluation-only integration of the R7 A3 checkpoint into the existing
+offline conservative association. The checkpoint is not production-eligible:
+its ImageNet initialization license is unresolved and its direct held-out ReID
+test contains only seven pairs. R8 may generate metrics and review artifacts,
+but must not change the production default or R8/R9 promotion state.
+
+## Fixed inputs
+
+- Tracking GT: `/tmp/cba_tracking_cycle/gt/v1_cleanmerge/` on `bb198`.
+- Screening sequences: `clip1`, `clip2`, `clip3`, 100 frames each. Combined
+  metrics are diagnostic only because tracker IDs reset between clips.
+- Detection/tracker baseline: the checksum-frozen Phase B OccluBoost outputs
+  under `/tmp/cba_tracking_cycle/tracks/`.
+- Current true-GT baseline, combined diagnostic: HOTA 49.55, AssA 29.85,
+  IDF1 43.14, IDsw 51. Promotion uses per-clip comparisons.
+- A3 checkpoint:
+  `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/a3-temporal-w01-07c1e6f/checkpoint-best.pt`,
+  SHA-256 `59a05f4351f9b6ef7616914a0f7aa470949f449b800920b88c6401352731c95e`.
+- A3 validation-selected same-identity threshold: `0.6818079352378845`.
+
+All generated run manifests checksum-bind these inputs and record the Git
+commit, runtime, sequence list, feature coverage, and frozen association
+parameters.
+
+## A/B contract
+
+The A/B changes only appearance evidence.
+
+- A: existing OccluBoost plus the current conservative association with
+  appearance disabled.
+- B: identical detections, tracklets, team/court/motion evidence, reciprocal
+  best rule, threshold and margin; only A3 appearance is enabled.
+- Existing `ASSOC_W_APP=0.6` is frozen before the held-out comparison. No clip
+  GT may tune it.
+- Appearance can raise cost or mark a candidate uncertain; it must not bypass
+  team, overlap, velocity, time-order, reciprocal-best, confidence or margin
+  gates.
+- Only samples allowed to update appearance by the R2 quality gate may enter a
+  tracklet prototype. Missing appearance falls back to A exactly.
+
+## Coverage gate
+
+The A3 training input uses SAM-masked crops. Before A/B, audit whether the
+fixed three clips can reproduce the same crop contract and map each crop to one
+association tracklet. If domain-consistent appearance covers less than 95% of
+eligible tracklets or any mapping is ambiguous, stop with No-Go for the A3
+integration; do not silently use raw bbox crops as a substitute.
+
+## Evidence output
+
+For every candidate edge, write:
+
+- hard-constraint result and rejection reason;
+- motion/court cost, temporal-gap cost, A3 cosine and appearance cost;
+- total cost, best and second-best costs, reciprocal-best state and margin;
+- final `accepted`, `uncertain`, `different` or `rejected` decision.
+
+The original tracklets remain immutable. Corrected/associated tracks, QA queue,
+edge evidence and overlays are separate artifacts.
+
+## Evaluation
+
+1. Run a 100-frame smoke and confirm complete output, no cross-team merge and
+   deterministic rerun.
+2. Run A and B on all three frozen clips.
+3. Report per-clip HOTA, AssA, IDF1, IDsw, precision and recall. Combined is
+   shown separately and never decides promotion.
+4. Report candidate/accepted/uncertain/rejected counts, false merges, missed
+   merges and appearance coverage.
+5. Produce before/after overlays and an event review sheet.
+
+R8 passes only if false merges do not increase and either per-clip IDF1/AssA
+improves by at least three points or IDsw decreases by at least 20%, with no
+recall loss above two points and zero cross-team hard conflicts.
+
+## R9 boundary
+
+The current fixed identity GT covers 300 frames, not 500 frames or three games.
+Passing R8 is only a screening result. R9 still requires a separately frozen
+500-frame identity GT, a long continuous segment, and at least three games.

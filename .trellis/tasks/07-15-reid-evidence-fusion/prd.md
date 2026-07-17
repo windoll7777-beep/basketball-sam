@@ -11,6 +11,9 @@
 - 关联需 reciprocal best、阈值和 margin；不满足保持 uncertain。
 - 对 appearance missing、court missing、号码 unknown 有明确 fallback。
 - 与现有 uncertain-safe association 使用同一 GT A/B。
+- A3 只作 evaluation-only 接入；许可证和长片段 gate 清除前不得改生产默认。
+- 固定三段 100 帧 `v1_cleanmerge` GT 做 screening，combined 只作诊断，
+  promotion 以 per-clip 指标为准。
 
 ## Acceptance Criteria
 
@@ -18,6 +21,7 @@
 - [ ] fixed GT 上达到父任务 promotion gate。
 - [ ] #01–#05 遮挡帧不会污染关联 prototype。
 - [ ] 输出 tracks、qa_queue、证据 JSON 和 overlay。
+- [ ] A3 masked-crop 到 association tracklet 的无歧义覆盖率达到 95%。
 
 ## Non-Goals
 
