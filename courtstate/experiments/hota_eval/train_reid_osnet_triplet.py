@@ -45,6 +45,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=5e-4)
     parser.add_argument("--margin", type=float, default=0.3)
+    parser.add_argument("--id-loss-weight", type=float, default=0.0)
     parser.add_argument("--seed", type=int, default=198)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--min-free-gpu-mib", type=int, default=3500)
@@ -205,6 +206,13 @@ def model_features(model: nn.Module, images: torch.Tensor) -> torch.Tensor:
     return output[-1] if isinstance(output, tuple) else output
 
 
+def training_outputs(model: nn.Module, images: torch.Tensor) -> tuple[torch.Tensor | None, torch.Tensor]:
+    output = model(images)
+    if isinstance(output, tuple):
+        return output[0], output[-1]
+    return None, output
+
+
 @torch.no_grad()
 def score_pairs(
     model: nn.Module,
@@ -267,8 +275,8 @@ def main() -> int:
     args = parse_args()
     if args.workers < 0 or args.workers > 4:
         raise ValueError("--workers must be between 0 and 4")
-    if args.epochs < 1 or args.lr <= 0 or args.margin < 0:
-        raise ValueError("epochs/lr/margin are invalid")
+    if args.epochs < 1 or args.lr <= 0 or args.margin < 0 or args.id_loss_weight < 0:
+        raise ValueError("epochs/lr/margin/id-loss-weight are invalid")
     set_deterministic(args.seed)
     device = torch.device(args.device)
     gpu_memory = None
@@ -396,6 +404,8 @@ def main() -> int:
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         total_loss = 0.0
+        total_triplet_loss = 0.0
+        total_id_loss = 0.0
         total_accuracy = 0.0
         batches = 0
         for images, batch_labels, _ in train_loader:
@@ -403,12 +413,21 @@ def main() -> int:
             batch_labels = batch_labels.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp_enabled):
-                features = model_features(model, images)
-                loss, accuracy = batch_hard_triplet(features, batch_labels, args.margin)
+                logits, features = training_outputs(model, images)
+                triplet_loss, accuracy = batch_hard_triplet(features, batch_labels, args.margin)
+                if args.id_loss_weight > 0:
+                    if logits is None:
+                        raise RuntimeError("ID loss requested but model did not return classification logits")
+                    id_loss = F.cross_entropy(logits, batch_labels)
+                else:
+                    id_loss = torch.zeros((), device=device)
+                loss = triplet_loss + args.id_loss_weight * id_loss
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
             total_loss += float(loss.item())
+            total_triplet_loss += float(triplet_loss.item())
+            total_id_loss += float(id_loss.item())
             total_accuracy += accuracy
             batches += 1
             if args.max_train_batches is not None and batches >= args.max_train_batches:
@@ -441,6 +460,8 @@ def main() -> int:
         result = {
             "epoch": epoch,
             "train_loss": total_loss / batches,
+            "train_triplet_loss": total_triplet_loss / batches,
+            "train_id_loss": total_id_loss / batches,
             "train_batch_hard_accuracy": total_accuracy / batches,
             "train_batches": batches,
             "lr": optimizer.param_groups[0]["lr"],

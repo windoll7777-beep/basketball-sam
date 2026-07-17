@@ -10,7 +10,13 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from train_reid_osnet_triplet import PKBatchSampler, batch_hard_triplet, load_pretrained, score_pairs
+from train_reid_osnet_triplet import (
+    PKBatchSampler,
+    batch_hard_triplet,
+    load_pretrained,
+    score_pairs,
+    training_outputs,
+)
 
 
 def t_batch_hard_triplet_separates_identities() -> None:
@@ -60,6 +66,16 @@ def t_score_pairs_averages_tracklet_embeddings() -> None:
     scored = score_pairs(nn.Identity(), DataLoader(rows, batch_size=2), pairs, torch.device("cpu"), False)
     assert len(scored) == 2
     assert scored[0]["score"] > scored[1]["score"]
+
+
+def t_training_outputs_preserve_logits_and_features() -> None:
+    class PairModel(nn.Module):
+        def forward(self, images: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            return images + 1, images + 2
+
+    logits, features = training_outputs(PairModel(), torch.zeros((2, 3)))
+    assert logits is not None and torch.equal(logits, torch.ones((2, 3)))
+    assert torch.equal(features, torch.full((2, 3), 2.0))
 
 
 def main() -> int:

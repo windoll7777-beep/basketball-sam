@@ -68,3 +68,16 @@ The trainer must pass all of the following before a full run:
 3. A one-epoch/two-batch smoke run completes with AMP and two DataLoader workers.
 4. Validation covers all 11 pairs; test pairs are not evaluated during training.
 5. The full run is the only training/evaluation process launched on this GPU.
+
+## A0 result
+
+- Artifact: `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/a0-triplet-c9ecd3b`.
+- Best checkpoint: epoch 2, SHA-256
+  `eb0170abc4b0faf1ba8015523ba6e1b392452a22f10e700133339c0b935e9a19`.
+- Validation: 11/11 pairs covered, precision/recall/F1 = 1.0/1.0/1.0.
+- Frozen test: 7/7 pairs covered, precision 1.0, recall 0.75, F1 0.857.
+  There were zero false merges and one missed merge (`5:16__5:19`).
+- The +5.7 point test F1 gain over frozen KPR (0.800) clears the +3 point
+  experimental promotion gate, but the result remains conditional because the
+  test set has only seven pairs and the ImageNet initialization license has not
+  been cleared for promotion.
