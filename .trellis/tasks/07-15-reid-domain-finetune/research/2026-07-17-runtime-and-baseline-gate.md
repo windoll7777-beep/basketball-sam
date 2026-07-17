@@ -52,9 +52,12 @@ Metrics artifact:
 - `uv 0.11.28` was installed without changing shell profiles.
 - Isolated project: `/home/d0ng/reid-r7-runtime`.
 - Requested runtime: PyTorch `2.5.1`, torchvision `0.20.1`, official CUDA 12.1
-  wheels. Installation is limited to CPU 0-3 with two concurrent downloads and
-  two concurrent installs. Completion/CUDA validation remains pending because
-  the subsequent read-only status calls were blocked by the approval service.
+  wheels. Installation completed successfully and is limited to CPU 0-3 with
+  two concurrent downloads and two concurrent installs.
+- CUDA validation passed: the isolated runtime reports `2.5.1+cu121`, CUDA
+  12.1, and the RTX 3060 Ti. OSNet x1.0 builds with a 512-dimensional feature
+  head. Existing non-Torch dependencies are appended from `bb_venv` only after
+  the isolated runtime has imported its driver-compatible Torch build.
 
 ## A0 launch gate
 

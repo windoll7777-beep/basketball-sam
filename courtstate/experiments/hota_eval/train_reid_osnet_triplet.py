@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import random
+import site
 import sys
 import time
 from collections.abc import Iterator
@@ -33,6 +34,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--torchreid-root", required=True, type=Path)
+    parser.add_argument("--extra-site-packages", type=Path)
     parser.add_argument("--pretrained-weight", required=True, type=Path)
     parser.add_argument("--model", default="osnet_x1_0")
     parser.add_argument("--epochs", type=int, default=20)
@@ -162,9 +164,13 @@ def load_pretrained(model: nn.Module, path: Path) -> dict:
     return {"matched_layers": len(matched), "discarded_layers": sorted(discarded)}
 
 
-def import_torchreid_models(root: Path) -> ModuleType:
+def import_torchreid_models(root: Path, extra_site_packages: Path | None = None) -> ModuleType:
     if not (root / "torchreid" / "models").is_dir():
         raise FileNotFoundError(f"torchreid package not found under {root}")
+    if extra_site_packages is not None:
+        if not extra_site_packages.is_dir():
+            raise FileNotFoundError(f"extra site-packages not found: {extra_site_packages}")
+        site.addsitedir(str(extra_site_packages))
     sys.path.insert(0, str(root))
     from torchreid import models  # pylint: disable=import-outside-toplevel
 
@@ -339,7 +345,7 @@ def main() -> int:
         persistent_workers=args.workers > 0,
     )
 
-    models = import_torchreid_models(args.torchreid_root)
+    models = import_torchreid_models(args.torchreid_root, args.extra_site_packages)
     model = models.build_model(
         args.model,
         num_classes=len(train_identities),

@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest-dir", required=True, type=Path)
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument("--torchreid-root", required=True, type=Path)
+    parser.add_argument("--extra-site-packages", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--model", default="osnet_x1_0")
     parser.add_argument("--workers", type=int, default=2)
@@ -74,7 +75,7 @@ def main() -> int:
 
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     num_classes = int(checkpoint["provenance"]["train_identities"])
-    models = import_torchreid_models(args.torchreid_root)
+    models = import_torchreid_models(args.torchreid_root, args.extra_site_packages)
     model = models.build_model(
         args.model,
         num_classes=num_classes,
