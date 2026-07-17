@@ -54,6 +54,14 @@ pretrained baseline and record a no-go result.
 ## Resource and Recovery Boundaries
 
 - Target worker: `bb198`, NVIDIA RTX 3060 Ti 8GB.
+- `bb198` CPU is fragile. Every remote preprocessing/training command must use
+  low priority and explicit CPU limits: `taskset -c 0-1`, `nice -n 15` or
+  lower priority, and `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+  OPENBLAS_NUM_THREADS=1`. Lightweight manifest jobs use one core and
+  `nice -n 19`.
+- PyTorch DataLoader starts with `num_workers=0`; it may increase to at most 2
+  only after load/memory observation. Never run ablations concurrently on this
+  worker.
 - Use deterministic seeds, mixed precision, small PK batches, periodic
   checkpoints, and resumable logs under
   `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/`.

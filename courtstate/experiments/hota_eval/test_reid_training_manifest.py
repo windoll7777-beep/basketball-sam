@@ -1,0 +1,138 @@
+"""Synthetic tests for the leak-safe ReID training manifest."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from build_reid_training_manifest import build_manifest
+
+
+RATIOS = {"train": 0.70, "validation": 0.15, "test": 0.15}
+
+
+def sample(shot: int, tracklet: int, frame: int, team: str = "A") -> dict:
+    sample_id = f"f{frame}_s{shot}_t{tracklet}"
+    return {
+        "sample_id": sample_id,
+        "shot_id": shot,
+        "source_tracklet_id": tracklet,
+        "frame_idx": frame,
+        "team_id": team,
+        "masked_crop_path": f"samples/{sample_id}/masked.jpg",
+        "appearance_update_allowed": True,
+    }
+
+
+def label(left: str, right: str, value: str) -> dict:
+    return {"pair_id": f"{left}__{right}", "label": value, "validity": "player_pair"}
+
+
+def build(samples: list[dict], identity_rows: list[dict], evaluation_rows: list[dict] | None = None):
+    return build_manifest(
+        samples,
+        [(Path("identity.jsonl"), identity_rows)],
+        [(Path("evaluation.jsonl"), evaluation_rows or [])],
+        Path("/dataset"),
+        198,
+        RATIOS,
+        64,
+    )
+
+
+def t_trusted_same_merges_without_split_leakage() -> None:
+    samples = [
+        sample(1, 1, 1), sample(1, 1, 2), sample(2, 1, 101), sample(2, 1, 102),
+        sample(1, 2, 3), sample(1, 2, 4), sample(1, 3, 5), sample(1, 3, 6),
+    ]
+    identities, output_samples, _, _, details = build(samples, [label("1:1", "2:1", "same")])
+    ids = {row["tracklet_key"]: row["identity_id"] for row in output_samples}
+    splits = {row["identity_id"]: row["split"] for row in identities}
+    assert ids["1:1"] == ids["2:1"]
+    assert len({row["split"] for row in output_samples if row["identity_id"] == ids["1:1"]}) == 1
+    assert set(splits.values()) == {"train", "validation", "test"}
+    assert details["audit"]["accepted_samples"] == len(samples)
+
+
+def t_evaluation_same_does_not_create_training_identity() -> None:
+    samples = [sample(1, 1, 1), sample(1, 1, 2), sample(2, 1, 101), sample(2, 1, 102)]
+    identities, _, _, pairs, _ = build(samples, [], [label("1:1", "2:1", "same")])
+    assert len(identities) == 2
+    assert pairs[0]["left_identity_id"] != pairs[0]["right_identity_id"]
+
+
+def t_identity_label_supersedes_evaluation_conflict() -> None:
+    samples = [sample(1, 1, 1), sample(1, 1, 2), sample(2, 1, 101), sample(2, 1, 102)]
+    identities, _, _, pairs, details = build(
+        samples,
+        [label("1:1", "2:1", "same")],
+        [label("1:1", "2:1", "different")],
+    )
+    assert len(identities) == 1
+    assert pairs[0]["label"] == "same" and pairs[0]["source_role"] == "identity"
+    assert details["audit"]["superseded_label_conflicts"] == 1
+
+
+def t_same_role_label_conflict_fails() -> None:
+    samples = [sample(1, 1, 1), sample(1, 1, 2), sample(2, 1, 101), sample(2, 1, 102)]
+    try:
+        build_manifest(
+            samples,
+            [
+                (Path("identity-a.jsonl"), [label("1:1", "2:1", "same")]),
+                (Path("identity-b.jsonl"), [label("1:1", "2:1", "different")]),
+            ],
+            [],
+            Path("/dataset"),
+            198,
+            RATIOS,
+            64,
+        )
+    except ValueError as error:
+        assert "conflicting identity labels" in str(error)
+    else:
+        raise AssertionError("same-role conflicts must fail the whole manifest")
+
+
+def t_team_conflict_rejected() -> None:
+    samples = [sample(1, 1, 1, "A"), sample(2, 1, 101, "B")]
+    identities, _, _, _, details = build(samples, [label("1:1", "2:1", "same")])
+    assert not identities
+    assert any(reason.startswith("team_conflict=") for reason in details["rejected_identities"][0]["rejection_reasons"])
+
+
+def t_same_frame_identity_conflict_rejected() -> None:
+    samples = [sample(1, 1, 10), sample(1, 2, 10)]
+    identities, _, _, _, details = build(samples, [label("1:1", "1:2", "same")])
+    assert not identities
+    assert any(reason.startswith("same_frame_conflict=") for reason in details["rejected_identities"][0]["rejection_reasons"])
+
+
+def t_same_frame_same_team_hard_negative() -> None:
+    samples = [
+        sample(1, 1, 10), sample(1, 1, 11), sample(1, 2, 10), sample(1, 2, 11),
+        sample(1, 3, 20), sample(1, 3, 21), sample(1, 4, 30), sample(1, 4, 31),
+    ]
+    _, output_samples, negatives, _, _ = build(samples, [])
+    train_ids = {row["identity_id"] for row in output_samples if row["split"] == "train"}
+    for row in negatives:
+        assert row["left_identity_id"] in train_ids and row["right_identity_id"] in train_ids
+        assert row["left_identity_id"] != row["right_identity_id"]
+
+
+def main() -> int:
+    tests = [value for name, value in sorted(globals().items()) if name.startswith("t_") and callable(value)]
+    for test in tests:
+        try:
+            test()
+            print(f"[OK] {test.__name__}", flush=True)
+        except AssertionError as error:
+            print(f"[FAIL] {test.__name__}: {error}", flush=True)
+            return 1
+    print("all passed", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
