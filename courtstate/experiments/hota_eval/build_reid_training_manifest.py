@@ -101,7 +101,69 @@ def stable_order_key(seed: int, identity_id: str) -> str:
     return hashlib.sha256(f"{seed}:{identity_id}".encode()).hexdigest()
 
 
-def assign_splits(identities: list[dict], seed: int, ratios: dict[str, float]) -> None:
+def anchor_bundle_key(seed: int, pair_ids: tuple[str, str]) -> str:
+    return hashlib.sha256(f"{seed}:{'|'.join(pair_ids)}".encode()).hexdigest()
+
+
+def choose_split_anchors(
+    identities: list[dict],
+    evaluation_edges: list[dict],
+    seed: int,
+    targets: dict[str, float],
+) -> dict[str, dict]:
+    identity_by_id = {row["identity_id"]: row for row in identities}
+    by_label = {
+        label: [row for row in evaluation_edges if row["label"] == label]
+        for label in ("same", "different")
+    }
+    bundles = []
+    for same_edge, different_edge in itertools.product(by_label["same"], by_label["different"]):
+        identity_ids = sorted(set(same_edge["identity_ids"] + different_edge["identity_ids"]))
+        if any(identity_id not in identity_by_id for identity_id in identity_ids):
+            continue
+        pair_ids = tuple(sorted((same_edge["pair_id"], different_edge["pair_id"])))
+        bundles.append(
+            {
+                "identity_ids": identity_ids,
+                "pair_ids": list(pair_ids),
+                "sample_count": sum(identity_by_id[identity_id]["sample_count"] for identity_id in identity_ids),
+                "stable_key": anchor_bundle_key(seed, pair_ids),
+            }
+        )
+    bundles.sort(key=lambda row: (row["stable_key"], row["pair_ids"]))
+    candidates = []
+    for validation in bundles:
+        validation_ids = set(validation["identity_ids"])
+        for test in bundles:
+            test_ids = set(test["identity_ids"])
+            if validation_ids & test_ids or len(validation_ids | test_ids) >= len(identities):
+                continue
+            balance_error = (
+                abs(validation["sample_count"] - targets["validation"]) / targets["validation"]
+                + abs(test["sample_count"] - targets["test"]) / targets["test"]
+            )
+            candidates.append(
+                (
+                    balance_error,
+                    len(validation_ids | test_ids),
+                    validation["stable_key"],
+                    test["stable_key"],
+                    validation,
+                    test,
+                )
+            )
+    if not candidates:
+        return {}
+    _, _, _, _, validation, test = min(candidates)
+    return {"validation": validation, "test": test}
+
+
+def assign_splits(
+    identities: list[dict],
+    seed: int,
+    ratios: dict[str, float],
+    evaluation_edges: list[dict] | None = None,
+) -> dict[str, dict]:
     total_ratio = sum(ratios.values())
     if abs(total_ratio - 1.0) > 1e-9 or any(value <= 0 for value in ratios.values()):
         raise ValueError(f"split ratios must be positive and sum to 1, got {ratios}")
@@ -112,7 +174,16 @@ def assign_splits(identities: list[dict], seed: int, ratios: dict[str, float]) -
     total_samples = sum(row["sample_count"] for row in ordered)
     targets = {split: ratios[split] * total_samples for split in SPLITS}
     assigned = {split: 0 for split in SPLITS}
-    for row in ordered:
+    anchors = choose_split_anchors(identities, evaluation_edges or [], seed, targets)
+    anchored_ids = set()
+    identity_by_id = {row["identity_id"]: row for row in identities}
+    for split, anchor in anchors.items():
+        for identity_id in anchor["identity_ids"]:
+            row = identity_by_id[identity_id]
+            row["split"] = split
+            assigned[split] += row["sample_count"]
+            anchored_ids.add(identity_id)
+    for row in (row for row in ordered if row["identity_id"] not in anchored_ids):
         split = min(
             SPLITS,
             key=lambda candidate: (
@@ -132,6 +203,7 @@ def assign_splits(identities: list[dict], seed: int, ratios: dict[str, float]) -
             moved["split"] = empty_split
             counts[donor] -= 1
             counts[empty_split] += 1
+    return anchors
 
 
 def deduplicate_labels(sources: list[tuple[str, Path, list[dict]]]) -> tuple[list[dict], list[dict]]:
@@ -248,7 +320,22 @@ def build_manifest(
         for key in members:
             tracklet_to_identity[key] = identity_id
 
-    assign_splits(identities, seed, ratios)
+    evaluation_edges = []
+    for row in labels:
+        if row["source_role"] != "evaluation" or row["label"] not in ("same", "different"):
+            continue
+        left_id = tracklet_to_identity.get(row["left_tracklet_key"])
+        right_id = tracklet_to_identity.get(row["right_tracklet_key"])
+        if left_id is None or right_id is None:
+            continue
+        evaluation_edges.append(
+            {
+                "pair_id": row["pair_id"],
+                "label": row["label"],
+                "identity_ids": sorted(set((left_id, right_id))),
+            }
+        )
+    split_anchors = assign_splits(identities, seed, ratios, evaluation_edges)
     identity_by_id = {row["identity_id"]: row for row in identities}
 
     samples: list[dict] = []
@@ -333,6 +420,8 @@ def build_manifest(
     }
     return identities, samples, hard_negatives, evaluation_pairs, {
         "audit": audit,
+        "split_strategy": "identity-disjoint-evaluation-stratified-v2",
+        "split_anchors": split_anchors,
         "rejected_identities": rejected,
         "superseded_labels": superseded_labels,
     }

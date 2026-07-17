@@ -105,6 +105,20 @@ def validate_records(
         if status == "cross_split" and (left_split == right_split or row.get("split") is not None):
             raise ValueError(f"cross-split pair mismatch: {row['pair_id']}")
 
+    pair_by_id = {str(row["pair_id"]): row for row in evaluation_pairs}
+    split_anchors = manifest.get("split_anchors", {})
+    for split in ("validation", "test"):
+        anchor = split_anchors.get(split)
+        if not anchor:
+            continue
+        anchor_pairs = [pair_by_id.get(str(pair_id)) for pair_id in anchor.get("pair_ids", [])]
+        if any(row is None for row in anchor_pairs):
+            raise ValueError(f"unknown {split} split anchor pair")
+        if {row["label"] for row in anchor_pairs} != {"same", "different"}:
+            raise ValueError(f"{split} split anchors require same and different labels")
+        if any(row["status"] != "eligible" or row.get("split") != split for row in anchor_pairs):
+            raise ValueError(f"{split} split anchor is not eligible in its declared split")
+
     split_counts = {
         split: {
             "identities": sum(row["split"] == split for row in identities),

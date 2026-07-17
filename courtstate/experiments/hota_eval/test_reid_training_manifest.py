@@ -75,6 +75,32 @@ def t_evaluation_same_does_not_create_training_identity() -> None:
     assert pairs[0]["left_identity_id"] != pairs[0]["right_identity_id"]
 
 
+def t_evaluation_anchors_keep_both_classes_in_heldout_splits() -> None:
+    samples = [
+        sample(1, tracklet, tracklet * 10 + offset)
+        for tracklet in range(1, 10)
+        for offset in (0, 1)
+    ]
+    evaluation_rows = [
+        label("1:1", "1:2", "same"),
+        label("1:2", "1:3", "different"),
+        label("1:4", "1:5", "same"),
+        label("1:5", "1:6", "different"),
+        label("1:7", "1:8", "same"),
+        label("1:8", "1:9", "different"),
+    ]
+    identities, _, _, pairs, details = build(samples, [], evaluation_rows)
+    assert len(identities) == 9
+    for split in ("validation", "test"):
+        heldout_labels = {
+            row["label"]
+            for row in pairs
+            if row["source_role"] == "evaluation" and row["status"] == "eligible" and row["split"] == split
+        }
+        assert heldout_labels == {"same", "different"}
+        assert len(details["split_anchors"][split]["pair_ids"]) == 2
+
+
 def t_identity_label_supersedes_evaluation_conflict() -> None:
     samples = [sample(1, 1, 1), sample(1, 1, 2), sample(2, 1, 101), sample(2, 1, 102)]
     identities, _, _, pairs, details = build(

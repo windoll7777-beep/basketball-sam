@@ -22,11 +22,15 @@ commit, random seed, split version, model/weight identifier, and license status.
 2. Reject a component if it contains a `Different` edge, a same-frame overlap,
    or a team conflict.
 3. Assign whole identity components to train/validation/test. Never split one
-   identity or tracklet across partitions.
+   identity or tracklet across partitions. Deterministically stratify a minimal
+   disjoint pair of `Same`/`Different` evaluation anchors into validation and
+   test before sample-count balancing, so both held-out partitions remain
+   evaluable without turning evaluation edges into training identities.
 4. Where only one game is available, keep whole shots grouped and report that
    cross-game generalization remains unmeasured. R9 owns the cross-game gate.
-5. Generate train hard negatives only from train identities. Validation and
-   test labels are never used for mining or threshold selection.
+5. Generate train hard negatives only from train identities. Evaluation labels
+   may determine held-out stratification only; they never create training
+   identities or mining examples. Threshold selection uses validation only.
 
 ## Training Strategy
 

@@ -6,7 +6,10 @@
    - Audit weight and dataset licenses; mark sports OSNet evaluation-only until
      cleared.
 2. Replace the pair-index split with a deterministic identity/tracklet-grouped
-   split and add leakage/conflict self-tests.
+   split and add leakage/conflict self-tests. Reserve disjoint validation/test
+   Same+Different anchor pairs before balancing remaining identities, and audit
+   the selected anchor pair IDs so a sparse benchmark cannot silently produce
+   an empty threshold-selection split.
 3. Add a training-manifest builder that emits conflict-free identities,
    positives, same-team hard negatives, split membership, and provenance.
 4. Reproduce frozen generic OSNet, sports OSNet, and KPR baselines on the new
