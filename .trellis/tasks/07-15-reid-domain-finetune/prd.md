@@ -14,10 +14,10 @@
 
 ## Acceptance Criteria
 
-- [ ] 训练数据 manifest、checksum、许可证和 split 固定。
-- [ ] baseline 与每个 loss/输入分支有同口径消融表。
-- [ ] held-out identity GT 通过父任务 promotion gate。
-- [ ] 无提升时保留预训练基线并记录负结果。
+- [x] 训练数据 manifest、checksum、许可证和 split 固定。
+- [x] baseline 与每个 loss/输入分支有同口径消融表。
+- [x] held-out identity GT 通过父任务 promotion gate。
+- [x] 无提升时保留预训练基线并记录负结果。
 
 ## Non-Goals
 

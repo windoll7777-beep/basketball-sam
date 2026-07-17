@@ -118,3 +118,38 @@ The trainer must pass all of the following before a full run:
   checksum-binds the manifest, A0 checkpoint and scores, frozen KPR prototype
   and scores, current KPR weight reference, and config reference without
   claiming the missing historical provenance.
+
+## A3 temporal-consistency result and decision
+
+- A3 keeps the A0 triplet objective and adds temporal cosine consistency at
+  weight 0.1. The sampler injects real same-tracklet adjacent-frame pairs with
+  `0 < frame gap <= 30`; it does not use augmentation consistency as a temporal
+  proxy.
+- Temporal input coverage: 26/30 train identities (86.7%), above the frozen
+  80% launch gate. The completed 20-epoch run consumed 63,181 eligible temporal
+  pairs and peaked at 737.5 MiB allocated GPU memory.
+- Artifact:
+  `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/a3-temporal-w01-07c1e6f`.
+- Best checkpoint: epoch 1, SHA-256
+  `59a05f4351f9b6ef7616914a0f7aa470949f449b800920b88c6401352731c95e`.
+- Validation: 11/11 pairs covered, precision/recall/F1 = 1.0/1.0/1.0.
+- Frozen test: 7/7 pairs covered, precision/recall/F1 = 1.0/1.0/1.0,
+  with zero false merges and zero missed merges.
+- A3 is Conditional Go: it improves A0 test F1 by 14.3 points without a
+  precision regression and clears the +3 point promotion gate. Integration is
+  still blocked by the seven-pair test size and unresolved ImageNet
+  initialization license.
+
+## Common ablation table
+
+All thresholds and A2 fusion weights were selected on validation only. Test was
+opened once for each frozen candidate.
+
+| Candidate | Added branch/loss | Test precision | Test recall | Test F1 | Decision |
+| --- | --- | ---: | ---: | ---: | --- |
+| generic OSNet | frozen baseline | 0.750 | 0.750 | 0.750 | baseline |
+| KPR medoid | frozen part visibility | 0.667 | 1.000 | 0.800 | baseline |
+| A0 | batch-hard triplet | 1.000 | 0.750 | 0.857 | prior best |
+| A1 | A0 + ID classification | 0.667 | 1.000 | 0.800 | No-Go |
+| A2 | A0 + KPR visibility input | 1.000 | 0.750 | 0.857 | No-Go (weight 0) |
+| A3 | A0 + temporal consistency | 1.000 | 1.000 | 1.000 | Conditional Go |
