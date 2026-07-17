@@ -9,6 +9,7 @@ Env:
   DET_OUT        output jsonl, default /tmp/cba_tracking_cycle/detections/detections.jsonl
   DET_CONF       confidence threshold, default 0.30
   DET_MAX_FRAMES 0=all
+  DET_PLAYER_NMS_IOU player-only greedy NMS threshold, default 0.70; 0=off
   DET_SELFTEST   1=run schema self-check only
 """
 from __future__ import annotations
@@ -40,6 +41,7 @@ MODEL = Path(os.environ.get("DET_MODEL", "weights/rfdetr_basketball"))
 OUT = Path(os.environ.get("DET_OUT", "/tmp/cba_tracking_cycle/detections/detections.jsonl"))
 CONF = float(os.environ.get("DET_CONF", "0.30"))
 MAX_FRAMES = int(os.environ.get("DET_MAX_FRAMES", "0"))
+PLAYER_NMS_IOU = float(os.environ.get("DET_PLAYER_NMS_IOU", "0.70"))
 
 REQUIRED = {"frame_idx", "cls", "x1", "y1", "x2", "y2", "score"}
 
@@ -72,6 +74,33 @@ def write_record(f: TextIO, row: dict) -> None:
     validate(row)
     f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
+def iou(a: dict, b: dict) -> float:
+    x1 = max(a["x1"], b["x1"])
+    y1 = max(a["y1"], b["y1"])
+    x2 = min(a["x2"], b["x2"])
+    y2 = min(a["y2"], b["y2"])
+    intersection = max(0, x2 - x1) * max(0, y2 - y1)
+    area_a = (a["x2"] - a["x1"]) * (a["y2"] - a["y1"])
+    area_b = (b["x2"] - b["x1"]) * (b["y2"] - b["y1"])
+    union = area_a + area_b - intersection
+    return intersection / union if union > 0 else 0.0
+
+def suppress_duplicate_players(rows: list[dict], threshold: float) -> list[dict]:
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError(f"DET_PLAYER_NMS_IOU must be between 0 and 1: {threshold}")
+    if threshold == 0:
+        return rows
+    players = sorted(
+        (row for row in rows if row["cls"] == "player"),
+        key=lambda row: (-row["score"], row["x1"], row["y1"], row["x2"], row["y2"]),
+    )
+    kept_players: list[dict] = []
+    for row in players:
+        if all(iou(row, kept) < threshold for kept in kept_players):
+            kept_players.append(row)
+    kept = [row for row in rows if row["cls"] != "player"] + kept_players
+    return sorted(kept, key=lambda row: (row["cls"], row["x1"], row["y1"], row["x2"], row["y2"]))
+
 
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -88,6 +117,10 @@ def selftest() -> int:
     try:
         validate(bad)
     except ValueError:
+        duplicate = record(0, "player", 1, 2, 3, 4, 0.8)
+        referee = record(0, "referee", 1, 2, 3, 4, 0.7)
+        assert suppress_duplicate_players([row, duplicate, referee], 0.7) == [row, referee]
+        assert suppress_duplicate_players([row, duplicate], 0) == [row, duplicate]
         print("self-check passed", flush=True)
         return 0
     print("self-check failed: obj_id accepted", file=sys.stderr, flush=True)
@@ -109,6 +142,7 @@ def main() -> int:
     if not cap.isOpened():
         raise RuntimeError(f"cannot open video: {VIDEO}")
 
+    raw_rows = 0
     rows = 0
     frame_idx = 0
     with OUT.open("w") as f:
@@ -118,30 +152,36 @@ def main() -> int:
                 break
             if MAX_FRAMES and frame_idx >= MAX_FRAMES:
                 break
+            frame_rows: list[dict] = []
             if hasattr(detector, "predict"):
                 result = detector.predict(frame, conf=CONF, verbose=False)[0]
                 dets, passthrough = detections_from_result(result, result.names)
                 for x1, y1, x2, y2, score, cls_id in dets:
                     cls_name = result.names.get(int(cls_id), str(int(cls_id)))
                     if cls_name in TRACKED_CLASSES or cls_name in BALL_ALIASES:
-                        write_record(f, record(frame_idx, cls_name, x1, y1, x2, y2, score))
-                        rows += 1
+                        frame_rows.append(record(frame_idx, cls_name, x1, y1, x2, y2, score))
                 for x1, y1, x2, y2, score, cls_name in passthrough:
                     if cls_name in TRACKED_CLASSES or cls_name in BALL_ALIASES:
-                        write_record(f, record(frame_idx, cls_name, x1, y1, x2, y2, score))
-                        rows += 1
+                        frame_rows.append(record(frame_idx, cls_name, x1, y1, x2, y2, score))
             else:
                 detections = detector.predict(frame, threshold=CONF)
                 names = getattr(detector, "class_names", {})
                 for x1, y1, x2, y2, score, cls_name in detections_from_rfdetr(detections, names):
                     if cls_name in TRACKED_CLASSES or cls_name in BALL_ALIASES:
-                        write_record(f, record(frame_idx, cls_name, x1, y1, x2, y2, score))
-                        rows += 1
+                        frame_rows.append(record(frame_idx, cls_name, x1, y1, x2, y2, score))
+            raw_rows += len(frame_rows)
+            for row in suppress_duplicate_players(frame_rows, PLAYER_NMS_IOU):
+                write_record(f, row)
+                rows += 1
             frame_idx += 1
             if frame_idx % 50 == 0:
                 print(f"frame {frame_idx} rows={rows}", flush=True)
     cap.release()
-    print(f"detections -> {OUT} rows={rows} sha256={sha256(OUT)}", flush=True)
+    print(
+        f"detections -> {OUT} raw={raw_rows} kept={rows} removed={raw_rows - rows} "
+        f"player_nms_iou={PLAYER_NMS_IOU:.2f} sha256={sha256(OUT)}",
+        flush=True,
+    )
     return 0
 
 

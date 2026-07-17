@@ -1,6 +1,6 @@
 """Phase D.2 — 离线全局关联（motion-only baseline）。
 
-跨 shot tracklet 关联成 global_id。同 shot 内 tracker 已关联，不连。
+把时间不重叠的 tracklet 关联成 global_id。默认仍只连跨 shot；可保守启用同-shot 碎片关联。
 hard constraints 剪枝 → motion cost → 最小生成/贪心链式合并。
 
 输出：
@@ -14,9 +14,14 @@ Env:
   ASSOC_TRACKLETS tracklets.jsonl（回填 global_id 写完整记录）
   ASSOC_OUT_DIR   输出目录, default /tmp/cba_c/assoc
   ASSOC_VEL_MAX   速度上限 px/s（超过判跨队/异常，禁止连），default 600
+  ASSOC_COURT_VEL_MAX 球场速度上限 cm/s，default 1200
   ASSOC_GAP_MAX   最大时间间隔帧（>此值不连），default 150
   ASSOC_CONF_LO   合并置信下限（>=直接 accept），default 0.5
   ASSOC_MARGIN    uncertain 的最优/次优分差下限，default 0.2
+  ASSOC_SAME_SHOT 允许同 shot 非重叠 tracklet 关联，default 0
+  ASSOC_TEAM_MIN_LEN team 硬约束最短 tracklet, default 5
+  ASSOC_TEAM_CONF_MIN team 硬约束最低置信度, default 0.8
+  ASSOC_EXTRAP_MAX_GAP 最大速度外推帧数，长断档改用端点距离, default 25
 """
 from __future__ import annotations
 
@@ -29,12 +34,17 @@ IN = Path(os.environ.get("ASSOC_IN", "/tmp/cba_c/tracklet_summary.jsonl"))
 TRACKLETS = Path(os.environ.get("ASSOC_TRACKLETS", "/tmp/cba_c/tracklets.jsonl"))
 OUT_DIR = Path(os.environ.get("ASSOC_OUT_DIR", "/tmp/cba_c/assoc"))
 VEL_MAX = float(os.environ.get("ASSOC_VEL_MAX", "600"))
+COURT_VEL_MAX = float(os.environ.get("ASSOC_COURT_VEL_MAX", "1200"))
 GAP_MAX = int(os.environ.get("ASSOC_GAP_MAX", "150"))
 CONF_LO = float(os.environ.get("ASSOC_CONF_LO", "0.5"))
 MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
 USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
+ALLOW_SAME_SHOT = os.environ.get("ASSOC_SAME_SHOT", "0") in ("1", "true", "True")
 USE_TEAM = os.environ.get("ASSOC_USE_TEAM", "1") in ("1", "true", "True")  # team 默认开（硬约束）
-W_COURT = float(os.environ.get("ASSOC_W_COURT", "0.5"))
+TEAM_MIN_LEN = int(os.environ.get("ASSOC_TEAM_MIN_LEN", "5"))
+TEAM_CONF_MIN = float(os.environ.get("ASSOC_TEAM_CONF_MIN", "0.8"))
+EXTRAP_MAX_GAP = int(os.environ.get("ASSOC_EXTRAP_MAX_GAP", "25"))
+W_COURT = float(os.environ.get("ASSOC_W_COURT", "1.0"))
 USE_APPEARANCE = os.environ.get("ASSOC_USE_APP", "0") in ("1", "true", "True")
 W_APP = float(os.environ.get("ASSOC_W_APP", "0.6"))
 
@@ -48,11 +58,11 @@ def load_summaries(path: Path) -> list[dict]:
 def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
     """a -> b 候选边的 cost + reasons。None=hard constraint 拒绝。
 
-    只连跨 shot（同 shot 内 tracker 已关联）。
+    默认只连跨 shot；启用 ASSOC_SAME_SHOT 后允许同 shot 时间不重叠碎片。
     """
     reasons = []
     # 同 shot 不连
-    if a["shot_id"] == b["shot_id"]:
+    if not ALLOW_SAME_SHOT and a["shot_id"] == b["shot_id"]:
         return None, ["same_shot"]
     # 时间顺序：a 必须在 b 前
     gap = b["start_frame"] - a["end_frame"]
@@ -61,33 +71,46 @@ def edge_cost(a: dict, b: dict) -> tuple[float | None, list[str]]:
     if gap > GAP_MAX:
         return None, ["gap_too_large"]
     # team 硬约束：跨队禁止合并（V1 ablation 默认开）
-    if USE_TEAM and a.get("team_id") and b.get("team_id") and a["team_id"] != b["team_id"]:
+    team_reliable = all(
+        item.get("team_id")
+        and item.get("length", TEAM_MIN_LEN) >= TEAM_MIN_LEN
+        and item.get("team_confidence", 1.0) >= TEAM_CONF_MIN
+        for item in (a, b)
+    )
+    if USE_TEAM and team_reliable and a["team_id"] != b["team_id"]:
         return None, ["cross_team"]
-    # 速度约束：a 末 -> b 首 的位移 / dt 不能超 VEL_MAX
     dt = gap / 25.0
-    dx = b["cx_first"] - a["cx_last"]
-    dy = b["cy_first"] - a["cy_last"]
-    dist = (dx * dx + dy * dy) ** 0.5
-    vel = dist / dt if dt > 0 else VEL_MAX + 1
-    if vel > VEL_MAX:
-        return None, ["velocity_exceed"]
-    # motion cost: 外推误差。用 a 末速度预测 b 首位置，算误差。
-    pred_cx = a["cx_last"] + a["vx_px"] * dt
-    pred_cy = a["cy_last"] + a["vy_px"] * dt
-    err = ((b["cx_first"] - pred_cx) ** 2 + (b["cy_first"] - pred_cy) ** 2) ** 0.5
-    # 归一化到 0-1（err 越小 cost 越低）；100px 外推误差 → cost≈0.5
-    cost = min(1.0, err / 200.0)
+    has_court = USE_COURT and all(
+        value is not None
+        for value in (a.get("court_x_last"), a.get("court_y_last"), b.get("court_x_first"), b.get("court_y_first"))
+    )
+    if has_court:
+        dx = b["court_x_first"] - a["court_x_last"]
+        dy = b["court_y_first"] - a["court_y_last"]
+        vel = (dx * dx + dy * dy) ** 0.5 / dt
+        if vel > COURT_VEL_MAX:
+            return None, ["court_velocity_exceed"]
+        use_extrapolation = gap <= EXTRAP_MAX_GAP
+        pred_x = a["court_x_last"] + ((a.get("court_vx") or 0.0) * dt if use_extrapolation else 0.0)
+        pred_y = a["court_y_last"] + ((a.get("court_vy") or 0.0) * dt if use_extrapolation else 0.0)
+        err = ((b["court_x_first"] - pred_x) ** 2 + (b["court_y_first"] - pred_y) ** 2) ** 0.5
+        scale = 400.0 if use_extrapolation else 600.0
+        cost = W_COURT * min(1.0, err / scale)
+        mode = "extrap" if use_extrapolation else "endpoint"
+        reasons.append(f"court_{mode}_err={err:.0f}cm vel={vel:.0f}cm/s gap={gap}f")
+    else:
+        dx = b["cx_first"] - a["cx_last"]
+        dy = b["cy_first"] - a["cy_last"]
+        vel = (dx * dx + dy * dy) ** 0.5 / dt
+        if vel > VEL_MAX:
+            return None, ["velocity_exceed"]
+        pred_x = a["cx_last"] + a["vx_px"] * dt
+        pred_y = a["cy_last"] + a["vy_px"] * dt
+        err = ((b["cx_first"] - pred_x) ** 2 + (b["cy_first"] - pred_y) ** 2) ** 0.5
+        cost = min(1.0, err / 200.0)
+        reasons.append(f"pixel_err={err:.0f}px vel={vel:.0f}px/s gap={gap}f")
     # 时间间隔惩罚（越远越不确定）
     cost += min(0.3, gap / GAP_MAX * 0.3)
-    reasons.append(f"extrap_err={err:.0f}px vel={vel:.0f}px/s gap={gap}f")
-    # court ablation：court 坐标外推误差（cm），摄像机位无关，更强信号
-    if USE_COURT and a.get("court_x_last") is not None and b.get("court_x_first") is not None:
-        pred_cx_c = a["court_x_last"] + (a.get("court_velocity") or 0) * dt
-        pred_cy_c = a["court_y_last"]
-        cerr = ((b["court_x_first"] - pred_cx_c) ** 2 + (b["court_y_first"] - pred_cy_c) ** 2) ** 0.5
-        # 200cm 外推误差 → court cost 0.5
-        cost += W_COURT * min(1.0, cerr / 400.0)
-        reasons.append(f"court_err={cerr:.0f}cm")
     # appearance ablation：embedding 余弦距离
     if USE_APPEARANCE and a.get("appearance_emb") and b.get("appearance_emb"):
         import numpy as _np
@@ -136,12 +159,38 @@ def assign_global_ids(summaries: list[dict], edges: list) -> tuple[dict, list[di
             elif second[a] is None or cost < second[a][0]:
                 second[a] = (cost, b)
 
-    # 贪心合并（按 cost 升序）
+    def margin_ok(index: int) -> bool:
+        return second[index] is None or second[index][0] - best[index][0] >= MARGIN
+
+    def short_gap_continuity(i: int, j: int, cost: float) -> bool:
+        left, right = summaries[i], summaries[j]
+        gap = right["start_frame"] - left["end_frame"]
+        shot_id = left.get("shot_id")
+        # ponytail: only 3-frame same-shot gaps bypass margin; widen after identity-GT validation.
+        return shot_id is not None and shot_id == right.get("shot_id") and gap <= 3 and cost <= 0.2
+
+    def confident_pair(i: int, j: int, cost: float) -> bool:
+        return (
+            cost <= CONF_LO
+            and best[i] == (cost, j)
+            and best[j] == (cost, i)
+            and ((margin_ok(i) and margin_ok(j)) or short_gap_continuity(i, j, cost))
+        )
+
+    # 只合并互为最佳且双方分差足够的高置信边。
     for i, j, cost, _ in sorted(edges, key=lambda e: e[2]):
-        if cost > CONF_LO * 1.5:  # 太差的不合并
+        if not confident_pair(i, j, cost):
             continue
         ri, rj = find(i), find(j)
         if ri != rj:
+            left = [k for k in range(n) if find(k) == ri]
+            right = [k for k in range(n) if find(k) == rj]
+            if any(
+                summaries[a]["start_frame"] <= summaries[b]["end_frame"]
+                and summaries[b]["start_frame"] <= summaries[a]["end_frame"]
+                for a in left for b in right
+            ):
+                continue
             parent[ri] = rj
 
     # global_id 分配：按 root 分组，组内最小 start_frame 排序
@@ -173,9 +222,14 @@ def assign_global_ids(summaries: list[dict], edges: list) -> tuple[dict, list[di
         elif b[0] > CONF_LO:
             status = "uncertain"
             reasons.append(f"low_conf_best={b[0]:.2f}")
-        elif s is not None and (s[0] - b[0]) < MARGIN:
+        elif s is not None and (s[0] - b[0]) < MARGIN and not (
+            best[b[1]] == (b[0], i) and short_gap_continuity(i, b[1], b[0])
+        ):
             status = "uncertain"
             reasons.append(f"ambiguous_best={b[0]:.2f}_second={s[0]:.2f}")
+        elif best[b[1]] is None or best[b[1]][1] != i:
+            status = "uncertain"
+            reasons.append(f"non_reciprocal_best={b[0]:.2f}")
         if status != "accepted":
             qa.append({
                 "tracklet_key": summaries[i]["tracklet_key"],
@@ -212,6 +266,21 @@ def main() -> int:
         for q in qa:
             f.write(json.dumps(q, ensure_ascii=False) + "\n")
 
+    if TRACKLETS.exists():
+        gid_by_key = {s["tracklet_key"]: gid_map[i] for i, s in enumerate(summaries)}
+        with TRACKLETS.open() as src, (OUT_DIR / "tracks_associated.jsonl").open("w") as dst:
+            for line in src:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                key = f"{row['shot_id']}:{row['tracklet_id']}"
+                gid = gid_by_key.get(key)
+                if gid is not None:
+                    row["source_obj_id"] = row.get("obj_id")
+                    row["global_id"] = gid
+                    row["obj_id"] = gid
+                dst.write(json.dumps(row, ensure_ascii=False) + "\n")
+
     n_globals = len(set(gid_map.values()))
     from collections import Counter
     by_status = Counter()
@@ -220,7 +289,7 @@ def main() -> int:
         by_status[qm["status"] if qm else "accepted"] += 1
     print(f"tracklets={len(summaries)} edges={len(edges)} global_ids={n_globals}", flush=True)
     print(f"status={dict(by_status)} qa={len(qa)}", flush=True)
-    print(f"-> {OUT_DIR}/tracks_global.jsonl + qa_queue.jsonl", flush=True)
+    print(f"-> {OUT_DIR}/tracks_global.jsonl + qa_queue.jsonl + tracks_associated.jsonl", flush=True)
     return 0
 
 

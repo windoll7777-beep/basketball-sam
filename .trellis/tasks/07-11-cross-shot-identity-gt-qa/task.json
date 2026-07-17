@@ -18,7 +18,9 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "07-15-sam-reid-dataset"
+  ],
   "parent": "07-10-production-validation-licensing",
   "relatedFiles": [],
   "notes": "",

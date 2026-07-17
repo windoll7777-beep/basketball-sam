@@ -39,9 +39,11 @@ def summarize(rows: list[dict]) -> dict:
     # court 坐标（若输入含 court_x/court_y）
     c1 = first.get("court_x"), first.get("court_y")
     c2 = last.get("court_x"), last.get("court_y")
-    court_vel = None
+    court_vx = court_vy = court_vel = None
     if c1[0] is not None and c2[0] is not None and dt > 0:
-        court_vel = round(((c2[0] - c1[0]) ** 2 + (c2[1] - c1[1]) ** 2) ** 0.5 / dt, 1)
+        court_vx = round((c2[0] - c1[0]) / dt, 1)
+        court_vy = round((c2[1] - c1[1]) / dt, 1)
+        court_vel = round((court_vx ** 2 + court_vy ** 2) ** 0.5, 1)
     # team 逐帧投票多数
     from collections import Counter
     teams = [r.get("team") for r in rows if r.get("team") in ("A", "B")]
@@ -76,6 +78,8 @@ def summarize(rows: list[dict]) -> dict:
         "court_y_first": c1[1],
         "court_x_last": c2[0],
         "court_y_last": c2[1],
+        "court_vx": court_vx,
+        "court_vy": court_vy,
         "court_velocity": court_vel,  # cm/s
         "team_id": team_id,  # 逐帧投票多数（A/B）
         "team_confidence": team_conf,

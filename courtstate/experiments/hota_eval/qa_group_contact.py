@@ -41,8 +41,8 @@ def load_groups(tracks_path: Path) -> dict[int, list[dict]]:
     return groups
 
 
-def load_court(court_path: Path) -> dict[str, tuple[float | None, float | None]]:
-    """tracklet_key -> (court_x_mid, court_y_mid) of mid frame."""
+def load_court(court_path: Path) -> dict[str, dict]:
+    """tracklet_key -> middle row with bbox and court coordinates."""
     by_key_mid: dict[str, list] = {}
     for l in court_path.read_text().splitlines():
         if not l.strip():
@@ -54,7 +54,7 @@ def load_court(court_path: Path) -> dict[str, tuple[float | None, float | None]]
     for k, rows in by_key_mid.items():
         rows.sort(key=lambda r: r["frame_idx"])
         mid = rows[len(rows) // 2]
-        out[k] = (mid.get("court_x"), mid.get("court_y"))
+        out[k] = mid
     return out
 
 
@@ -90,8 +90,14 @@ def main() -> int:
             if extract_frame(VIDEO, mid_frame, tmp):
                 img = Image.open(tmp).convert("RGB").resize((CELL_W - 4, CELL_H - 20))
                 dd = ImageDraw.Draw(img)
-                # 画 bbox 近似（用 summary 的 first/last 太粗，这里只标 court）
-                cx, cy = court.get(m["tracklet_key"], (None, None))
+                mid = court.get(m["tracklet_key"])
+                cx = mid.get("court_x") if mid else None
+                cy = mid.get("court_y") if mid else None
+                if mid:
+                    sx = (CELL_W - 4) / 1280
+                    sy = (CELL_H - 20) / 720
+                    box = [int(mid[k] * scale) for k, scale in (("x1", sx), ("y1", sy), ("x2", sx), ("y2", sy))]
+                    dd.rectangle(box, outline="lime", width=3)
                 cstr = f"c({cx:.0f},{cy:.0f})" if cx is not None else "c(null)"
                 dd.text((6, 4), f"{m['tracklet_key']} f{mid_frame} {cstr}", fill="lime", font=FONT)
                 sheet.paste(img, (ci * CELL_W + 2, 30))

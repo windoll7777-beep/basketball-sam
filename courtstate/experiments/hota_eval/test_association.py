@@ -6,8 +6,26 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
-from associate_global_motion import edge_cost
+import associate_global_motion as assoc
+from associate_global_motion import assign_global_ids, edge_cost
+from court_project_tracklets import project_foot_to_court, project_foot_to_court_status
+
+def t_pixel_to_court_projection() -> None:
+    H = np.array([[2.0, 0.0, 100.0], [0.0, 2.0, 50.0], [0.0, 0.0, 1.0]])
+    row = {"x1": 280.0, "x2": 320.0, "y2": 450.0}
+    court_x, court_y = project_foot_to_court(H, row)
+    assert (court_x, court_y) == (100.0, 200.0), (court_x, court_y)
+
+def t_court_region_margin() -> None:
+    H = np.eye(3)
+    inside = {"x1": 0.0, "x2": 200.0, "y2": 100.0}
+    outside = {"x1": 3000.0, "x2": 3100.0, "y2": 100.0}
+    margin = {"x1": 2780.0, "x2": 3020.0, "y2": 100.0}
+    assert project_foot_to_court_status(H, inside, 100)[2] == "inside"
+    assert project_foot_to_court_status(H, outside, 100)[2] == "outside"
+    assert project_foot_to_court_status(H, margin, 100)[2] == "inside"
 
 
 def t_same_shot_no_edge() -> None:
@@ -15,6 +33,34 @@ def t_same_shot_no_edge() -> None:
     b = {"shot_id": 1, "start_frame": 101, "cx_first": 105, "cy_first": 100}
     cost, reasons = edge_cost(a, b)
     assert cost is None and "same_shot" in reasons, f"same_shot not rejected: {cost} {reasons}"
+
+def t_same_shot_fragment_with_court() -> None:
+    old_same, old_court = assoc.ALLOW_SAME_SHOT, assoc.USE_COURT
+    assoc.ALLOW_SAME_SHOT = assoc.USE_COURT = True
+    try:
+        a = {"shot_id": 1, "end_frame": 100, "cx_last": 100, "cy_last": 100, "vx_px": 0, "vy_px": 0,
+             "court_x_last": 1000, "court_y_last": 700, "court_vx": 100, "court_vy": 0}
+        b = {"shot_id": 1, "start_frame": 110, "cx_first": 800, "cy_first": 300,
+             "court_x_first": 1040, "court_y_first": 700}
+        cost, reasons = edge_cost(a, b)
+        assert cost is not None and cost < 0.2, f"same-shot court fragment rejected: {cost} {reasons}"
+    finally:
+        assoc.ALLOW_SAME_SHOT, assoc.USE_COURT = old_same, old_court
+
+def t_short_track_team_mismatch_long_gap_recovers() -> None:
+    old_same, old_court = assoc.ALLOW_SAME_SHOT, assoc.USE_COURT
+    assoc.ALLOW_SAME_SHOT = assoc.USE_COURT = True
+    try:
+        a = {"shot_id": 1, "end_frame": 248, "length": 174, "team_id": "B", "team_confidence": 1.0,
+             "cx_last": 427.5, "cy_last": 341.5, "vx_px": -31.7, "vy_px": 12.2,
+             "court_x_last": 2146.4, "court_y_last": 961.1, "court_vx": -56.1, "court_vy": -3.0}
+        b = {"shot_id": 1, "start_frame": 316, "length": 3, "team_id": "A", "team_confidence": 1.0,
+             "cx_first": 509.0, "cy_first": 324.5, "court_x_first": 2447.9, "court_y_first": 955.2}
+        cost, reasons = edge_cost(a, b)
+        assert cost is not None and cost < 0.75, f"short-track recovery failed: {cost} {reasons}"
+        assert reasons[0].startswith("court_endpoint_err="), reasons
+    finally:
+        assoc.ALLOW_SAME_SHOT, assoc.USE_COURT = old_same, old_court
 
 
 def t_time_order() -> None:
@@ -54,6 +100,61 @@ def t_ambiguous_high_cost() -> None:
     b = {"shot_id": 2, "start_frame": 110, "cx_first": 150, "cy_first": 150}
     cost, reasons = edge_cost(a, b)
     assert cost is not None and cost > 0.5, f"expected high cost: {cost}"
+
+def t_ambiguous_edges_do_not_merge() -> None:
+    summaries = [
+        {"tracklet_key": "1:1", "start_frame": 0, "end_frame": 1, "length": 2},
+        {"tracklet_key": "1:2", "start_frame": 3, "end_frame": 4, "length": 2},
+        {"tracklet_key": "1:3", "start_frame": 6, "end_frame": 7, "length": 2},
+    ]
+    gids, qa = assign_global_ids(summaries, [(0, 1, 0.10, []), (0, 2, 0.15, [])])
+    assert len(set(gids.values())) == 3, gids
+    assert any(q["tracklet_key"] == "1:1" and q["status"] == "uncertain" for q in qa), qa
+
+def t_reciprocal_confident_edge_merges() -> None:
+    summaries = [
+        {"tracklet_key": "1:1", "start_frame": 0, "end_frame": 1, "length": 2},
+        {"tracklet_key": "1:2", "start_frame": 3, "end_frame": 4, "length": 2},
+    ]
+    gids, _ = assign_global_ids(summaries, [(0, 1, 0.10, [])])
+    assert gids[0] == gids[1], gids
+
+def t_short_gap_same_shot_bypasses_margin() -> None:
+    summaries = [
+        {"tracklet_key": "5:19", "shot_id": 5, "start_frame": 1748, "end_frame": 1796},
+        {"tracklet_key": "5:25", "shot_id": 5, "start_frame": 1799, "end_frame": 1964},
+        {"tracklet_key": "5:21", "shot_id": 5, "start_frame": 1820, "end_frame": 1850},
+    ]
+    gids, _ = assign_global_ids(summaries, [(0, 1, 0.193, []), (0, 2, 0.312, [])])
+    assert gids[0] == gids[1], gids
+    assert gids[0] != gids[2], gids
+
+def t_court_velocity_exceed() -> None:
+    old = assoc.USE_COURT
+    assoc.USE_COURT = True
+    try:
+        a = {"shot_id": 1, "end_frame": 100, "cx_last": 0, "cy_last": 0, "vx_px": 0, "vy_px": 0,
+             "court_x_last": 0, "court_y_last": 0, "court_vx": 0, "court_vy": 0}
+        b = {"shot_id": 2, "start_frame": 125, "cx_first": 0, "cy_first": 0,
+             "court_x_first": 2000, "court_y_first": 0}
+        cost, reasons = edge_cost(a, b)
+        assert cost is None and "court_velocity_exceed" in reasons, f"court speed not rejected: {cost} {reasons}"
+    finally:
+        assoc.USE_COURT = old
+
+def t_court_motion_ignores_camera_jump() -> None:
+    old = assoc.USE_COURT
+    assoc.USE_COURT = True
+    try:
+        a = {"shot_id": 1, "end_frame": 100, "cx_last": 50, "cy_last": 50, "vx_px": 0, "vy_px": 0,
+             "court_x_last": 1000, "court_y_last": 700, "court_vx": 100, "court_vy": 0}
+        b = {"shot_id": 2, "start_frame": 125, "cx_first": 1000, "cy_first": 500,
+             "court_x_first": 1100, "court_y_first": 700}
+        cost, reasons = edge_cost(a, b)
+        assert cost is not None and cost < 0.2, f"court motion rejected camera jump: {cost} {reasons}"
+        assert reasons[0].startswith("court_extrap_err="), reasons
+    finally:
+        assoc.USE_COURT = old
 
 
 def main() -> int:
