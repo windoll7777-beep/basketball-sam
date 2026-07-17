@@ -1,0 +1,63 @@
+# Design
+
+## Inputs and Provenance
+
+- Identity labels: `tracklet_links_gt.labels.corrected-v2.jsonl` plus the curated
+  identity-clustering labels. Only `Same` edges and within-tracklet samples form
+  positives; `Different` edges and same-frame players form negatives.
+- Clean samples: `/home/d0ng/basketball-artifacts/sam-reid-full-3shots-v1-quality/`.
+- Baseline features: generic OSNet, sports OSNet (evaluation-only until its
+  license is cleared), and KPR prototypes under
+  `/home/d0ng/basketball-artifacts/reid-kpr-full-clean-v1/`.
+- Evaluation benchmark: `reid-identity-benchmark-v2`, currently 220 pairs. Its
+  existing pair-index split must not be used for training because the same
+  tracklet or identity can leak across splits.
+
+Every generated manifest records the source paths, SHA-256 checksums, Git
+commit, random seed, split version, model/weight identifier, and license status.
+
+## Split Contract
+
+1. Build connected identity components from curated `Same` edges.
+2. Reject a component if it contains a `Different` edge, a same-frame overlap,
+   or a team conflict.
+3. Assign whole identity components to train/validation/test. Never split one
+   identity or tracklet across partitions.
+4. Where only one game is available, keep whole shots grouped and report that
+   cross-game generalization remains unmeasured. R9 owns the cross-game gate.
+5. Generate train hard negatives only from train identities. Validation and
+   test labels are never used for mining or threshold selection.
+
+## Training Strategy
+
+- Start from pretrained weights; never train a backbone from scratch.
+- Baseline is frozen pretrained feature extraction with the existing evaluator.
+- Primary fine-tune loss is batch-hard triplet over clean crops. Optional ID
+  classification is enabled only for conflict-free curated identity components.
+- Part visibility and temporal consistency are separate ablations, not bundled
+  into the first result.
+- Samples marked `heavy_occlusion`, `multi_person`, `bad_bbox`, or `non_player`
+  are excluded. Partial visibility may be used only with an explicit visibility
+  mask.
+- Same-team, same-frame players are prioritized as hard negatives; uncertain
+  pairs never become positives or negatives.
+
+## Evaluation and Promotion
+
+Thresholds are selected on validation only and then frozen for test. Report pair
+precision/recall/F1, false merges, missed merges, same-team hard-negative
+precision, runtime, and peak GPU memory. A candidate is promoted only if pair
+precision does not regress and it satisfies the parent task gate: at least +3
+points pair F1/IDF1 or at least 20% fewer ID switches. Otherwise retain the
+pretrained baseline and record a no-go result.
+
+## Resource and Recovery Boundaries
+
+- Target worker: `bb198`, NVIDIA RTX 3060 Ti 8GB.
+- Use deterministic seeds, mixed precision, small PK batches, periodic
+  checkpoints, and resumable logs under
+  `/home/d0ng/basketball-artifacts/reid-domain-finetune-v1/`.
+- Remote crops, embeddings, and weights stay out of Git. Git contains only code,
+  manifests without bulky arrays, configs, metrics, and task documentation.
+- If the worker disconnects, resume from the last checkpoint; do not restart or
+  overwrite a completed run directory.

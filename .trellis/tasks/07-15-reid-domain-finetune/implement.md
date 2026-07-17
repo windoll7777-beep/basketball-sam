@@ -1,0 +1,40 @@
+# Implementation Plan
+
+1. Freeze inputs.
+   - Record checksums for labels, clean sample manifest, baseline weights, and
+     `reid-identity-benchmark-v2`.
+   - Audit weight and dataset licenses; mark sports OSNet evaluation-only until
+     cleared.
+2. Replace the pair-index split with a deterministic identity/tracklet-grouped
+   split and add leakage/conflict self-tests.
+3. Add a training-manifest builder that emits conflict-free identities,
+   positives, same-team hard negatives, split membership, and provenance.
+4. Reproduce frozen generic OSNet, sports OSNet, and KPR baselines on the new
+   split before training.
+5. Implement a resumable pretrained-backbone trainer for the 8GB worker.
+   - Run A0: batch-hard triplet.
+   - Run A1: A0 plus ID classification on curated components.
+   - Run A2: best prior run plus part visibility.
+   - Run A3: best prior run plus temporal consistency.
+6. Select thresholds on validation only; run the held-out test once per frozen
+   candidate and write a common-format ablation table.
+7. Inspect every test false merge and the highest-scoring same-team hard
+   negatives. Record `Go`, `Conditional Go`, or `No-Go` with the unique main
+   remaining cause.
+8. Integrate only a promoted checkpoint into R8 conservative fusion; otherwise
+   keep the current KPR/attribute baseline.
+
+## Validation Commands
+
+- Training-manifest schema, checksum, split leakage, team conflict, and
+  same-frame conflict tests.
+- Deterministic rerun check with the same seed.
+- Baseline and ablation evaluation through the same pair evaluator and fixed
+  candidate list.
+- `git diff --check` and the existing association test suite before commit.
+
+## Review Gates
+
+- Review the grouped split and license audit before starting GPU training.
+- Review validation metrics before opening the held-out test results.
+- Review false merges before any R8 integration.
