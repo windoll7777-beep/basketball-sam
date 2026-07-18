@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from detect_shots import merge_adjacent
 from freeze_reid_validation_manifest import (
+    apply_cut_review,
     decoded_frame_count,
     parse_rate,
     selected_live_shots,
@@ -65,6 +66,26 @@ def t_only_live_shots_can_be_selected() -> None:
         assert "not live" in str(error)
     else:
         raise AssertionError("nonlive shot was selected")
+
+
+def t_cut_review_requires_every_boundary_and_merges_only_explicit_false_positive() -> None:
+    shots = [
+        {"shot_id": 0, "start_frame": 0, "end_frame": 536, "kind": "live", "player_mean": 9.46},
+        {"shot_id": 1, "start_frame": 537, "end_frame": 912, "kind": "live", "player_mean": 9.18},
+    ]
+    reviewed = apply_cut_review(
+        shots,
+        [{"boundary_frame": 537, "decision": "merge_false_positive"}],
+    )
+    assert reviewed == [
+        {"shot_id": 0, "start_frame": 0, "end_frame": 912, "kind": "live", "player_mean": 9.34}
+    ]
+    try:
+        apply_cut_review(shots, [])
+    except ValueError as error:
+        assert "boundaries" in str(error)
+    else:
+        raise AssertionError("incomplete cut review was accepted")
 
 
 def t_policy_requires_three_games_and_one_long_shot() -> None:

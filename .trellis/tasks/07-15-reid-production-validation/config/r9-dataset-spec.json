@@ -1,0 +1,146 @@
+{
+  "dataset_id": "r9-three-game-v1",
+  "games": [
+    {
+      "cut_review": [
+        {
+          "boundary_frame": 25,
+          "decision": "keep_cut",
+          "evidence": "production shot log and player-count transition",
+          "reviewer": "historical_pipeline_review"
+        },
+        {
+          "boundary_frame": 489,
+          "decision": "keep_cut",
+          "evidence": "production shot log and player-count transition",
+          "reviewer": "historical_pipeline_review"
+        }
+      ],
+      "expected": {
+        "fps_rational": "25/1",
+        "frame_count": 500,
+        "height": 720,
+        "shots_sha256": "872ee4bf91c174ba10360a0889644c722059ce01a174462e92d3f131ec155c18",
+        "video_sha256": "01d8c150fd6e16d95f9bf6de04df8224f43607b069da18cc8e4ed6e41906599f",
+        "width": 1280
+      },
+      "game_id": "historical-500",
+      "history": "Regression-only historical encoding; not asserted to be a frame-identical crop of current cba_test3.mp4.",
+      "minimum_live_frames": 400,
+      "role": "regression",
+      "selected_shot_ids": [
+        1
+      ],
+      "selection_inputs": [
+        {
+          "name": "detections",
+          "path": "/home/d0ng/basketball-artifacts/production-chain-500-nms07-interp2-20260714-141758/detections/detections.jsonl",
+          "sha256": "ea4ec3afb4ddc7a830c19986930024d542e600a4125a2167728f7cb561b710e3"
+        }
+      ],
+      "shots": "/home/d0ng/basketball-artifacts/production-chain-500-nms07-interp2-20260714-141758/shots.jsonl",
+      "video": "/home/d0ng/basketball-artifacts/production-chain-500-nms07-interp2-20260714-141758/input-500.mp4"
+    },
+    {
+      "cut_review": [
+        {
+          "boundary_frame": 537,
+          "decision": "merge_false_positive",
+          "evidence": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/audit/cba_test1-shot-audit.jpg",
+          "evidence_sha256": "467873531b9b132a0f2171ac1d59e6516b16574f548b43467609cfe9dda71640",
+          "reviewer": "codex_visual_audit"
+        }
+      ],
+      "expected": {
+        "fps_rational": "1276/51",
+        "frame_count": 913,
+        "height": 720,
+        "shots_sha256": "fc6ab3abc26cbaada17fe04be8fcbaa91fd9fc40494a6d3eb87c8173cb24c6be",
+        "video_sha256": "61f09f8b205dd24accf3c7d4c07634099483235c1cc9fc4b36b7acad493cb6d1",
+        "width": 1280
+      },
+      "game_id": "cba-test1",
+      "history": "Historically used for detector/tracker work; held out only from R9 metric tuning.",
+      "minimum_live_frames": 300,
+      "role": "promotion",
+      "selected_shot_ids": [
+        0
+      ],
+      "selection_inputs": [
+        {
+          "name": "player-count source tracks",
+          "path": "/home/d0ng/basketball-sam/runs/cba2_occ_rec2/tracks.jsonl",
+          "sha256": "86b2f9be549c0113b4719bb5000970fd9610a8940238d247165aee5214ba35fb"
+        },
+        {
+          "name": "cut audit contact sheet",
+          "path": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/audit/cba_test1-shot-audit.jpg",
+          "sha256": "467873531b9b132a0f2171ac1d59e6516b16574f548b43467609cfe9dda71640"
+        }
+      ],
+      "shots": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/inputs/cba_test1.shots.jsonl",
+      "video": "/home/d0ng/basketball-sam/input_video/cba_test1.mov"
+    },
+    {
+      "cut_review": [
+        {
+          "boundary_frame": 466,
+          "decision": "keep_cut",
+          "evidence": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/audit/testing-shot-audit.jpg",
+          "evidence_sha256": "4ca9991273130796578d7794820fe422916d90b956c711bebaabd0a25cdea52b",
+          "reviewer": "codex_visual_audit"
+        },
+        {
+          "boundary_frame": 548,
+          "decision": "keep_cut",
+          "evidence": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/audit/testing-shot-audit.jpg",
+          "evidence_sha256": "4ca9991273130796578d7794820fe422916d90b956c711bebaabd0a25cdea52b",
+          "reviewer": "codex_visual_audit"
+        }
+      ],
+      "expected": {
+        "fps_rational": "50/1",
+        "frame_count": 698,
+        "height": 478,
+        "shots_sha256": "c96e48f4ae02b2a1fef96c5bff03329557ff871da6dae7ad3da824a3b5c52d2f",
+        "video_sha256": "4a9a287b5b5e99c0d94a52b25a647f4e59b35f4acd18fe1beed5aad968e0f06e",
+        "width": 848
+      },
+      "game_id": "testing-fiba",
+      "history": "Fresh-domain promotion game with different league, resolution and 50 fps timing.",
+      "minimum_live_frames": 300,
+      "role": "promotion",
+      "selected_shot_ids": [
+        0,
+        2
+      ],
+      "selection_inputs": [
+        {
+          "name": "detections",
+          "path": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/inputs/testing.detections.jsonl",
+          "sha256": "60e89d26313b9f7091c83db8b80e9c5af773f0460252dc5564813b245ec48245"
+        },
+        {
+          "name": "cut audit contact sheet",
+          "path": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/audit/testing-shot-audit.jpg",
+          "sha256": "4ca9991273130796578d7794820fe422916d90b956c711bebaabd0a25cdea52b"
+        }
+      ],
+      "shots": "/home/d0ng/basketball-artifacts/reid-production-r9/cbea903/inputs/testing.shots.jsonl",
+      "video": "/home/d0ng/basketball-sam/input_video/testing.mp4"
+    }
+  ],
+  "policy": {
+    "min_continuous_live_frames": 400,
+    "min_games": 3,
+    "min_promotion_games": 2,
+    "min_total_live_frames": 1000
+  },
+  "selection_contract": {
+    "cut_detector": "PySceneDetect ContentDetector",
+    "cut_merge": "only explicit merge_false_positive review decisions",
+    "live_min_player_mean": 8,
+    "min_scene_length": 15,
+    "threshold": 27
+  }
+}

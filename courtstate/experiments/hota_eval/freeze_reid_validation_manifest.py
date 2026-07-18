@@ -108,6 +108,40 @@ def validate_shots(shots: list[dict], frame_count: int) -> None:
             raise ValueError(f"invalid shot kind at {index}: {shot['kind']}")
 
 
+def apply_cut_review(shots: list[dict], reviews: list[dict]) -> list[dict]:
+    expected_boundaries = {int(shot["start_frame"]) for shot in shots[1:]}
+    review_boundaries = {int(review["boundary_frame"]) for review in reviews}
+    if expected_boundaries != review_boundaries:
+        raise ValueError(
+            f"cut review boundaries do not match raw shots: expected {sorted(expected_boundaries)}, "
+            f"got {sorted(review_boundaries)}"
+        )
+    by_boundary = {int(review["boundary_frame"]): review for review in reviews}
+    reviewed = [dict(shots[0])]
+    for shot in shots[1:]:
+        boundary = int(shot["start_frame"])
+        decision = by_boundary[boundary]["decision"]
+        if decision == "keep_cut":
+            reviewed.append(dict(shot))
+        elif decision == "merge_false_positive":
+            previous = reviewed[-1]
+            if previous["kind"] != shot["kind"]:
+                raise ValueError(f"cannot merge different shot kinds at frame {boundary}")
+            previous_count = int(previous["end_frame"]) - int(previous["start_frame"]) + 1
+            current_count = int(shot["end_frame"]) - int(shot["start_frame"]) + 1
+            previous["end_frame"] = int(shot["end_frame"])
+            previous["player_mean"] = round(
+                (float(previous["player_mean"]) * previous_count + float(shot["player_mean"]) * current_count)
+                / (previous_count + current_count),
+                2,
+            )
+        else:
+            raise ValueError(f"invalid cut review decision at frame {boundary}: {decision}")
+    for shot_id, shot in enumerate(reviewed):
+        shot["shot_id"] = shot_id
+    return reviewed
+
+
 def decoded_frame_hashes(path: Path, width: int, height: int, frames: list[int]) -> dict[str, str]:
     ordered = sorted(set(frames))
     expression = "+".join(f"eq(n\\,{frame})" for frame in ordered)
@@ -198,6 +232,19 @@ def validate_policy(games: list[dict], policy: dict) -> dict:
     }
 
 
+def freeze_selection_inputs(items: list[dict]) -> list[dict]:
+    frozen = []
+    for item in items:
+        path = Path(item["path"])
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        actual = sha256(path)
+        if actual != item["sha256"]:
+            raise ValueError(f"selection input checksum mismatch: {item['name']}")
+        frozen.append({"name": item["name"], "path": str(path), "sha256": actual})
+    return frozen
+
+
 def freeze_game(spec: dict) -> dict:
     video = Path(spec["video"])
     shots_path = Path(spec["shots"])
@@ -214,9 +261,16 @@ def freeze_game(spec: dict) -> dict:
         raise ValueError(f"frame count mismatch for {spec['game_id']}")
     if metadata["width"] != int(expected["width"]) or metadata["height"] != int(expected["height"]):
         raise ValueError(f"video dimensions mismatch for {spec['game_id']}")
-    shots = read_jsonl(shots_path)
-    validate_shots(shots, metadata["frame_count"])
-    selected = selected_live_shots(shots, [int(value) for value in spec["selected_shot_ids"]])
+    if metadata["fps_rational"] != expected["fps_rational"]:
+        raise ValueError(f"frame rate mismatch for {spec['game_id']}")
+    raw_shots = read_jsonl(shots_path)
+    validate_shots(raw_shots, metadata["frame_count"])
+    shots_hash = sha256(shots_path)
+    if shots_hash != expected["shots_sha256"]:
+        raise ValueError(f"shots checksum mismatch for {spec['game_id']}")
+    reviewed_shots = apply_cut_review(raw_shots, spec["cut_review"])
+    validate_shots(reviewed_shots, metadata["frame_count"])
+    selected = selected_live_shots(reviewed_shots, [int(value) for value in spec["selected_shot_ids"]])
     boundary_frames = [0, metadata["frame_count"] - 1]
     for shot in selected:
         boundary_frames.extend((shot["start_frame"], shot["end_frame"]))
@@ -227,8 +281,12 @@ def freeze_game(spec: dict) -> dict:
         "video": str(video),
         "video_sha256": video_hash,
         "video_metadata": metadata,
-        "shots": str(shots_path),
-        "shots_sha256": sha256(shots_path),
+        "raw_shots": str(shots_path),
+        "raw_shots_sha256": shots_hash,
+        "raw_shot_count": len(raw_shots),
+        "cut_review": spec["cut_review"],
+        "reviewed_shots": reviewed_shots,
+        "selection_inputs": freeze_selection_inputs(spec["selection_inputs"]),
         "selected_live_shots": selected,
         "selected_live_frames": sum(shot["frame_count"] for shot in selected),
         "minimum_live_frames": int(spec["minimum_live_frames"]),
