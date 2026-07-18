@@ -13,6 +13,9 @@ but must not change the production default or R8/R9 promotion state.
 - Tracking GT: `/tmp/cba_tracking_cycle/gt/v1_cleanmerge/` on `bb198`.
 - Screening sequences: `clip1`, `clip2`, `clip3`, 100 frames each. Combined
   metrics are diagnostic only because tracker IDs reset between clips.
+- Screening video contract: checksum-bind `clipN_clip_clean.mp4` to the
+  corresponding frozen window. Read video with `clip_frame=0..99`; preserve
+  the original `frame_idx` for GT and association timing.
 - Detection/tracker baseline: the checksum-frozen Phase B OccluBoost outputs
   under `/tmp/cba_tracking_cycle/tracks/`.
 - Current true-GT baseline, combined diagnostic: HOTA 49.55, AssA 29.85,
@@ -50,10 +53,10 @@ association tracklet. If domain-consistent appearance covers less than 95% of
 eligible tracklets or any mapping is ambiguous, stop with No-Go for the A3
 integration; do not silently use raw bbox crops as a substitute.
 
-The existing R7 masked-crop artifact is from `cba_test3`, while the frozen HOTA
-screening GT is from `cba_test1.mov`. Direct reuse is forbidden. R8 must first
-regenerate the same SAM mask/crop contract for the three fixed `cba_test1`
-windows using the frozen OccluBoost boxes, then run the unchanged quality gate.
+The existing R7 masked-crop artifact is not checksum-bound to the three clean
+clips and frozen HOTA boxes. Direct reuse is forbidden. R8 must first
+regenerate the same SAM mask/crop contract for the three fixed clean clips
+using the frozen OccluBoost boxes, then run the unchanged quality gate.
 The frozen window payload does not contain `court_region`; the adapter must
 leave it `unknown`, and the existing court projection must enrich it before
 SAM extraction. Allowing `unknown` through the SAM filter or relabeling it

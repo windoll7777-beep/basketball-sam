@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from launch_reid_effect_court import build_command
+from launch_reid_effect_court import build_command, build_environment
 
 
 def arguments(**overrides) -> argparse.Namespace:
@@ -17,6 +17,13 @@ def arguments(**overrides) -> argparse.Namespace:
         "python": Path("/venv/bin/python"),
         "script": Path("/repo/court_project_tracklets.py"),
         "sample_frames": 5,
+        "frame_key": "frame_idx",
+        "video": Path("/data/video.mp4"),
+        "tracklets": Path("/data/tracklets.jsonl"),
+        "output_dir": Path("/output"),
+        "model": Path("/models/kali.pth"),
+        "kali_root": Path("/repo/kali"),
+        "device": "cuda",
     }
     values.update(overrides)
     return argparse.Namespace(**values)
@@ -43,6 +50,21 @@ def t_invalid_nice_is_rejected() -> None:
         assert "--nice" in str(error)
     else:
         raise AssertionError("invalid nice value was accepted")
+
+
+def t_clip_frame_is_explicit_in_environment() -> None:
+    environment = build_environment(arguments(frame_key="clip_frame"))
+    assert environment["CP_FRAME_KEY"] == "clip_frame"
+    assert environment["CP_VIDEO"] == "/data/video.mp4"
+
+
+def t_invalid_frame_key_is_rejected() -> None:
+    try:
+        build_environment(arguments(frame_key="source_frame"))
+    except ValueError as error:
+        assert "--frame-key" in str(error)
+    else:
+        raise AssertionError("invalid frame key was accepted")
 
 
 def main() -> int:

@@ -23,6 +23,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--git-commit", required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--sample-frames", type=int, default=5)
+    parser.add_argument("--frame-key", choices=("frame_idx", "clip_frame"), default="frame_idx")
     parser.add_argument("--cpu-cores", default="0-3")
     parser.add_argument("--nice", type=int, default=10)
     return parser.parse_args()
@@ -53,6 +54,28 @@ def build_command(args: argparse.Namespace) -> list[str]:
     ]
 
 
+def build_environment(args: argparse.Namespace) -> dict[str, str]:
+    if args.frame_key not in {"frame_idx", "clip_frame"}:
+        raise ValueError("--frame-key must be frame_idx or clip_frame")
+    return dict(
+        os.environ,
+        OMP_NUM_THREADS="1",
+        MKL_NUM_THREADS="1",
+        OPENBLAS_NUM_THREADS="1",
+        CP_VIDEO=str(args.video),
+        CP_TRACKLETS=str(args.tracklets),
+        CP_OUT=str(args.output_dir / "tracklets_court.jsonl"),
+        CP_H_OUT=str(args.output_dir / "court_H.jsonl"),
+        CP_MODEL=str(args.model),
+        CP_KALI_ROOT=str(args.kali_root),
+        CP_DEVICE=args.device,
+        CP_SAMPLE=str(args.sample_frames),
+        CP_FRAME_KEY=args.frame_key,
+        CP_H_STRIDE="0",
+        CP_DROP_OUTSIDE="0",
+    )
+
+
 def main() -> int:
     args = parse_args()
     for path in (args.python, args.script, args.video, args.tracklets, args.model, args.kali_root):
@@ -67,22 +90,7 @@ def main() -> int:
     lock_dir.mkdir()
 
     command = build_command(args)
-    environment = dict(
-        os.environ,
-        OMP_NUM_THREADS="1",
-        MKL_NUM_THREADS="1",
-        OPENBLAS_NUM_THREADS="1",
-        CP_VIDEO=str(args.video),
-        CP_TRACKLETS=str(args.tracklets),
-        CP_OUT=str(args.output_dir / "tracklets_court.jsonl"),
-        CP_H_OUT=str(args.output_dir / "court_H.jsonl"),
-        CP_MODEL=str(args.model),
-        CP_KALI_ROOT=str(args.kali_root),
-        CP_DEVICE=args.device,
-        CP_SAMPLE=str(args.sample_frames),
-        CP_H_STRIDE="0",
-        CP_DROP_OUTSIDE="0",
-    )
+    environment = build_environment(args)
     with log_path.open("x") as log:
         process = subprocess.Popen(
             command,
@@ -107,6 +115,7 @@ def main() -> int:
         "inputs": {
             "video": str(args.video),
             "video_sha256": sha256(args.video),
+            "video_frame_key": args.frame_key,
             "tracklets": str(args.tracklets),
             "tracklets_sha256": sha256(args.tracklets),
             "model": str(args.model),

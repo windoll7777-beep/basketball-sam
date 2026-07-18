@@ -15,6 +15,7 @@ Env:
   CP_KALI_ROOT KaliCalib 代码根
   CP_DEVICE    default cuda
   CP_SAMPLE    每 shot 采样帧数, default 5
+  CP_FRAME_KEY 视频取帧字段：frame_idx 或 clip_frame, default frame_idx
   CP_COURT_MARGIN_CM 球场边界安全余量, default 100
   CP_DROP_OUTSIDE 删除明确场外的 player, default 0
   CP_H_STRIDE 逐 shot 动态 H 间隔帧数；0 使用单个代表 H, default 0
@@ -44,6 +45,7 @@ MODEL = os.environ.get("CP_MODEL", "/home/d0ng/kalic/2022-winners-camera-calibra
 KALI_ROOT = os.environ.get("CP_KALI_ROOT", "/tmp/KaliCalib-main")
 DEVICE = os.environ.get("CP_DEVICE", "cuda")
 SAMPLE = int(os.environ.get("CP_SAMPLE", "5"))
+FRAME_KEY = os.environ.get("CP_FRAME_KEY", "frame_idx")
 COURT_MARGIN_CM = float(os.environ.get("CP_COURT_MARGIN_CM", "100"))
 DROP_OUTSIDE = os.environ.get("CP_DROP_OUTSIDE", "0") in {"1", "true", "True"}
 H_STRIDE = int(os.environ.get("CP_H_STRIDE", "0"))
@@ -55,10 +57,12 @@ def load_shots_and_tracklets(path: Path) -> list[dict]:
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
 
 
-def shot_frame_range(tracklets: list[dict]) -> dict[int, tuple[int, int]]:
+def shot_frame_range(tracklets: list[dict], frame_key: str = "frame_idx") -> dict[int, tuple[int, int]]:
+    if frame_key not in {"frame_idx", "clip_frame"}:
+        raise ValueError(f"unsupported frame key: {frame_key}")
     by_shot: dict[int, list[int]] = defaultdict(list)
     for r in tracklets:
-        by_shot[r["shot_id"]].append(r["frame_idx"])
+        by_shot[r["shot_id"]].append(r[frame_key])
     return {sid: (min(fs), max(fs)) for sid, fs in by_shot.items()}
 
 def project_foot_to_court_status(
@@ -124,7 +128,7 @@ def main() -> int:
     if not TRACKLETS.exists():
         raise FileNotFoundError(f"missing: {TRACKLETS}")
     tracklets = load_shots_and_tracklets(TRACKLETS)
-    shot_ranges = shot_frame_range(tracklets)
+    shot_ranges = shot_frame_range(tracklets, FRAME_KEY)
 
     from kali_court import KaliCourtEstimator
     est = KaliCourtEstimator(model_path=MODEL, kalicalib_root=KALI_ROOT, device=DEVICE)
@@ -145,7 +149,10 @@ def main() -> int:
         court_region = "unknown"
         if H_info and H_info["H"] is not None:
             keyframes = H_info.get("keyframes") or []
-            h_value = min(keyframes, key=lambda item: abs(item["frame_idx"] - r["frame_idx"]))["H"] if keyframes else H_info["H"]
+            h_value = min(
+                keyframes,
+                key=lambda item: abs(item["frame_idx"] - r[FRAME_KEY]),
+            )["H"] if keyframes else H_info["H"]
             court_x, court_y, court_region = project_foot_to_court_status(np.asarray(h_value), r)
             n_with_court += int(court_x is not None)
             n_outside += int(court_region == "outside")
