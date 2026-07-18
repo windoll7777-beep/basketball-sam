@@ -22,6 +22,7 @@ Env:
   ASSOC_TEAM_MIN_LEN team 硬约束最短 tracklet, default 5
   ASSOC_TEAM_CONF_MIN team 硬约束最低置信度, default 0.8
   ASSOC_EXTRAP_MAX_GAP 最大速度外推帧数，长断档改用端点距离, default 25
+  ASSOC_USE_COURT_KALMAN 评测专用球场 Kalman 预测与门控, default 0
 """
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ EXTRAP_MAX_GAP = int(os.environ.get("ASSOC_EXTRAP_MAX_GAP", "25"))
 W_COURT = float(os.environ.get("ASSOC_W_COURT", "1.0"))
 USE_APPEARANCE = os.environ.get("ASSOC_USE_APP", "0") in ("1", "true", "True")
 W_APP = float(os.environ.get("ASSOC_W_APP", "0.6"))
+USE_COURT_KALMAN = os.environ.get("ASSOC_USE_COURT_KALMAN", "0") in ("1", "true", "True")
 
 
 def load_summaries(path: Path) -> list[dict]:
@@ -91,14 +93,44 @@ def edge_components(a: dict, b: dict) -> dict:
         if vel > COURT_VEL_MAX:
             return {"allowed": False, "hard_rejection": "court_velocity_exceed", "reasons": ["court_velocity_exceed"]}
         use_extrapolation = gap <= EXTRAP_MAX_GAP
-        pred_x = a["court_x_last"] + ((a.get("court_vx") or 0.0) * dt if use_extrapolation else 0.0)
-        pred_y = a["court_y_last"] + ((a.get("court_vy") or 0.0) * dt if use_extrapolation else 0.0)
-        err = ((b["court_x_first"] - pred_x) ** 2 + (b["court_y_first"] - pred_y) ** 2) ** 0.5
-        scale = 400.0 if use_extrapolation else 600.0
-        evidence_cost = W_COURT * min(1.0, err / scale)
-        mode = "extrap" if use_extrapolation else "endpoint"
-        reasons.append(f"court_{mode}_err={err:.0f}cm vel={vel:.0f}cm/s gap={gap}f")
-        evidence_mode = f"court_{mode}"
+        has_kalman_state = a.get("court_kf_state") is not None and a.get("court_kf_covariance") is not None
+        if USE_COURT_KALMAN and use_extrapolation and has_kalman_state:
+            from court_kalman import CHI2_GATE_2D_99, innovation_statistics
+
+            stats = innovation_statistics(
+                a["court_kf_state"],
+                a["court_kf_covariance"],
+                b["court_x_first"],
+                b["court_y_first"],
+                dt,
+            )
+            mahalanobis_sq = float(stats["mahalanobis_sq"])
+            if mahalanobis_sq > CHI2_GATE_2D_99:
+                return {
+                    "allowed": False,
+                    "hard_rejection": "court_kalman_gate",
+                    "reasons": [f"court_kalman_d2={mahalanobis_sq:.2f}>{CHI2_GATE_2D_99:.2f}"],
+                    "gap_frames": gap,
+                    "evidence_mode": "court_kalman",
+                    "mahalanobis_sq": mahalanobis_sq,
+                    "mahalanobis_gate": CHI2_GATE_2D_99,
+                }
+            evidence_cost = W_COURT * min(1.0, mahalanobis_sq / CHI2_GATE_2D_99)
+            pred_x, pred_y = stats["predicted_xy"]
+            err = ((b["court_x_first"] - pred_x) ** 2 + (b["court_y_first"] - pred_y) ** 2) ** 0.5
+            reasons.append(
+                f"court_kalman_err={err:.0f}cm d2={mahalanobis_sq:.2f}/{CHI2_GATE_2D_99:.2f} gap={gap}f"
+            )
+            evidence_mode = "court_kalman"
+        else:
+            pred_x = a["court_x_last"] + ((a.get("court_vx") or 0.0) * dt if use_extrapolation else 0.0)
+            pred_y = a["court_y_last"] + ((a.get("court_vy") or 0.0) * dt if use_extrapolation else 0.0)
+            err = ((b["court_x_first"] - pred_x) ** 2 + (b["court_y_first"] - pred_y) ** 2) ** 0.5
+            scale = 400.0 if use_extrapolation else 600.0
+            evidence_cost = W_COURT * min(1.0, err / scale)
+            mode = "extrap" if use_extrapolation else "endpoint"
+            reasons.append(f"court_{mode}_err={err:.0f}cm vel={vel:.0f}cm/s gap={gap}f")
+            evidence_mode = f"court_{mode}"
     else:
         dx = b["cx_first"] - a["cx_last"]
         dy = b["cy_first"] - a["cy_last"]

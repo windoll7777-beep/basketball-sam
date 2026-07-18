@@ -7,7 +7,8 @@
   team_id/team_confidence (留 null),
   mean_score, occlusion_count, is_boundary.
 
-court_x/court_y/team 留 null（motion-only baseline，ablation 逐步加）。
+court_x/court_y/team 留 null（motion-only baseline，ablation 逐步加）。若有球场
+坐标，同时写入评测专用 Kalman 末状态与协方差；原有端点速度字段保持不变。
 
 Env:
   TS_IN   tracklets.jsonl (或 tracklets_court.jsonl，含 court_x/court_y)
@@ -20,6 +21,8 @@ import json
 import os
 import sys
 from pathlib import Path
+
+from court_kalman import filter_measurements
 
 IN = Path(os.environ.get("TS_IN", "/tmp/cba_c/tracklets.jsonl"))
 OUT = Path(os.environ.get("TS_OUT", "/tmp/cba_c/tracklet_summary.jsonl"))
@@ -40,10 +43,18 @@ def summarize(rows: list[dict]) -> dict:
     c1 = first.get("court_x"), first.get("court_y")
     c2 = last.get("court_x"), last.get("court_y")
     court_vx = court_vy = court_vel = None
+    court_kf_state = court_kf_covariance = None
     if c1[0] is not None and c2[0] is not None and dt > 0:
         court_vx = round((c2[0] - c1[0]) / dt, 1)
         court_vy = round((c2[1] - c1[1]) / dt, 1)
         court_vel = round((court_vx ** 2 + court_vy ** 2) ** 0.5, 1)
+    court_measurements = [
+        (row["frame_idx"], row["court_x"], row["court_y"])
+        for row in rows
+        if row.get("court_x") is not None and row.get("court_y") is not None
+    ]
+    if court_measurements:
+        court_kf_state, court_kf_covariance = filter_measurements(court_measurements)
     # team 逐帧投票多数
     from collections import Counter
     teams = [r.get("team") for r in rows if r.get("team") in ("A", "B")]
@@ -81,6 +92,8 @@ def summarize(rows: list[dict]) -> dict:
         "court_vx": court_vx,
         "court_vy": court_vy,
         "court_velocity": court_vel,  # cm/s
+        "court_kf_state": court_kf_state,
+        "court_kf_covariance": court_kf_covariance,
         "team_id": team_id,  # 逐帧投票多数（A/B）
         "team_confidence": team_conf,
         "appearance_emb": emb_agg,  # 面积×score 加权均值（512d），None=无 embedding

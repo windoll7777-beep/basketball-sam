@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import associate_global_motion as assoc
 from associate_global_motion import assign_global_ids, edge_cost
+from court_kalman import CHI2_GATE_2D_99, filter_measurements, innovation_statistics
 from court_project_tracklets import project_foot_to_court, project_foot_to_court_status
 
 def t_pixel_to_court_projection() -> None:
@@ -155,6 +156,89 @@ def t_court_motion_ignores_camera_jump() -> None:
         assert reasons[0].startswith("court_extrap_err="), reasons
     finally:
         assoc.USE_COURT = old
+
+
+def t_court_kalman_filter_is_deterministic_and_covariance_grows() -> None:
+    measurements = [(frame, frame * 4.0, 500.0) for frame in range(20)]
+    state1, covariance1 = filter_measurements(measurements)
+    state2, covariance2 = filter_measurements(measurements)
+    assert np.allclose(state1, state2)
+    assert np.allclose(covariance1, covariance2)
+    eigenvalues = np.linalg.eigvalsh(np.asarray(covariance1))
+    assert np.all(eigenvalues >= -1e-8), eigenvalues
+    short = innovation_statistics(state1, covariance1, state1[0], state1[1], 0.2)
+    long = innovation_statistics(state1, covariance1, state1[0], state1[1], 1.0)
+    assert long["innovation_covariance"][0][0] > short["innovation_covariance"][0][0]
+
+
+def t_court_kalman_accepts_consistent_candidate() -> None:
+    old_court, old_kalman = assoc.USE_COURT, assoc.USE_COURT_KALMAN
+    assoc.USE_COURT = assoc.USE_COURT_KALMAN = True
+    try:
+        measurements = [(frame, frame * 4.0, 500.0) for frame in range(20)]
+        state, covariance = filter_measurements(measurements)
+        a = {
+            "shot_id": 1, "end_frame": 19,
+            "court_x_last": 76.0, "court_y_last": 500.0,
+            "court_vx": 100.0, "court_vy": 0.0,
+            "court_kf_state": state, "court_kf_covariance": covariance,
+        }
+        b = {
+            "shot_id": 2, "start_frame": 24,
+            "court_x_first": 96.0, "court_y_first": 500.0,
+        }
+        components = assoc.edge_components(a, b)
+        assert components["allowed"], components
+        assert components["evidence_mode"] == "court_kalman", components
+        assert components["total_cost"] < 0.2, components
+    finally:
+        assoc.USE_COURT, assoc.USE_COURT_KALMAN = old_court, old_kalman
+
+
+def t_court_kalman_rejects_statistical_outlier() -> None:
+    old_court, old_kalman = assoc.USE_COURT, assoc.USE_COURT_KALMAN
+    assoc.USE_COURT = assoc.USE_COURT_KALMAN = True
+    try:
+        measurements = [(frame, 0.0, 500.0) for frame in range(20)]
+        state, covariance = filter_measurements(measurements)
+        a = {
+            "shot_id": 1, "end_frame": 19,
+            "court_x_last": 0.0, "court_y_last": 500.0,
+            "court_vx": 0.0, "court_vy": 0.0,
+            "court_kf_state": state, "court_kf_covariance": covariance,
+        }
+        b = {
+            "shot_id": 2, "start_frame": 44,
+            "court_x_first": 1100.0, "court_y_first": 500.0,
+        }
+        components = assoc.edge_components(a, b)
+        assert not components["allowed"], components
+        assert components["hard_rejection"] == "court_kalman_gate", components
+        assert components["mahalanobis_sq"] > CHI2_GATE_2D_99, components
+    finally:
+        assoc.USE_COURT, assoc.USE_COURT_KALMAN = old_court, old_kalman
+
+
+def t_court_kalman_missing_state_falls_back_exactly() -> None:
+    old_court, old_kalman = assoc.USE_COURT, assoc.USE_COURT_KALMAN
+    assoc.USE_COURT = True
+    try:
+        a = {
+            "shot_id": 1, "end_frame": 100,
+            "court_x_last": 1000.0, "court_y_last": 700.0,
+            "court_vx": 100.0, "court_vy": 0.0,
+        }
+        b = {
+            "shot_id": 2, "start_frame": 110,
+            "court_x_first": 1040.0, "court_y_first": 700.0,
+        }
+        assoc.USE_COURT_KALMAN = False
+        baseline = assoc.edge_components(a, b)
+        assoc.USE_COURT_KALMAN = True
+        fallback = assoc.edge_components(a, b)
+        assert fallback == baseline, (baseline, fallback)
+    finally:
+        assoc.USE_COURT, assoc.USE_COURT_KALMAN = old_court, old_kalman
 
 
 def main() -> int:

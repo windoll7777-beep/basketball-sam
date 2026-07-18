@@ -115,5 +115,10 @@ detections and GT.
   baseline. Long gaps remain uncertain instead of being force-predicted.
 - Freeze process noise, measurement noise and the chi-square gate using
   synthetic tests before opening TrackEval metrics.
+- Frozen court-Kalman parameters are 25 fps, 75 cm measurement standard
+  deviation, 600 cm/s initial velocity standard deviation, 600 cm/s^2 white
+  acceleration standard deviation, and the 2-D 99% chi-square gate 9.21034.
+  Candidate motion cost is `min(1, mahalanobis_sq / 9.21034)`. The Kalman
+  branch is used only through the existing 25-frame extrapolation limit.
 - Keep all changes evaluation-only. Production tracker construction and
   defaults are unchanged in this experiment.
