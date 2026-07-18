@@ -58,13 +58,17 @@ def predict(state: np.ndarray, covariance: np.ndarray, dt: float) -> tuple[np.nd
     return f @ state, f @ covariance @ f.T + process_covariance(dt)
 
 
-def filter_measurements(measurements: Sequence[tuple[int, float, float]]) -> tuple[list[float], list[list[float]]]:
+def filter_measurements(
+    measurements: Sequence[tuple[int, float, float]], fps: float = FPS
+) -> tuple[list[float], list[list[float]]]:
     """Filter ordered ``(frame, court_x, court_y)`` observations.
 
     Returns the terminal state and covariance as JSON-serialisable lists.
     """
     if not measurements:
         raise ValueError("at least one court measurement is required")
+    if fps <= 0:
+        raise ValueError("fps must be positive")
     ordered = sorted((int(frame), float(x), float(y)) for frame, x, y in measurements)
     if len({frame for frame, _, _ in ordered}) != len(ordered):
         raise ValueError("court measurements must have unique frames")
@@ -85,7 +89,7 @@ def filter_measurements(measurements: Sequence[tuple[int, float, float]]) -> tup
     previous_frame = first_frame
 
     for frame, x, y in ordered[1:]:
-        dt = (frame - previous_frame) / FPS
+        dt = (frame - previous_frame) / fps
         if dt <= 0:
             raise ValueError("court measurement frames must be strictly increasing")
         state, covariance = predict(state, covariance, dt)

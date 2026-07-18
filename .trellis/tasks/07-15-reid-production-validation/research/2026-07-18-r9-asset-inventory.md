@@ -14,7 +14,7 @@ New identity GT is still required.
 | Role | Path | SHA-256 | Video metadata |
 |---|---|---|---|
 | regression 500 | `basketball-artifacts/production-chain-500-nms07-interp2-20260714-141758/input-500.mp4` | `01d8c150fd6e16d95f9bf6de04df8224f43607b069da18cc8e4ed6e41906599f` | 1280x720, 25 fps, 500 frames |
-| held-out B | `basketball-sam/input_video/cba_test1.mov` | `61f09f8b205dd24accf3c7d4c07634099483235c1cc9fc4b36b7acad493cb6d1` | 1280x720, about 25.02 fps, 957 frames |
+| held-out B | `basketball-sam/input_video/cba_test1.mov` | `61f09f8b205dd24accf3c7d4c07634099483235c1cc9fc4b36b7acad493cb6d1` | 1280x720, about 25.02 fps, 957 container / 913 decoded frames |
 | held-out C | `basketball-sam/input_video/testing.mp4` | `4a9a287b5b5e99c0d94a52b25a647f4e59b35f4acd18fe1beed5aad968e0f06e` | 848x478, 50 fps, 698 frames |
 
 Visual inspection confirms three different games/domains: the historical 500
@@ -23,7 +23,7 @@ artifact is a CBA broadcast, `cba_test1.mov` is a different CBA matchup, and
 
 The current `cba_test3.mp4` has SHA-256
 `820e4935c77a8031f4bc4e2ea5c2efefe843d0a634cc73234c14f75b0fd90671`,
-1280x720, about 24.98 fps and 2,298 frames. Its known live shots are 25--488,
+1280x720, about 24.98 fps and 2,298 container / 2,133 decoded frames. Its known live shots are 25--488,
 905--1410 and 1608--2101. The historical 500 artifact has matching-looking
 shot boundaries but decoded frame signatures checked at frames 0 and 499 did
 not match the current `cba_test3.mp4`. It must therefore remain an independent

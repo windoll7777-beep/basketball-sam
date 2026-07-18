@@ -22,6 +22,9 @@ Env:
   ASSOC_TEAM_MIN_LEN team 硬约束最短 tracklet, default 5
   ASSOC_TEAM_CONF_MIN team 硬约束最低置信度, default 0.8
   ASSOC_EXTRAP_MAX_GAP 最大速度外推帧数，长断档改用端点距离, default 25
+  ASSOC_FRAME_RATE source video fps, default 25 for legacy runs
+  ASSOC_GAP_MAX_SECONDS optional time-normalized replacement for ASSOC_GAP_MAX
+  ASSOC_EXTRAP_MAX_SECONDS optional time-normalized replacement for ASSOC_EXTRAP_MAX_GAP
   ASSOC_USE_COURT_KALMAN 评测专用球场 Kalman 预测与门控, default 0
 """
 from __future__ import annotations
@@ -34,9 +37,22 @@ from pathlib import Path
 IN = Path(os.environ.get("ASSOC_IN", "/tmp/cba_c/tracklet_summary.jsonl"))
 TRACKLETS = Path(os.environ.get("ASSOC_TRACKLETS", "/tmp/cba_c/tracklets.jsonl"))
 OUT_DIR = Path(os.environ.get("ASSOC_OUT_DIR", "/tmp/cba_c/assoc"))
+FRAME_RATE = float(os.environ.get("ASSOC_FRAME_RATE", "25"))
+
+
+def frames_for_seconds(seconds: float, frame_rate: float) -> int:
+    if seconds <= 0 or frame_rate <= 0:
+        raise ValueError("seconds and frame_rate must be positive")
+    return max(1, round(seconds * frame_rate))
+
+
 VEL_MAX = float(os.environ.get("ASSOC_VEL_MAX", "600"))
 COURT_VEL_MAX = float(os.environ.get("ASSOC_COURT_VEL_MAX", "1200"))
-GAP_MAX = int(os.environ.get("ASSOC_GAP_MAX", "150"))
+GAP_MAX = (
+    frames_for_seconds(float(os.environ["ASSOC_GAP_MAX_SECONDS"]), FRAME_RATE)
+    if "ASSOC_GAP_MAX_SECONDS" in os.environ
+    else int(os.environ.get("ASSOC_GAP_MAX", "150"))
+)
 CONF_LO = float(os.environ.get("ASSOC_CONF_LO", "0.5"))
 MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
 USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
@@ -44,7 +60,11 @@ ALLOW_SAME_SHOT = os.environ.get("ASSOC_SAME_SHOT", "0") in ("1", "true", "True"
 USE_TEAM = os.environ.get("ASSOC_USE_TEAM", "1") in ("1", "true", "True")  # team 默认开（硬约束）
 TEAM_MIN_LEN = int(os.environ.get("ASSOC_TEAM_MIN_LEN", "5"))
 TEAM_CONF_MIN = float(os.environ.get("ASSOC_TEAM_CONF_MIN", "0.8"))
-EXTRAP_MAX_GAP = int(os.environ.get("ASSOC_EXTRAP_MAX_GAP", "25"))
+EXTRAP_MAX_GAP = (
+    frames_for_seconds(float(os.environ["ASSOC_EXTRAP_MAX_SECONDS"]), FRAME_RATE)
+    if "ASSOC_EXTRAP_MAX_SECONDS" in os.environ
+    else int(os.environ.get("ASSOC_EXTRAP_MAX_GAP", "25"))
+)
 W_COURT = float(os.environ.get("ASSOC_W_COURT", "1.0"))
 USE_APPEARANCE = os.environ.get("ASSOC_USE_APP", "0") in ("1", "true", "True")
 W_APP = float(os.environ.get("ASSOC_W_APP", "0.6"))
@@ -81,7 +101,7 @@ def edge_components(a: dict, b: dict) -> dict:
     )
     if USE_TEAM and team_reliable and a["team_id"] != b["team_id"]:
         return {"allowed": False, "hard_rejection": "cross_team", "reasons": ["cross_team"]}
-    dt = gap / 25.0
+    dt = gap / FRAME_RATE
     has_court = USE_COURT and all(
         value is not None
         for value in (a.get("court_x_last"), a.get("court_y_last"), b.get("court_x_first"), b.get("court_y_first"))

@@ -8,13 +8,13 @@
 
 ## 1. 冻结输入与切分
 
-- [ ] 在 198 上只读核验三份视频的 SHA-256、ffprobe 元数据和边界解码帧
+- [x] 在 198 上只读核验三份视频的 SHA-256、ffprobe 元数据和边界解码帧
   SHA-256。
-- [ ] 审核 `cba_test1.mov`、`testing.mp4` 的 shot/cut/live，选择每场至少
+- [x] 审核 `cba_test1.mov`、`testing.mp4` 的 shot/cut/live，选择每场至少
   300 个 live frames；不得读取身份 GT 来选片。
-- [ ] 生成 `dataset-manifest.json`，显式标记 Game A regression、Game B/C
+- [x] 生成 `dataset-manifest.json`，显式标记 Game A regression、Game B/C
   held-out、frame mapping、fps、尺寸和总 live-frame 数。
-- [ ] 若三场不足 1,000 个可评测 live frames，停止并回到 planning，不缩小
+- [x] 若三场不足 1,000 个可评测 live frames，停止并回到 planning，不缩小
   验收口径。
 
 ## 2. 100 帧 smoke

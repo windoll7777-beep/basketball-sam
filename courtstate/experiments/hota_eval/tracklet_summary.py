@@ -14,6 +14,7 @@ Env:
   TS_IN   tracklets.jsonl (或 tracklets_court.jsonl，含 court_x/court_y)
   TS_OUT  tracklet_summary.jsonl (default /tmp/cba_c/tracklet_summary.jsonl)
   TS_OCT_GAP  遮挡判定 gap（tracklet 内相邻帧间隔 > 此值算一次遮挡）, default 3
+  TS_FRAME_RATE source video fps, default 25 for legacy runs
 """
 from __future__ import annotations
 
@@ -27,9 +28,12 @@ from court_kalman import filter_measurements
 IN = Path(os.environ.get("TS_IN", "/tmp/cba_c/tracklets.jsonl"))
 OUT = Path(os.environ.get("TS_OUT", "/tmp/cba_c/tracklet_summary.jsonl"))
 OCC_GAP = int(os.environ.get("TS_OCT_GAP", "3"))
+FRAME_RATE = float(os.environ.get("TS_FRAME_RATE", "25"))
 
 
-def summarize(rows: list[dict]) -> dict:
+def summarize(rows: list[dict], frame_rate: float = FRAME_RATE) -> dict:
+    if frame_rate <= 0:
+        raise ValueError("frame_rate must be positive")
     rows.sort(key=lambda r: r["frame_idx"])
     frames = [r["frame_idx"] for r in rows]
     start, end = frames[0], frames[-1]
@@ -38,7 +42,7 @@ def summarize(rows: list[dict]) -> dict:
     first, last = rows[0], rows[-1]
     cx1, cy1 = (first["x1"] + first["x2"]) / 2, (first["y1"] + first["y2"]) / 2
     cx2, cy2 = (last["x1"] + last["x2"]) / 2, (last["y1"] + last["y2"]) / 2
-    dt = (end - start) / 25.0  # 帧差转秒（25fps）
+    dt = (end - start) / frame_rate
     # court 坐标（若输入含 court_x/court_y）
     c1 = first.get("court_x"), first.get("court_y")
     c2 = last.get("court_x"), last.get("court_y")
@@ -54,7 +58,7 @@ def summarize(rows: list[dict]) -> dict:
         if row.get("court_x") is not None and row.get("court_y") is not None
     ]
     if court_measurements:
-        court_kf_state, court_kf_covariance = filter_measurements(court_measurements)
+        court_kf_state, court_kf_covariance = filter_measurements(court_measurements, fps=frame_rate)
     # team 逐帧投票多数
     from collections import Counter
     teams = [r.get("team") for r in rows if r.get("team") in ("A", "B")]
@@ -75,6 +79,7 @@ def summarize(rows: list[dict]) -> dict:
         "tracklet_key": f"{first['shot_id']}:{first['tracklet_id']}",
         "shot_id": first["shot_id"],
         "tracklet_id": first["tracklet_id"],
+        "frame_rate": frame_rate,
         "start_frame": start,
         "end_frame": end,
         "length": len(rows),
@@ -117,7 +122,7 @@ def main() -> int:
         groups.setdefault(key, []).append(r)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    summaries = [summarize(rows) for rows in groups.values()]
+    summaries = [summarize(rows, frame_rate=FRAME_RATE) for rows in groups.values()]
     summaries.sort(key=lambda s: (s["shot_id"], s["start_frame"]))
 
     with OUT.open("w") as f:
