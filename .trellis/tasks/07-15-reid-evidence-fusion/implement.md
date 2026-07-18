@@ -34,6 +34,10 @@
    - Report per-clip metrics separately; do not use combined metrics for a
      promotion decision and do not change production defaults.
 
+Result: completed on 2026-07-18. Both strict per-class tracking and the frozen
+court-Kalman candidate are No-Go on the three fixed clips; see
+`research/2026-07-18-motion-category-fallback.md`.
+
 ## Validation commands
 
 - Association synthetic tests, including hard constraints and missing-feature
