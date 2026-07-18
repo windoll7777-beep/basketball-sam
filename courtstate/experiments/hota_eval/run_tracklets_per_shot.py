@@ -15,6 +15,8 @@ Env:
   TS_OUT       tracklets.jsonl
   TS_TRACKER   default occluboost
   TS_REID      0/1
+  TS_FRAME_START optional inclusive source-frame lower bound
+  TS_FRAME_END optional inclusive source-frame upper bound
 """
 from __future__ import annotations
 
@@ -39,10 +41,20 @@ DETECTIONS = Path(os.environ.get("TS_DETECTIONS", "/tmp/cba_c/det/cba_test3_dete
 SHOTS = Path(os.environ.get("TS_SHOTS", "/tmp/cba_c/shots.jsonl"))
 OUT = Path(os.environ.get("TS_OUT", "/tmp/cba_c/tracklets.jsonl"))
 TRACKER_NAME = os.environ.get("TS_TRACKER", "occluboost")
+FRAME_START = int(os.environ.get("TS_FRAME_START", "0"))
+FRAME_END = int(os.environ.get("TS_FRAME_END", str(2**31 - 1)))
 
 
 def load_shots(path: Path) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
+
+
+def intersect_shot_range(shot: dict, frame_start: int, frame_end: int) -> tuple[int, int] | None:
+    if frame_start < 0 or frame_end < frame_start:
+        raise ValueError("invalid source frame range")
+    start = max(int(shot["start_frame"]), frame_start)
+    end = min(int(shot["end_frame"]), frame_end)
+    return (start, end) if start <= end else None
 
 
 def new_tracker(name: str, fps: float):
@@ -92,7 +104,10 @@ def main() -> int:
                 # 非 live 段：跳过，tracker 不跑（design：不伪造球员记录）
                 continue
             shot_id = sh["shot_id"]
-            start, end = int(sh["start_frame"]), int(sh["end_frame"])
+            selected_range = intersect_shot_range(sh, FRAME_START, FRAME_END)
+            if selected_range is None:
+                continue
+            start, end = selected_range
             # 定位到 start 帧
             cap.set(cv2.CAP_PROP_POS_FRAMES, start)
             tracker = new_tracker(TRACKER_NAME, fps)
@@ -125,7 +140,11 @@ def main() -> int:
             shots_written += 1
             print(f"shot{shot_id} live f{start}-{end} done (rows so far={n_rows})", flush=True)
     cap.release()
-    print(f"tracklets -> {OUT} rows={n_rows} live_shots={shots_written}", flush=True)
+    print(
+        f"tracklets -> {OUT} rows={n_rows} live_shots={shots_written} "
+        f"source_range={FRAME_START}-{FRAME_END}",
+        flush=True,
+    )
     return 0
 
 
