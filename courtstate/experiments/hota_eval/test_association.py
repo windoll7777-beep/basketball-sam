@@ -48,6 +48,21 @@ def t_same_shot_fragment_with_court() -> None:
     finally:
         assoc.ALLOW_SAME_SHOT, assoc.USE_COURT = old_same, old_court
 
+def t_within_shot_only_resets_at_cut() -> None:
+    old_same = assoc.ALLOW_SAME_SHOT
+    old_within = assoc.WITHIN_SHOT_ONLY
+    assoc.ALLOW_SAME_SHOT = True
+    assoc.WITHIN_SHOT_ONLY = True
+    try:
+        a = {"shot_id": 0, "end_frame": 465}
+        b = {"shot_id": 2, "start_frame": 548}
+        components = assoc.edge_components(a, b)
+        assert components["allowed"] is False, components
+        assert components["hard_rejection"] == "cross_shot_reset", components
+    finally:
+        assoc.ALLOW_SAME_SHOT = old_same
+        assoc.WITHIN_SHOT_ONLY = old_within
+
 def t_short_track_team_mismatch_long_gap_recovers() -> None:
     old_same, old_court = assoc.ALLOW_SAME_SHOT, assoc.USE_COURT
     assoc.ALLOW_SAME_SHOT = assoc.USE_COURT = True

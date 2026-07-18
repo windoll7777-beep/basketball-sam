@@ -19,6 +19,7 @@ Env:
   ASSOC_CONF_LO   合并置信下限（>=直接 accept），default 0.5
   ASSOC_MARGIN    uncertain 的最优/次优分差下限，default 0.2
   ASSOC_SAME_SHOT 允许同 shot 非重叠 tracklet 关联，default 0
+  ASSOC_WITHIN_SHOT_ONLY 禁止跨 shot 关联（镜头切换硬重置），default 0
   ASSOC_TEAM_MIN_LEN team 硬约束最短 tracklet, default 5
   ASSOC_TEAM_CONF_MIN team 硬约束最低置信度, default 0.8
   ASSOC_EXTRAP_MAX_GAP 最大速度外推帧数，长断档改用端点距离, default 25
@@ -57,6 +58,7 @@ CONF_LO = float(os.environ.get("ASSOC_CONF_LO", "0.5"))
 MARGIN = float(os.environ.get("ASSOC_MARGIN", "0.2"))
 USE_COURT = os.environ.get("ASSOC_USE_COURT", "0") in ("1", "true", "True")
 ALLOW_SAME_SHOT = os.environ.get("ASSOC_SAME_SHOT", "0") in ("1", "true", "True")
+WITHIN_SHOT_ONLY = os.environ.get("ASSOC_WITHIN_SHOT_ONLY", "0") in ("1", "true", "True")
 USE_TEAM = os.environ.get("ASSOC_USE_TEAM", "1") in ("1", "true", "True")  # team 默认开（硬约束）
 TEAM_MIN_LEN = int(os.environ.get("ASSOC_TEAM_MIN_LEN", "5"))
 TEAM_CONF_MIN = float(os.environ.get("ASSOC_TEAM_CONF_MIN", "0.8"))
@@ -83,6 +85,13 @@ def edge_components(a: dict, b: dict) -> dict:
     默认只连跨 shot；启用 ASSOC_SAME_SHOT 后允许同 shot 时间不重叠碎片。
     """
     reasons = []
+    # 生产验证按镜头隔离身份，镜头切换必须硬重置。
+    if WITHIN_SHOT_ONLY and a["shot_id"] != b["shot_id"]:
+        return {
+            "allowed": False,
+            "hard_rejection": "cross_shot_reset",
+            "reasons": ["cross_shot_reset"],
+        }
     # 同 shot 不连
     if not ALLOW_SAME_SHOT and a["shot_id"] == b["shot_id"]:
         return {"allowed": False, "hard_rejection": "same_shot", "reasons": ["same_shot"]}
