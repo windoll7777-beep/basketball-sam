@@ -19,12 +19,14 @@
 
 ## 2. 100 帧 smoke
 
-- [ ] 固定 Git commit、环境、checkpoint checksum 和所有 A/B 参数。
-- [ ] 用 100 帧 smoke 验证 detection -> shot -> tracklet -> quality gate ->
-  prototype -> association -> metrics -> overlay 全链路。
-- [ ] 验证 50 fps 时间换算、source/clip frame mapping、cut reset、缺 appearance
+- [x] 固定 Git commit、环境、checkpoint checksum 和所有 A/B 参数。
+- [x] 用 100 帧 smoke 验证 detection -> shot -> tracklet -> quality gate ->
+  prototype -> association -> execution-contract metrics -> overlay 全链路；身份准确率
+  metrics 不在人工 GT 冻结前伪造。
+- [x] 验证 50 fps 时间换算、source/clip frame mapping、cut reset、缺 appearance
   回退 A 和跨队硬拒绝。
-- [ ] 同输入重跑一次，关键 JSONL 和指标必须 byte-identical。
+- [x] 同输入重跑一次，关键 JSONL 和执行合同指标必须 byte-identical；身份准确率
+  指标等待人工 GT 冻结后再打开。
 
 ## 3. 生成预测与审核材料
 
