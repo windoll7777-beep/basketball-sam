@@ -44,6 +44,14 @@ def parse_rate(value: str) -> float:
     return float(Fraction(value))
 
 
+def decoded_frame_count(stream: dict) -> int:
+    read_frames = stream.get("nb_read_frames")
+    value = read_frames if read_frames not in (None, "N/A") else stream.get("nb_frames")
+    if not value or value == "N/A":
+        raise ValueError("ffprobe did not report a decoded frame count")
+    return int(value)
+
+
 def probe_video(path: Path) -> dict:
     raw = run_output([
         "ffprobe",
@@ -62,14 +70,14 @@ def probe_video(path: Path) -> dict:
     if len(streams) != 1:
         raise ValueError(f"expected one video stream in {path}, got {len(streams)}")
     stream = streams[0]
-    frame_value = stream.get("nb_frames") or stream.get("nb_read_frames")
-    if not frame_value or frame_value == "N/A":
-        raise ValueError(f"ffprobe did not report a frame count for {path}")
     rate_raw = stream.get("avg_frame_rate") or stream.get("r_frame_rate")
     return {
         "width": int(stream["width"]),
         "height": int(stream["height"]),
-        "frame_count": int(frame_value),
+        "frame_count": decoded_frame_count(stream),
+        "container_frame_count": int(stream["nb_frames"])
+        if stream.get("nb_frames") not in (None, "N/A")
+        else None,
         "fps": parse_rate(rate_raw),
         "fps_rational": rate_raw,
         "duration_seconds": float(stream["duration"]),

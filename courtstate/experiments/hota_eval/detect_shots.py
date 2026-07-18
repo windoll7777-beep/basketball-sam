@@ -17,6 +17,7 @@ Env:
   SHOT_THRESHOLD    ContentDetector threshold, default 27
   SHOT_LIVE_MIN     live 段 player_mean 下限, default 8
   SHOT_MIN_SCENE_LN shot 最小帧数, default 15
+  SHOT_MERGE_ADJACENT 1=合并相邻同类 shot（历史默认）；0=保留所有 cut
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ OUT = Path(os.environ.get("SHOT_OUT", "/tmp/cba_c/shots.jsonl"))
 THRESHOLD = float(os.environ.get("SHOT_THRESHOLD", "27"))
 LIVE_MIN = float(os.environ.get("SHOT_LIVE_MIN", "8"))
 MIN_SCENE_LN = int(os.environ.get("SHOT_MIN_SCENE_LN", "15"))
+MERGE_ADJACENT = os.environ.get("SHOT_MERGE_ADJACENT", "1") in ("1", "true", "True")
 
 
 def player_counts(detections: Path, n_frames: int) -> list[int]:
@@ -112,15 +114,19 @@ def main() -> int:
     fps = float(video.frame_rate)
     player_by_frame = player_counts(DETECTIONS, n_frames)
     shots = classify(scenes, player_by_frame)
-    merged = merge_adjacent(shots)
+    output_shots = merge_adjacent(shots) if MERGE_ADJACENT else shots
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w") as f:
-        for sh in merged:
+        for sh in output_shots:
             f.write(json.dumps(sh, ensure_ascii=False) + "\n")
 
-    print(f"scenes={len(scenes)} merged_shots={len(merged)} -> {OUT}", flush=True)
-    for sh in merged:
+    print(
+        f"scenes={len(scenes)} output_shots={len(output_shots)} "
+        f"merge_adjacent={MERGE_ADJACENT} -> {OUT}",
+        flush=True,
+    )
+    for sh in output_shots:
         print(f"  shot{sh['shot_id']} f{sh['start_frame']}-{sh['end_frame']} "
               f"({sh['start_frame']/fps:.1f}-{sh['end_frame']/fps:.1f}s) {sh['kind']} "
               f"player_mean={sh['player_mean']}", flush=True)

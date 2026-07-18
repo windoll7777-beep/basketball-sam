@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from detect_shots import merge_adjacent
 from freeze_reid_validation_manifest import (
+    decoded_frame_count,
     parse_rate,
     selected_live_shots,
     validate_policy,
@@ -18,6 +19,11 @@ from freeze_reid_validation_manifest import (
 def t_frame_rate_preserves_50fps() -> None:
     assert parse_rate("50/1") == 50.0
     assert abs(parse_rate("1276/51") - 25.0196078431) < 1e-9
+
+
+def t_decoded_frame_count_overrides_container_header() -> None:
+    assert decoded_frame_count({"nb_frames": "957", "nb_read_frames": "913"}) == 913
+    assert decoded_frame_count({"nb_frames": "500", "nb_read_frames": "N/A"}) == 500
 
 
 def t_merge_adjacent_uses_original_lengths() -> None:
