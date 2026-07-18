@@ -24,6 +24,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--clean-sam-score", type=float, default=0.80)
     parser.add_argument("--clean-mask-fill", type=float, default=0.25)
     parser.add_argument("--bbox-outlier-ratio", type=float, default=1.60)
+    parser.add_argument(
+        "--overlap-mode",
+        choices=("bbox", "sam_mask"),
+        default="bbox",
+        help="Use bbox IOA (R7 default) or aligned SAM-mask overlap for contamination evidence.",
+    )
     parser.add_argument("--self-test", action="store_true")
     return parser.parse_args()
 
@@ -40,6 +46,32 @@ def intersection_over_area(left: list[int], right: list[int]) -> float:
     intersection = max(0, x2 - x1) * max(0, y2 - y1)
     area = max(1, (left[2] - left[0]) * (left[3] - left[1]))
     return intersection / area
+
+
+def mask_intersection_over_area(
+    left_bbox: list[int], left_mask: np.ndarray, right_bbox: list[int], right_mask: np.ndarray
+) -> float:
+    """Intersection of aligned crop masks divided by the target mask area."""
+    expected_left = (left_bbox[3] - left_bbox[1], left_bbox[2] - left_bbox[0])
+    expected_right = (right_bbox[3] - right_bbox[1], right_bbox[2] - right_bbox[0])
+    if left_mask.shape[:2] != expected_left or right_mask.shape[:2] != expected_right:
+        raise ValueError("mask shape does not match sample bbox")
+    left_binary = left_mask > 0
+    right_binary = right_mask > 0
+    left_area = int(left_binary.sum())
+    if left_area == 0:
+        return 0.0
+    x1 = max(left_bbox[0], right_bbox[0])
+    y1 = max(left_bbox[1], right_bbox[1])
+    x2 = min(left_bbox[2], right_bbox[2])
+    y2 = min(left_bbox[3], right_bbox[3])
+    if x2 <= x1 or y2 <= y1:
+        return 0.0
+    left_crop = left_binary[y1 - left_bbox[1] : y2 - left_bbox[1], x1 - left_bbox[0] : x2 - left_bbox[0]]
+    right_crop = right_binary[
+        y1 - right_bbox[1] : y2 - right_bbox[1], x1 - right_bbox[0] : x2 - right_bbox[0]
+    ]
+    return int(np.logical_and(left_crop, right_crop).sum()) / left_area
 
 
 def significant_components(mask_path: Path) -> int:
@@ -157,21 +189,62 @@ def main() -> int:
         group: (statistics.median(width for width, _ in sizes), statistics.median(height for _, height in sizes))
         for group, sizes in sizes_by_group.items()
     }
+    samples_by_key = {
+        (int(sample["frame_idx"]), int(sample["shot_id"]), int(sample["source_tracklet_id"])): sample
+        for sample in samples
+    }
+    mask_cache: dict[str, np.ndarray] = {}
+
+    def sample_mask(sample: dict) -> np.ndarray:
+        sample_id = sample["sample_id"]
+        if sample_id not in mask_cache:
+            mask = cv2.imread(str(args.dataset / sample["mask_path"]), cv2.IMREAD_GRAYSCALE)
+            if mask is None:
+                raise FileNotFoundError(f"missing sample mask: {sample['mask_path']}")
+            mask_cache[sample_id] = mask
+        return mask_cache[sample_id]
 
     output_rows = []
     for sample in samples:
         bbox = sample["bbox"]
-        others = []
+        effective_overlaps = []
+        bbox_overlaps = []
+        mask_overlaps = []
+        overlap_sources = []
         for row in rows_by_frame[sample["frame_idx"]]:
             key = (int(row.get("shot_id", 0)), int(row.get("tracklet_id", row.get("obj_id"))))
             if key == (sample["shot_id"], sample["source_tracklet_id"]):
                 continue
-            others.append(intersection_over_area(bbox, [int(row[k]) for k in ("x1", "y1", "x2", "y2")]))
+            other_bbox = [int(row[k]) for k in ("x1", "y1", "x2", "y2")]
+            bbox_overlap = intersection_over_area(bbox, other_bbox)
+            bbox_overlaps.append(bbox_overlap)
+            other_sample = samples_by_key.get((sample["frame_idx"], key[0], key[1]))
+            if args.overlap_mode == "sam_mask" and other_sample is not None:
+                mask_overlap = mask_intersection_over_area(
+                    bbox,
+                    sample_mask(sample),
+                    other_sample["bbox"],
+                    sample_mask(other_sample),
+                )
+                effective_overlaps.append(mask_overlap)
+                mask_overlaps.append(mask_overlap)
+                overlap_sources.append("sam_mask")
+            else:
+                # Fail closed when the other player has no usable SAM mask.
+                effective_overlaps.append(bbox_overlap)
+                overlap_sources.append("bbox_fallback" if args.overlap_mode == "sam_mask" else "bbox")
         median_width, median_height = medians[sample["positive_group_key"]]
         width, height = sample["crop_size"]
         features = {
             "court_region": regions.get((sample["frame_idx"], sample["shot_id"], sample["source_tracklet_id"]), "unknown"),
-            "max_other_ioa": max(others, default=0.0),
+            "max_other_ioa": max(effective_overlaps, default=0.0),
+            "max_other_bbox_ioa": max(bbox_overlaps, default=0.0),
+            "max_other_mask_ioa": max(mask_overlaps, default=0.0) if mask_overlaps else None,
+            "overlap_evidence": (
+                overlap_sources[max(range(len(effective_overlaps)), key=effective_overlaps.__getitem__)]
+                if effective_overlaps
+                else args.overlap_mode
+            ),
             "bbox_scale_ratio": max(width / median_width, median_width / width, height / median_height, median_height / height),
             "sam_score": float(sample["sam_score"]),
             "mask_fill": float(sample["mask_fill"]),

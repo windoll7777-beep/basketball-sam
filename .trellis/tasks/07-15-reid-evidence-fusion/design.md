@@ -122,3 +122,27 @@ detections and GT.
   branch is used only through the existing 25-frame extrapolation limit.
 - Keep all changes evaluation-only. Production tracker construction and
   defaults are unchanged in this experiment.
+
+## Coverage-recovery experiment
+
+The first R8 crop pass showed that bbox IOA over-rejects crowded basketball
+frames even when SAM produces separate instance masks. A separately versioned
+coverage-recovery pass may change contamination evidence without substituting
+raw bbox crops or changing the frozen appearance model.
+
+- Keep the R7 defaults intact. Recovery is opt-in with
+  `--overlap-mode sam_mask` and `--group-score-policy sample_gate`.
+- Align each target and neighbouring SAM crop mask in source-frame
+  coordinates. Use mask intersection divided by target-mask area at the
+  unchanged 0.25 multi-person and 0.10 partial-overlap thresholds.
+- If an overlapping neighbour has no usable SAM mask, fail closed to the old
+  bbox IOA for that neighbour.
+- A low tracklet-median SAM score no longer deletes every generated sample in
+  recovery mode. Each sample must still pass the unchanged score 0.80, fill
+  0.25, component, bbox-outlier and court-region gates.
+- Freeze these rules with synthetic mask-separation/leakage tests before
+  measuring fixed-clip coverage. Do not use identity GT or TrackEval metrics
+  to tune them.
+- Rerun all three clips with the same SAM weights and crop geometry. ReID A/B
+  remains blocked unless at least 95% of eligible tracklets have one or more
+  clean, unambiguously mapped masked crops.

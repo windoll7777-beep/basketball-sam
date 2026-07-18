@@ -35,6 +35,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-mask-fill", type=float, default=0.12)
     parser.add_argument("--max-mask-fill", type=float, default=0.95)
     parser.add_argument("--min-group-median-sam-score", type=float, default=0.75)
+    parser.add_argument(
+        "--group-score-policy",
+        choices=("median_drop", "sample_gate"),
+        default="median_drop",
+        help="R7 drops a whole low-median group; recovery mode keeps its samples for the unchanged per-sample gate.",
+    )
     parser.add_argument("--allowed-court-regions", default="inside")
     parser.add_argument("--contact-samples", type=int, default=60)
     parser.add_argument("--seed", type=int, default=198)
@@ -268,9 +274,10 @@ def main() -> int:
     scores_by_group: dict[str, list[float]] = defaultdict(list)
     for sample in samples:
         scores_by_group[sample["positive_group_key"]].append(sample["sam_score"])
-    rejected_groups = {
+    low_score_groups = {
         group for group, scores in scores_by_group.items() if statistics.median(scores) < args.min_group_median_sam_score
     }
+    rejected_groups = low_score_groups if args.group_score_policy == "median_drop" else set()
     if rejected_groups:
         kept_samples = [sample for sample in samples if sample["positive_group_key"] not in rejected_groups]
         rejected["low_group_sam_score"] += len(samples) - len(kept_samples)
@@ -288,6 +295,7 @@ def main() -> int:
         "sam_success_rate": len(samples) / detections if detections else 0.0,
         "rejected": dict(rejected),
         "rejected_groups": sorted(rejected_groups),
+        "low_score_groups": sorted(low_score_groups),
         "positive_groups": len({row["positive_group_key"] for row in samples}),
         "positive_pairs": len(positives),
         "negative_pairs": len(negatives),
