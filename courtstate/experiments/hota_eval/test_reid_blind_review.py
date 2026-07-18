@@ -141,19 +141,37 @@ def t_current_r9_quality_team_and_court_schema_is_supported() -> None:
     assert {"hard_same_team", "multi_person", "occlusion", "court_boundary"} <= set(flags)
 
 
-def t_cross_shot_pair_fails() -> None:
+def t_cross_shot_pair_requires_hard_reset_and_is_not_sampled() -> None:
     values = rows("g", 2, 1) + rows("g", 2, 2)
     values[2]["tracklet_id"] = 2
     values[3]["tracklet_id"] = 3
     tracks = builder.index_tracklets(values, "g", {"1": (0, 20, 0, 20), "2": (0, 20, 0, 20)})
-    candidate = edge(0, 2, True, "accepted", "p")
+    candidate = edge(0, 2, False, "rejected", "p", "cross_shot_reset")
     candidate["right_tracklet_key"] = "2:2"
+    assert builder.paired_edges([candidate], [dict(candidate)], tracks, "g") == []
+    for broken in (
+        {key: value for key, value in candidate.items() if key != "allowed"},
+        {key: value for key, value in candidate.items() if key != "decision"},
+    ):
+        try:
+            builder.paired_edges([broken], [dict(broken)], tracks, "g")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("incomplete cross-shot reset accepted")
     try:
-        builder.paired_edges([candidate], [dict(candidate)], tracks, "g")
+        builder.paired_edges([candidate], [], tracks, "g")
     except ValueError as error:
-        assert "cross-shot" in str(error)
+        assert "pair-key mismatch" in str(error)
     else:
-        raise AssertionError("cross-shot edge accepted")
+        raise AssertionError("one-sided cross-shot reset accepted")
+    unsafe = dict(candidate, allowed=True, hard_rejection=None, decision="accepted")
+    try:
+        builder.paired_edges([unsafe], [dict(unsafe)], tracks, "g")
+    except ValueError as error:
+        assert "unsafe cross-shot" in str(error)
+    else:
+        raise AssertionError("unsafe cross-shot edge accepted")
 
 
 def t_required_strata_failure_is_closed() -> None:

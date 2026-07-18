@@ -177,16 +177,17 @@ def index_edges(rows: list[dict[str, Any]], tracklets: dict[str, list[dict[str, 
             raise ValueError(f"{game_id}/{variant}: duplicate pair_key {key}")
         if left not in tracklets or right not in tracklets:
             raise ValueError(f"{game_id}/{variant}: missing referenced tracklet")
-        left_shot = str(tracklets[left][0]["shot_id"])
-        right_shot = str(tracklets[right][0]["shot_id"])
-        if left_shot != right_shot:
-            raise ValueError(f"{game_id}/{variant}: cross-shot pair {key}")
         if row.get("game_id") not in (None, game_id):
             raise ValueError(f"{game_id}/{variant}: edge game mismatch")
         if not isinstance(row.get("allowed"), bool):
             raise ValueError(f"{game_id}/{variant}: allowed must be boolean")
         if str(row.get("decision", "")) not in DECISIONS:
             raise ValueError(f"{game_id}/{variant}: missing/unsupported decision")
+        left_shot = str(tracklets[left][0]["shot_id"])
+        right_shot = str(tracklets[right][0]["shot_id"])
+        if left_shot != right_shot:
+            if row["allowed"] is not False or row.get("hard_rejection") != "cross_shot_reset":
+                raise ValueError(f"{game_id}/{variant}: unsafe cross-shot pair {key}")
         output[key] = row
     return output
 
@@ -209,6 +210,11 @@ def paired_edges(a_rows: list[dict[str, Any]], b_rows: list[dict[str, Any]], tra
         for field in INVARIANT_FIELDS:
             if invariant_value(a_row, field) != invariant_value(b_row, field):
                 raise ValueError(f"{game_id}: frozen invariant drift for {key}: {field}")
+        _, left, right = pair_identity(a_row)
+        if str(tracklets[left][0]["shot_id"]) != str(tracklets[right][0]["shot_id"]):
+            # Reset evidence is fully paired and validated above, then excluded
+            # from the within-shot identity review candidate pool.
+            continue
         pairs.append((key, a_row, b_row))
     return pairs
 
