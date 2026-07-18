@@ -259,6 +259,14 @@ def import_torchreid_models(root: Path, extra_site_packages: Path | None = None)
         if not extra_site_packages.is_dir():
             raise FileNotFoundError(f"extra site-packages not found: {extra_site_packages}")
         site.addsitedir(str(extra_site_packages))
+    # torchreid still imports the removed matplotlib.cm.get_cmap API during
+    # package initialisation. Keep this scoped compatibility bridge identical
+    # to the existing KPR extractor so model loading survives newer matplotlib.
+    import matplotlib
+    import matplotlib.cm
+
+    if not hasattr(matplotlib.cm, "get_cmap"):
+        matplotlib.cm.get_cmap = matplotlib.colormaps.get_cmap
     sys.path.insert(0, str(root))
     from torchreid import models  # pylint: disable=import-outside-toplevel
 
