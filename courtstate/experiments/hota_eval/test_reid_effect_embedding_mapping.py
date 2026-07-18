@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from attach_reid_embeddings_to_tracklets import attach
 from extract_reid_osnet_checkpoint_embeddings import (
+    appearance_eligible_keys,
     coverage_stats,
     prepare_rows,
     validate_quality_contract,
@@ -55,9 +56,9 @@ def t_attach_rejects_unmapped_embedding() -> None:
 
 def t_coverage_uses_inside_player_tracklets_only() -> None:
     tracklets = [
-        {"shot_id": 1, "tracklet_id": 7, "cls": "player", "court_region": "inside"},
-        {"shot_id": 1, "tracklet_id": 8, "cls": "player", "court_region": "inside"},
-        {"shot_id": 1, "tracklet_id": 9, "cls": "player", "court_region": "outside"},
+        {"frame_idx": 1, "shot_id": 1, "tracklet_id": 7, "cls": "player", "court_region": "inside"},
+        {"frame_idx": 1, "shot_id": 1, "tracklet_id": 8, "cls": "player", "court_region": "inside"},
+        {"frame_idx": 1, "shot_id": 1, "tracklet_id": 9, "cls": "player", "court_region": "outside"},
     ]
     prepared = [{"tracklet_key": "1:7"}]
     stats = coverage_stats(tracklets, prepared)
@@ -65,6 +66,39 @@ def t_coverage_uses_inside_player_tracklets_only() -> None:
     assert stats["covered_tracklets"] == 1
     assert stats["coverage"] == 0.5
     assert stats["missing_tracklet_keys"] == ["1:8"]
+
+
+def t_r81_eligibility_requires_distinct_inside_observations() -> None:
+    tracklets = []
+    for frame in range(5):
+        tracklets.append(
+            {"frame_idx": frame, "shot_id": 1, "tracklet_id": 7, "cls": "player", "court_region": "inside"}
+        )
+    for frame in range(4):
+        tracklets.append(
+            {"frame_idx": frame, "shot_id": 1, "tracklet_id": 8, "cls": "player", "court_region": "inside"}
+        )
+    tracklets.append(
+        {"frame_idx": 99, "shot_id": 1, "tracklet_id": 7, "cls": "player", "court_region": "outside"}
+    )
+    assert appearance_eligible_keys(tracklets, 5) == {"1:7"}
+    stats = coverage_stats(tracklets, [{"tracklet_key": "1:7"}], 5)
+    assert stats == {
+        "eligible_tracklets": 1,
+        "covered_tracklets": 1,
+        "coverage": 1.0,
+        "missing_tracklet_keys": [],
+        "min_inside_observations": 5,
+    }
+
+
+def t_r81_invalid_observation_threshold_is_rejected() -> None:
+    try:
+        appearance_eligible_keys([], 0)
+    except ValueError as error:
+        assert "positive" in str(error)
+    else:
+        raise AssertionError("zero-observation eligibility was accepted")
 
 
 def t_prepare_rows_uses_source_tracklet_id() -> None:

@@ -146,3 +146,26 @@ raw bbox crops or changing the frozen appearance model.
 - Rerun all three clips with the same SAM weights and crop geometry. ReID A/B
   remains blocked unless at least 95% of eligible tracklets have one or more
   clean, unambiguously mapped masked crops.
+
+## R8.1 reliable-prototype eligibility
+
+R8.1 is a new, separately reported screening contract; it does not revise the
+failed R8 49/54 result. The existing association code had already frozen five
+observations as the minimum length for reliable team evidence before the R8
+coverage failures were inspected. R8.1 applies the same minimum to appearance
+prototype eligibility.
+
+- A player tracklet is appearance-eligible only when it has at least five
+  distinct `court_region=inside` frame observations. Outside and duplicate
+  frames never count.
+- The threshold is opt-in (`--min-inside-observations 5`); the R8/default
+  value remains one.
+- Clean samples belonging to shorter tracklets are ignored rather than
+  extracted. Identity GT, removed-ID lists and TrackEval metrics are not read
+  when constructing the eligible set.
+- Missing appearance for an eligible tracklet still falls back exactly to the
+  motion/team/court baseline. The 95% gate and all crop-quality thresholds are
+  unchanged.
+- Freeze the eligibility code and tests before computing the R8.1 coverage.
+  If it passes, A3 extraction and association A/B may proceed, but results must
+  be labelled R8.1 and cannot retroactively promote the original R8 contract.

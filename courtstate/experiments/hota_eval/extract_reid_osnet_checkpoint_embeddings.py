@@ -22,6 +22,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--no-amp", action="store_true")
+    parser.add_argument(
+        "--min-inside-observations",
+        type=int,
+        default=1,
+        help="Opt-in R8.1 eligibility threshold; R8 default remains one inside observation.",
+    )
     return parser.parse_args()
 
 
@@ -76,12 +82,21 @@ def prepare_rows(dataset: Path, quality_rows: list[dict]) -> list[dict]:
     return sorted(prepared, key=lambda row: (row["frame_idx"], row["shot_id"], row["source_tracklet_id"]))
 
 
-def coverage_stats(tracklets: list[dict], prepared: list[dict]) -> dict:
-    eligible_keys = {
-        tracklet_key(row)
-        for row in tracklets
-        if row.get("cls", "player") == "player" and row.get("court_region") == "inside"
-    }
+def appearance_eligible_keys(tracklets: list[dict], min_inside_observations: int = 1) -> set[str]:
+    if min_inside_observations < 1:
+        raise ValueError("min_inside_observations must be positive")
+    inside_frames: dict[str, set[int]] = {}
+    for row in tracklets:
+        if row.get("cls", "player") != "player" or row.get("court_region") != "inside":
+            continue
+        inside_frames.setdefault(tracklet_key(row), set()).add(int(row["frame_idx"]))
+    return {key for key, frames in inside_frames.items() if len(frames) >= min_inside_observations}
+
+
+def coverage_stats(
+    tracklets: list[dict], prepared: list[dict], min_inside_observations: int = 1
+) -> dict:
+    eligible_keys = appearance_eligible_keys(tracklets, min_inside_observations)
     covered_keys = {str(row["tracklet_key"]) for row in prepared}
     unexpected = covered_keys - eligible_keys
     if unexpected:
@@ -93,6 +108,7 @@ def coverage_stats(tracklets: list[dict], prepared: list[dict]) -> dict:
         "covered_tracklets": covered,
         "coverage": covered / eligible if eligible else 0.0,
         "missing_tracklet_keys": sorted(eligible_keys - covered_keys),
+        "min_inside_observations": min_inside_observations,
     }
 
 
@@ -100,6 +116,8 @@ def main() -> int:
     args = parse_args()
     if args.workers < 0 or args.workers > 4:
         raise ValueError("--workers must be between 0 and 4")
+    if args.min_inside_observations < 1:
+        raise ValueError("--min-inside-observations must be positive")
     if args.output_dir.exists() and any(args.output_dir.iterdir()):
         raise FileExistsError(f"refusing to overwrite non-empty output: {args.output_dir}")
     for path in (
@@ -126,8 +144,11 @@ def main() -> int:
 
     quality_rows = read_jsonl(args.quality)
     validate_quality_contract(read_jsonl(args.dataset / "samples.jsonl"), quality_rows)
+    tracklet_rows = read_jsonl(args.tracklets)
     prepared = prepare_rows(args.dataset, quality_rows)
-    coverage = coverage_stats(read_jsonl(args.tracklets), prepared)
+    eligible_keys = appearance_eligible_keys(tracklet_rows, args.min_inside_observations)
+    prepared = [row for row in prepared if str(row["tracklet_key"]) in eligible_keys]
+    coverage = coverage_stats(tracklet_rows, prepared, args.min_inside_observations)
     if not prepared:
         raise RuntimeError("no quality-gated masked crops are eligible for extraction")
 
@@ -217,6 +238,7 @@ def main() -> int:
             "device": args.device,
             "workers": args.workers,
             "amp": device.type == "cuda" and not args.no_amp,
+            "min_inside_observations": args.min_inside_observations,
         },
     }
     (args.output_dir / "manifest.json").write_text(
