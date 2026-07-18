@@ -155,6 +155,38 @@ three games, `edge_evidence.jsonl`, `tracks_global.jsonl`, `qa_queue.jsonl`, and
 edge-evidence checksums remained exactly the six values recorded above; no
 nondeterministic drift was found.
 
+## License audit
+
+The license gate is not cleared and currently blocks production promotion:
+
+- No top-level `LICENSE`, `COPYING`, or `NOTICE` artifact was found in the
+  current repository. Internal ownership may exist, but it is not auditable from
+  the frozen repository and therefore needs an explicit owner/license record.
+- The A3 run manifest binds training manifest
+  `training-manifest-41b1c92` at SHA-256
+  `ec5d5050a7675641e2b4b0d40ae4e76e56d98e3ae764897549b09dc6c44eb3e2`.
+  That training manifest explicitly declares `data_license` as
+  `internal-evaluation-only`, which does not authorize production promotion.
+- A3 training imported OSNet from `/home/d0ng/kpr` at Git commit
+  `e3e6ee2ffb74fd86a39518ce9a25ff91fbd973fa`. That checkout carries
+  Hippocratic License 3.0 (license-file SHA-256
+  `67bddcd8fa213e00543728ba9aa3e3b23ee96d67cf33f67d05f22339b8e9cb28`),
+  whose use and distribution conditions require project-specific legal review.
+  The later MIT-licensed inference mirror does not replace the training-code
+  provenance.
+- The ImageNet initialization is checksum-bound at
+  `fe2d63f9157c28a4a8d8ca29bec12d5b2988ac0346d712025789ea9174968e79`
+  and maps to the Torchreid OSNet x1.0 download URL, but no weight-specific
+  model card or license artifact was found locally.
+- The A3 checkpoint itself is bound at
+  `59a05f4351f9b6ef7616914a0f7aa470949f449b800920b88c6401352731c95e`
+  and has no standalone license record. Its promotability therefore inherits
+  the unresolved training-data, training-code, and initialization-weight gates.
+
+This is an engineering license audit, not legal advice. Until the data use is
+broadened in writing and code/weight obligations are cleared, appearance stays
+evaluation-only and production remains on A.
+
 ## Recoveries and non-results
 
 - EasyTier itself remained running, but the OpenWrt peer repeatedly added and
