@@ -26,6 +26,13 @@
    events when enough events exist.
 7. Record Go, Conditional Go or No-Go. Do not modify production defaults unless
    R8 passes and the R7 license blocker is separately cleared.
+8. Run the motion/category fallback after the appearance coverage No-Go.
+   - Replay fixed detections with OccluBoost `per_class` off/on and ReID off.
+   - Verify zero cross-class raw-ID continuity and deterministic reruns.
+   - Add synthetic court-Kalman covariance/gating tests, then compare the
+     existing constant-velocity association against the Kalman candidate.
+   - Report per-clip metrics separately; do not use combined metrics for a
+     promotion decision and do not change production defaults.
 
 ## Validation commands
 

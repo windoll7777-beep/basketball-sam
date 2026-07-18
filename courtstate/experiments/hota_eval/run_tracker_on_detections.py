@@ -10,6 +10,8 @@ Env:
   TRACKER         occluboost | botsort | boosttrack | hybridsort | ocsort ...
   TRACK_MAX_FRAMES 0=all
   TRACK_REID      0/1
+  TRACK_PER_CLASS 0/1, isolate tracker state by detector class, default 0
+  TRACK_NR_CLASSES detector class count, default derived from CLS_TO_ID
   TRACK_FRAME_RATE video fps override
 """
 from __future__ import annotations
@@ -29,6 +31,12 @@ sys.path.insert(0, str(CONSUMERS))
 
 from rfdetr_botsort_run import CLASS_NAMES  # noqa: E402
 from tracks_writer import TrackRecord, write_track_record  # noqa: E402
+
+
+def class_tracking_kwargs(per_class: bool, nr_classes: int) -> dict[str, object]:
+    if nr_classes < 1:
+        raise ValueError("TRACK_NR_CLASSES must be positive")
+    return {"per_class": per_class, "nr_classes": nr_classes}
 
 
 def load_tracker(frame_rate: float):
@@ -53,13 +61,19 @@ def load_tracker(frame_rate: float):
     if cls is None:
         raise RuntimeError(f"unknown tracker {name!r}; available={list(table.keys())}")
     use_reid = os.environ.get("TRACK_REID", "0") in ("1", "true", "True")
+    per_class = os.environ.get("TRACK_PER_CLASS", "0") in ("1", "true", "True")
+    nr_classes = int(os.environ.get("TRACK_NR_CLASSES", str(max(CLS_TO_ID.values()) + 1)))
     reid_model = None
     if use_reid:
         from boxmot.reid.core.reid import ReID  # type: ignore
         dev = os.environ.get("VISION_DEVICE", "0")
         reid_name = os.environ.get("VISION_REID_MODEL", "osnet_x1_0_msmt17.pt")
         reid_model = ReID(reid_name, device=dev, half=True).model
-    kwargs: dict[str, object] = {"reid_model": reid_model, "frame_rate": int(frame_rate) if frame_rate else 30}
+    kwargs: dict[str, object] = {
+        "reid_model": reid_model,
+        "frame_rate": int(frame_rate) if frame_rate else 30,
+        **class_tracking_kwargs(per_class, nr_classes),
+    }
     if use_reid:
         kwargs["with_reid"] = True
     if name == "occluboost":
@@ -76,9 +90,14 @@ def load_tracker(frame_rate: float):
         kwargs["lambda_emb_multiplier"] = float(os.environ.get("VISION_LAMBDA_EMB", "1.5"))
         kwargs["asso_func"] = os.environ.get("VISION_ASSO_FUNC", "iou")
     try:
-        return cls(**kwargs)
-    except TypeError:
-        return cls(reid_model=reid_model, with_reid=use_reid)
+        tracker = cls(**kwargs)
+    except TypeError as error:
+        if per_class:
+            raise RuntimeError("selected tracker does not support required per-class isolation") from error
+        tracker = cls(reid_model=reid_model, with_reid=use_reid)
+    if bool(getattr(tracker, "per_class", False)) != per_class:
+        raise RuntimeError(f"tracker per_class state mismatch: requested={per_class}")
+    return tracker
 
 DET = Path(os.environ.get("TRACK_DET", "/tmp/cba_tracking_cycle/detections/clip1_detections.jsonl"))
 VIDEO = Path(os.environ.get("TRACK_VIDEO", "courtstate/experiments/hota_eval/clip1_clip_clean.mp4"))

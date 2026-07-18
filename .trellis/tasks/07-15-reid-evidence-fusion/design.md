@@ -96,3 +96,24 @@ recall loss above two points and zero cross-team hard conflicts.
 The current fixed identity GT covers 300 frames, not 500 frames or three games.
 Passing R8 is only a screening result. R9 still requires a separately frozen
 500-frame identity GT, a long continuous segment, and at least three games.
+
+## Motion/category fallback experiment
+
+The masked-crop coverage No-Go blocks the frozen appearance A/B, but it does
+not block an evaluation-only motion/category experiment on the same fixed
+detections and GT.
+
+- Add opt-in BoxMOT `per_class=True` tracking with the explicit detector class
+  count. The default remains off until fixed-GT evidence supports promotion.
+- Compare identical detections and OccluBoost parameters with only class
+  separation changed. ReID remains disabled for this A/B.
+- Add an offline court-coordinate Kalman candidate model with state
+  `[x, y, vx, vy]`, covariance propagation and Mahalanobis gating. It may rank
+  or reject short-gap candidates but may not bypass time, team, overlap or
+  velocity hard constraints.
+- Missing court measurements fall back exactly to the existing pixel-motion
+  baseline. Long gaps remain uncertain instead of being force-predicted.
+- Freeze process noise, measurement noise and the chi-square gate using
+  synthetic tests before opening TrackEval metrics.
+- Keep all changes evaluation-only. Production tracker construction and
+  defaults are unchanged in this experiment.
