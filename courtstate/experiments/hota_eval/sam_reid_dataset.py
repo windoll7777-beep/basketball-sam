@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--start-frame", required=True, type=int)
     parser.add_argument("--frames", type=int, default=100)
+    parser.add_argument("--frame-key", choices=("frame_idx", "clip_frame"), default="frame_idx")
     parser.add_argument("--sam-config", default="sam2_hiera_b+.yaml")
     parser.add_argument("--sam-weights", required=True, type=Path)
     parser.add_argument("--device", default="cuda")
@@ -48,14 +49,16 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def load_rows(path: Path, start: int, end: int) -> dict[int, list[dict]]:
+def load_rows(path: Path, start: int, end: int, frame_key: str = "frame_idx") -> dict[int, list[dict]]:
+    if frame_key not in {"frame_idx", "clip_frame"}:
+        raise ValueError(f"unsupported frame key: {frame_key}")
     rows: dict[int, list[dict]] = defaultdict(list)
     with path.open() as source:
         for line in source:
             row = json.loads(line)
-            frame_idx = int(row["frame_idx"])
-            if start <= frame_idx < end and row.get("cls", "player") == "player":
-                rows[frame_idx].append(row)
+            video_frame_idx = int(row[frame_key])
+            if start <= video_frame_idx < end and row.get("cls", "player") == "player":
+                rows[video_frame_idx].append(row)
     return rows
 
 
@@ -154,7 +157,7 @@ def main() -> int:
     if not args.video.exists() or not args.tracklets.exists() or not args.sam_weights.exists():
         raise FileNotFoundError("video, tracklets, or SAM weights missing")
     end_frame = args.start_frame + args.frames
-    rows_by_frame = load_rows(args.tracklets, args.start_frame, end_frame)
+    rows_by_frame = load_rows(args.tracklets, args.start_frame, end_frame, args.frame_key)
     allowed_court_regions = {value.strip() for value in args.allowed_court_regions.split(",") if value.strip()}
     args.output.mkdir(parents=True, exist_ok=True)
 
@@ -172,14 +175,14 @@ def main() -> int:
     samples: list[dict] = []
     rejected = Counter()
     detections = 0
-    for frame_idx in range(args.start_frame, end_frame):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+    for video_frame_idx in range(args.start_frame, end_frame):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, video_frame_idx)
         ok, frame = cap.read()
         if not ok:
-            rejected["frame_read"] += len(rows_by_frame.get(frame_idx, []))
+            rejected["frame_read"] += len(rows_by_frame.get(video_frame_idx, []))
             continue
         height, width = frame.shape[:2]
-        frame_rows = rows_by_frame.get(frame_idx, [])
+        frame_rows = rows_by_frame.get(video_frame_idx, [])
         if not frame_rows:
             continue
         predictor.set_image(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
@@ -210,7 +213,8 @@ def main() -> int:
 
             shot_id = int(row.get("shot_id", 0))
             tracklet_id = int(row.get("tracklet_id", row.get("obj_id")))
-            sample_id = f"f{frame_idx:06d}_s{shot_id:03d}_t{tracklet_id:04d}"
+            source_frame_idx = int(row["frame_idx"])
+            sample_id = f"f{source_frame_idx:06d}_s{shot_id:03d}_t{tracklet_id:04d}"
             relative_dir = Path(f"samples/{sample_id}")
             bbox_crop = frame[y1:y2, x1:x2]
             masked_crop = np.zeros_like(bbox_crop)
@@ -236,7 +240,8 @@ def main() -> int:
             samples.append(
                 {
                     "sample_id": sample_id,
-                    "frame_idx": frame_idx,
+                    "frame_idx": source_frame_idx,
+                    "video_frame_idx": video_frame_idx,
                     "shot_id": shot_id,
                     "source_tracklet_id": tracklet_id,
                     "sam_object_id": sample_id,
@@ -252,8 +257,12 @@ def main() -> int:
                     **paths,
                 }
             )
-        if (frame_idx - args.start_frame + 1) % 10 == 0:
-            print(f"frame {frame_idx} samples={len(samples)} rejected={sum(rejected.values())}", flush=True)
+        if (video_frame_idx - args.start_frame + 1) % 10 == 0:
+            print(
+                f"video_frame {video_frame_idx} samples={len(samples)} "
+                f"rejected={sum(rejected.values())}",
+                flush=True,
+            )
     cap.release()
 
     scores_by_group: dict[str, list[float]] = defaultdict(list)
