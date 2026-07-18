@@ -57,12 +57,21 @@ elif [ "$TYPE" = "video" ]; then
     -F "file_type=mp4" -F "file_name=video.mp4" -F "file=@$SEND")
   FILE_KEY=$(echo "$RESP" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['data']['file_key'] if d.get('code')==0 else '')" 2>/dev/null)
   [ -z "$FILE_KEY" ] && { echo "upload failed: $RESP" >&2; exit 1; }
-  # 发 video 消息（飞书要求 video msg 带 file_key + image_key；image_key 可缺，试 file key 两次）
+  # video 消息还必须带封面 image_key；仅 file_key 会被飞书拒绝。
+  COVER="/tmp/_feishu_video_cover.jpg"
+  ffmpeg -y -ss 0 -i "$SEND" -frames:v 1 -q:v 3 "$COVER" >/dev/null 2>&1
+  [ -s "$COVER" ] || { echo "video cover generation failed" >&2; exit 1; }
+  RESP=$(curl -s --http1.1 -m 30 -X POST "$DOMAIN/open-apis/im/v1/images" \
+    -H "Authorization: Bearer $TOKEN" \
+    -F "image_type=message" -F "image=@$COVER")
+  IMG_KEY=$(echo "$RESP" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['data']['image_key'] if d.get('code')==0 else '')" 2>/dev/null)
+  [ -z "$IMG_KEY" ] && { echo "cover upload failed: $RESP" >&2; exit 1; }
   CODE=$(curl -s --http1.1 -m 20 -X POST "$DOMAIN/open-apis/im/v1/messages?receive_id_type=chat_id" \
     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-    -d "{\"receive_id\":\"$FEISHU_HOME_CHANNEL\",\"msg_type\":\"video\",\"content\":\"{\\\"file_key\\\":\\\"$FILE_KEY\\\"}\"}" \
+    -d "{\"receive_id\":\"$FEISHU_HOME_CHANNEL\",\"msg_type\":\"media\",\"content\":\"{\\\"file_key\\\":\\\"$FILE_KEY\\\",\\\"image_key\\\":\\\"$IMG_KEY\\\"}\"}" \
     | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('code',1))" 2>/dev/null)
   echo "video sent (code=$CODE) key=$FILE_KEY"
+  [ "$CODE" = "0" ] || exit 1
 elif [ "$TYPE" = "text" ]; then
   CODE=$(curl -s --http1.1 -m 10 -X POST "$DOMAIN/open-apis/im/v1/messages?receive_id_type=chat_id" \
     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
