@@ -23,10 +23,9 @@ Root:
 `/home/d0ng/basketball-artifacts/reid-production-r9/8e6c0d5/regression/historical-500`
 
 - The frozen source video and detections passed the dataset-manifest contract.
-- This regression completed after the first Game B/C prediction pass, so the
-  predeclared historical-then-held-out execution-order item remains unchecked.
-  The frozen B/C inputs were not changed; the next deterministic rerun must use
-  the declared Game A, B, C order.
+- This regression completed after the first exploratory Game B/C prediction
+  pass. The two canonical deterministic reruns then used the declared Game A,
+  B, C order; the frozen inputs did not change.
 - Replaying the current tracker from those detections produced 4,414 rows,
   SHA-256
   `603909cd3ea44eabd8fec31b6113968be2875df291f4fde8aebc179238be2a4a`.
@@ -146,6 +145,15 @@ The builder validates video, normalized tracklet, quality, and A/B evidence
 checksums; replays normalization from the bound raw input; validates A/B pair
 sets, direction, and frozen invariants; verifies cross-shot reset evidence before
 excluding it from sampling; and namespaces browser labels by binding SHA.
+
+## Three-run determinism
+
+Two additional association runs were executed serially in Game A, Game B, Game
+C order with the same frozen inputs and parameters. For A and B variants of all
+three games, `edge_evidence.jsonl`, `tracks_global.jsonl`, `qa_queue.jsonl`, and
+`tracks_associated.jsonl` were byte-identical to the first recorded result. The
+edge-evidence checksums remained exactly the six values recorded above; no
+nondeterministic drift was found.
 
 ## Recoveries and non-results
 

@@ -49,11 +49,11 @@
 
 ## 5. 打开 held-out A/B
 
-- [ ] 先跑完整历史 500 帧 regression，再按 Game B、Game C 顺序跑 held-out。
+- [x] 先跑完整历史 500 帧 regression，再按 Game B、Game C 顺序跑 held-out。
 - [ ] 每场独立算 HOTA、AssA、IDF1、IDsw、pair 指标、false/missed merge、
   coverage 和 QA 成本；combined 只作 diagnostic。
 - [ ] 与冻结 A 比较父任务 gate，并逐项核查跨队冲突、recall、失败事件。
-- [ ] 完整 A/B 再运行两次，形成三次确定性证据；不一致则停止判定并定位。
+- [x] 完整 A/B 再运行两次，形成三次确定性证据；不一致则停止判定并定位。
 
 ## 6. 成本、许可证与结论
 
