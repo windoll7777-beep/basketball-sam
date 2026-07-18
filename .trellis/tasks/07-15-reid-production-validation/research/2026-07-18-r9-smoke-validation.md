@@ -74,7 +74,10 @@ The precomputed structural scan had the most eligible non-overlapping pairs in
 - 858 immutable player rows and 24 tracklets.
 - 606 SAM-valid samples and 480 clean quality-gated embeddings.
 - Prototype coverage 10/11; missing `2:17` remained frozen.
-- 276 audited pair records, 35 allowed edges and 17 cross-team hard rejects.
+- 276 audited pair records and 35 allowed edges.
+- 90 pairs had reliable, different team assignments; all 90 were rejected.
+  Seventeen reached the team gate and were explicitly marked `cross_team`; the
+  others were already rejected by an earlier hard gate such as time order.
 - One allowed edge with appearance available: `2:1 -> 2:21`.
 - Appearance cosine `0.7294305300891151`.
 - Appearance cost `0.08117084097326548`.
@@ -83,7 +86,7 @@ The precomputed structural scan had the most eligible non-overlapping pairs in
 - A and B both kept the edge `accepted`; there were no decision changes.
 - The other 34 allowed edges lacked a legal appearance endpoint and matched A
   exactly.
-- Cross-team allowed edges: zero.
+- Reliable cross-team allowed edges: zero.
 - A/B associated track rows were semantically identical after excluding feature
   payload fields.
 
