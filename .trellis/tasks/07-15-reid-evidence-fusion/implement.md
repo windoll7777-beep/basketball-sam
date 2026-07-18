@@ -43,6 +43,11 @@ clean coverage to 49/54 (90.7%) but still misses the frozen 95% gate, so A3
 identity A/B remains blocked. See
 `research/2026-07-18-r8-coverage-recovery.md`.
 
+R8.1 result: completed on 2026-07-18 under a separately versioned five-inside-
+observation reliable-prototype contract. Coverage passes at 46/47 (97.87%) and
+A3 prevents one incorrect clip2 merge, but gains remain below promotion
+threshold. See `research/2026-07-18-r81-a3-ab.md`.
+
 ## Validation commands
 
 - Association synthetic tests, including hard constraints and missing-feature
