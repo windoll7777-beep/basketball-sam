@@ -32,11 +32,11 @@
 
 - [ ] 复用历史 500 帧的 checksum-matched detections/tracklets；任何 checksum
   不一致都重新生成，绝不混用。
-- [ ] Game B/C 顺序生成相同 detector/tracker 输入，A/B 共享不可变 boxes 和
+- [x] Game B/C 顺序生成相同 detector/tracker 输入，A/B 共享不可变 boxes 和
   tracklets。
-- [ ] 生成候选 edge evidence、accepted/uncertain/rejected 队列和盲审页面；
+- [x] 生成候选 edge evidence、accepted/uncertain/rejected 队列和盲审页面；
   页面不显示 A/B 决策。
-- [ ] 保存 before/after overlay 和高风险事件短视频。
+- [x] 保存 before/after overlay 和高风险事件短视频。
 
 ## 4. 冻结人工 GT
 
