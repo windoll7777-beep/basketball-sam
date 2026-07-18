@@ -30,7 +30,7 @@
 
 ## 3. 生成预测与审核材料
 
-- [ ] 复用历史 500 帧的 checksum-matched detections/tracklets；任何 checksum
+- [x] 复用历史 500 帧的 checksum-matched detections/tracklets；任何 checksum
   不一致都重新生成，绝不混用。
 - [x] Game B/C 顺序生成相同 detector/tracker 输入，A/B 共享不可变 boxes 和
   tracklets。

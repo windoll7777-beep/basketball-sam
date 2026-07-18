@@ -17,6 +17,50 @@ accuracy metrics remain unopened.
 - A/B used the same frozen boxes, tracklets, team assignments, court coordinates,
   and time-normalized gap limits. Appearance was the only enabled difference.
 
+## Game A: historical 500-frame regression
+
+Root:
+`/home/d0ng/basketball-artifacts/reid-production-r9/8e6c0d5/regression/historical-500`
+
+- The frozen source video and detections passed the dataset-manifest contract.
+- This regression completed after the first Game B/C prediction pass, so the
+  predeclared historical-then-held-out execution-order item remains unchecked.
+  The frozen B/C inputs were not changed; the next deterministic rerun must use
+  the declared Game A, B, C order.
+- Replaying the current tracker from those detections produced 4,414 rows,
+  SHA-256
+  `603909cd3ea44eabd8fec31b6113968be2875df291f4fde8aebc179238be2a4a`.
+  The historical tracklet artifact had 4,337 rows and a different checksum, so
+  it and every dependent historical team/court/appearance artifact were rejected
+  rather than mixed with the current run.
+- The replacement chain regenerated 4,414 team rows and 4,414 court rows. Court
+  projection marked 2,789 rows inside and 1,625 outside without dropping rows.
+- SAM yielded 2,787 valid samples. The quality gate retained 1,810 clean samples
+  and froze appearance on 977; embeddings covered 28 of 32 eligible tracklets
+  and attached to 1,810 rows.
+- The association input contained 45 tracklets in one shot. A produced 90 allowed
+  edges, 38 global IDs, 17 accepted tracklets, and 28 uncertain tracklets. B
+  produced the same 90 allowed edges, 39 global IDs, 16 accepted tracklets, and
+  29 uncertain tracklets. At edge level A had 7 accepted and 3 uncertain
+  decisions; B had 6 accepted and 4 uncertain decisions.
+- A/B pair sets were byte-equivalent after projection to tracklet keys. Frozen
+  invariant drift and hard-rejection bypass were both zero. Appearance was
+  available on 27 edge records.
+- One decision changed: `1:19 -> 1:30`, accepted to uncertain. Motion/court cost
+  stayed `0.196414`; appearance cosine `0.212454` added cost `0.236264`, reducing
+  the right margin below threshold. This is a conservative split, not a hard-gate
+  bypass.
+- A edge evidence SHA-256:
+  `0bb270c5c6ee8edc65eba5e90afc8b6c4afdbcc98c49c55575866a92f007f38b`.
+- B edge evidence SHA-256:
+  `e8ab2cc24a9c3e9620fbab821d61fc36f0daab97c80db5dd872237bfabdd2fd7`.
+- The full A/B overlays contain all 500 frames and 4,414 boxes. Their SHA-256
+  values are `8f70c7412df23a1013435ef21f738c5ed970ec4067f913712ff4d5177d50c032`
+  and `f421f5ffd5b9d376028e034d6bf5d41ff9d96f13bbd095cb4608fdf0e88e0513`.
+- A 3.2-second left-A/right-B clip covers the only changed edge:
+  `event-1_19-to-1_30-left-a-right-b.mp4`, SHA-256
+  `141185c6be89d1a161ad417c13eaccb63d1bad62daab1f6f8f0c57c69f6b7c08`.
+
 ## Game B: cba-test1
 
 Root:
