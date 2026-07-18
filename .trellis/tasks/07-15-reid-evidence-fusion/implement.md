@@ -38,6 +38,11 @@ Result: completed on 2026-07-18. Both strict per-class tracking and the frozen
 court-Kalman candidate are No-Go on the three fixed clips; see
 `research/2026-07-18-motion-category-fallback.md`.
 
+Coverage recovery result: completed on 2026-07-18. Mask-aware overlap improves
+clean coverage to 49/54 (90.7%) but still misses the frozen 95% gate, so A3
+identity A/B remains blocked. See
+`research/2026-07-18-r8-coverage-recovery.md`.
+
 ## Validation commands
 
 - Association synthetic tests, including hard constraints and missing-feature
