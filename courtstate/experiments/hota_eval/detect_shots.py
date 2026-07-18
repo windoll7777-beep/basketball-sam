@@ -86,9 +86,9 @@ def merge_adjacent(shots: list[dict]) -> list[dict]:
     for sh in shots:
         if merged and merged[-1]["kind"] == sh["kind"]:
             last = merged[-1]
-            last["end_frame"] = sh["end_frame"]
             n1 = last["end_frame"] - last["start_frame"] + 1
             n2 = sh["end_frame"] - sh["start_frame"] + 1
+            last["end_frame"] = sh["end_frame"]
             last["player_mean"] = round(
                 (last["player_mean"] * n1 + sh["player_mean"] * n2) / (n1 + n2), 2
             )
@@ -107,7 +107,9 @@ def main() -> int:
 
     scenes = detect_scenes(VIDEO)
     from scenedetect import open_video  # noqa
-    n_frames = open_video(str(VIDEO)).duration.get_frames()
+    video = open_video(str(VIDEO))
+    n_frames = video.duration.get_frames()
+    fps = float(video.frame_rate)
     player_by_frame = player_counts(DETECTIONS, n_frames)
     shots = classify(scenes, player_by_frame)
     merged = merge_adjacent(shots)
@@ -120,7 +122,7 @@ def main() -> int:
     print(f"scenes={len(scenes)} merged_shots={len(merged)} -> {OUT}", flush=True)
     for sh in merged:
         print(f"  shot{sh['shot_id']} f{sh['start_frame']}-{sh['end_frame']} "
-              f"({sh['start_frame']/25:.1f}-{sh['end_frame']/25:.1f}s) {sh['kind']} "
+              f"({sh['start_frame']/fps:.1f}-{sh['end_frame']/fps:.1f}s) {sh['kind']} "
               f"player_mean={sh['player_mean']}", flush=True)
     return 0
 
