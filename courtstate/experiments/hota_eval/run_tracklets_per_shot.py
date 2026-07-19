@@ -41,6 +41,7 @@ DETECTIONS = Path(os.environ.get("TS_DETECTIONS", "/tmp/cba_c/det/cba_test3_dete
 SHOTS = Path(os.environ.get("TS_SHOTS", "/tmp/cba_c/shots.jsonl"))
 OUT = Path(os.environ.get("TS_OUT", "/tmp/cba_c/tracklets.jsonl"))
 TRACKER_NAME = os.environ.get("TS_TRACKER", "occluboost")
+REID_ENABLED = os.environ.get("TS_REID", "0") in ("1", "true", "True")
 FRAME_START = int(os.environ.get("TS_FRAME_START", "0"))
 FRAME_END = int(os.environ.get("TS_FRAME_END", str(2**31 - 1)))
 
@@ -57,11 +58,16 @@ def intersect_shot_range(shot: dict, frame_start: int, frame_end: int) -> tuple[
     return (start, end) if start <= end else None
 
 
-def new_tracker(name: str, fps: float):
+def tracker_environment(name: str, reid_enabled: bool) -> dict[str, str]:
+    """Translate per-shot runner settings to the shared tracker contract."""
+    return {"TRACKER": name, "TRACK_REID": "1" if reid_enabled else "0"}
+
+
+def new_tracker(name: str, fps: float, reid_enabled: bool) -> object:
     """每个 shot 新建 tracker 实例，确保 online ID 重置。"""
     # 复用 run_tracker_on_detections 的 load_tracker（读 TRACKER env）
     from run_tracker_on_detections import load_tracker
-    os.environ["TRACKER"] = name
+    os.environ.update(tracker_environment(name, reid_enabled))
     return load_tracker(fps)
 
 
@@ -110,7 +116,7 @@ def main() -> int:
             start, end = selected_range
             # 定位到 start 帧
             cap.set(cv2.CAP_PROP_POS_FRAMES, start)
-            tracker = new_tracker(TRACKER_NAME, fps)
+            tracker = new_tracker(TRACKER_NAME, fps, REID_ENABLED)
             ids = ShotIdSpace()
             for frame_idx in range(start, end + 1):
                 ok, frame = cap.read()

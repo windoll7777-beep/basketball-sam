@@ -9,7 +9,7 @@ sys.modules.setdefault("cv2", types.ModuleType("cv2"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from materialize_reid_validation_game import select_game
-from run_tracklets_per_shot import intersect_shot_range
+from run_tracklets_per_shot import intersect_shot_range, tracker_environment
 
 
 def t_select_game_requires_unique_id() -> None:
@@ -37,6 +37,14 @@ def t_invalid_frame_range_is_rejected() -> None:
         assert "invalid" in str(error)
     else:
         raise AssertionError("invalid frame range was accepted")
+
+
+def t_per_shot_reid_setting_reaches_shared_tracker_contract() -> None:
+    assert tracker_environment("occluboost", True) == {
+        "TRACKER": "occluboost",
+        "TRACK_REID": "1",
+    }
+    assert tracker_environment("occluboost", False)["TRACK_REID"] == "0"
 
 
 def main() -> int:
