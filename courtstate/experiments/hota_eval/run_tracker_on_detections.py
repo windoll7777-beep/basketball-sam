@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(CONSUMERS))
 
 from rfdetr_botsort_run import CLASS_NAMES  # noqa: E402
+from bbox_overlap import intersection_over_area  # noqa: E402
 from tracks_writer import TrackRecord, write_track_record  # noqa: E402
 
 
@@ -47,6 +48,39 @@ def occluboost_recovery_switches(environment: Mapping[str, str]) -> dict[str, ob
         "gta_enabled": environment.get("VISION_GTA_ENABLED", "1") in enabled_values,
         "use_second_pass": environment.get("VISION_SECOND_PASS", "1") in enabled_values,
     }
+
+
+def overlap_contaminated_indices(dets: np.ndarray, threshold: float) -> set[int]:
+    """Return same-class detections whose crops contain another detection."""
+    if threshold <= 0:
+        return set()
+    if threshold > 1:
+        raise ValueError("VISION_REID_OVERLAP_IOA must be in (0, 1]")
+    contaminated: set[int] = set()
+    for left_index, left in enumerate(dets):
+        for right_index in range(left_index + 1, len(dets)):
+            right = dets[right_index]
+            if int(left[5]) != int(right[5]):
+                continue
+            left_box = [int(value) for value in left[:4]]
+            right_box = [int(value) for value in right[:4]]
+            if max(
+                intersection_over_area(left_box, right_box),
+                intersection_over_area(right_box, left_box),
+            ) >= threshold:
+                contaminated.update((left_index, right_index))
+    return contaminated
+
+
+def update_tracker(tracker: object, dets: np.ndarray, frame: np.ndarray) -> object:
+    """Freeze appearance on overlapping crops and exclude them from recovery."""
+    threshold = float(os.environ.get("VISION_REID_OVERLAP_IOA", "0"))
+    if threshold <= 0 or not bool(getattr(tracker, "with_reid", False)) or not len(dets):
+        return tracker.update(dets, frame)
+    embeddings = tracker.reid_model.get_features(dets[:, :4], frame)
+    for index in overlap_contaminated_indices(dets, threshold):
+        embeddings[index] = 0
+    return tracker.update(dets, frame, embs=embeddings)
 
 
 def load_tracker(frame_rate: float):
@@ -182,7 +216,7 @@ def main() -> int:
                 break
             dets_list = by_frame.get(frame_idx, [])
             dets = np.array(dets_list, dtype=float) if dets_list else np.empty((0, 6))
-            for trk in tracker.update(dets, frame):
+            for trk in update_tracker(tracker, dets, frame):
                 x1, y1, x2, y2, raw_id, score, cls_id = trk[:7]
                 cls_name = ID_TO_CLS.get(int(cls_id), str(int(cls_id)))
                 oid = ids.get(cls_name, int(raw_id))

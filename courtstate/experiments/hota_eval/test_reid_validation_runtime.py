@@ -5,12 +5,14 @@ import sys
 import types
 from pathlib import Path
 
+import numpy as np
+
 sys.modules.setdefault("cv2", types.ModuleType("cv2"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from materialize_reid_validation_game import select_game
 from run_tracklets_per_shot import intersect_shot_range, tracker_environment
-from run_tracker_on_detections import occluboost_recovery_switches
+from run_tracker_on_detections import occluboost_recovery_switches, overlap_contaminated_indices
 
 
 def t_select_game_requires_unique_id() -> None:
@@ -53,6 +55,23 @@ def t_online_reid_recovery_paths_can_be_ablated_independently() -> None:
         "gta_enabled": True,
         "use_second_pass": True,
     }
+
+
+def t_same_class_overlap_is_marked_as_contaminated() -> None:
+    detections = np.array(
+        [
+            [0, 0, 10, 20, 0.9, 2],
+            [5, 0, 15, 20, 0.9, 2],
+            [5, 0, 15, 20, 0.9, 3],
+        ],
+        dtype=float,
+    )
+    assert overlap_contaminated_indices(detections, 0.25) == {0, 1}
+
+
+def t_overlap_freeze_can_be_disabled() -> None:
+    detections = np.array([[0, 0, 10, 20, 0.9, 2], [0, 0, 10, 20, 0.9, 2]])
+    assert overlap_contaminated_indices(detections, 0) == set()
     assert occluboost_recovery_switches(
         {"VISION_GTA_ENABLED": "0", "VISION_SECOND_PASS": "0"}
     ) == {

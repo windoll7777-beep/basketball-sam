@@ -33,7 +33,7 @@ CONSUMERS = ROOT / "courtstate" / "consumers"
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(CONSUMERS))
 
-from run_tracker_on_detections import load_detections  # noqa: E402
+from run_tracker_on_detections import load_detections, update_tracker  # noqa: E402
 from tracks_writer import TrackRecord  # noqa: E402
 
 VIDEO = Path(os.environ.get("TS_VIDEO", "input_video/cba_test3.mp4"))
@@ -124,7 +124,7 @@ def main() -> int:
                     break
                 dets_list = by_frame.get(frame_idx, [])
                 dets = np.array(dets_list, dtype=float) if dets_list else np.empty((0, 6))
-                for trk in tracker.update(dets, frame):
+                for trk in update_tracker(tracker, dets, frame):
                     x1, y1, x2, y2, raw_id, score, cls_id = trk[:7]
                     from run_tracker_on_detections import ID_TO_CLS
                     cls_name = ID_TO_CLS.get(int(cls_id), str(int(cls_id)))
