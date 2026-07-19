@@ -21,6 +21,7 @@ import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from types import MethodType
 
 import cv2
 import numpy as np
@@ -72,15 +73,59 @@ def overlap_contaminated_indices(dets: np.ndarray, threshold: float) -> set[int]
     return contaminated
 
 
+def contamination_sentinel(shape: tuple[int, ...], slot: int) -> np.ndarray:
+    """Return a finite unit vector that changes across detections and frames."""
+    sentinel = np.zeros(shape, dtype=float)
+    sentinel.flat[slot % sentinel.size] = 1.0
+    return sentinel
+
+
+def install_overlap_update_guard(tracker: object) -> None:
+    """Make the next appearance update skip dirty crops or initialize cleanly."""
+    if bool(getattr(tracker, "_overlap_update_guard_installed", False)):
+        return
+    original_ams_update = tracker._ams_update
+
+    def guarded_ams_update(self: object, track: object, det: np.ndarray) -> None:
+        original_ams_update(track, det)
+        contaminated = int(det[6]) in self._overlap_contaminated_indices
+        if contaminated:
+            def skip_once(emb: np.ndarray, alpha: float = 0.9) -> None:
+                del track.update_emb
+
+            track.update_emb = skip_once
+        elif bool(getattr(track, "_appearance_untrusted", False)):
+            def replace_once(emb: np.ndarray, alpha: float = 0.9) -> None:
+                norm = float(np.linalg.norm(emb))
+                if norm > 0:
+                    track.emb = emb / norm
+                    track._appearance_untrusted = False
+                del track.update_emb
+
+            track.update_emb = replace_once
+
+    tracker._ams_update = MethodType(guarded_ams_update, tracker)
+    tracker._overlap_update_guard_installed = True
+
+
 def update_tracker(tracker: object, dets: np.ndarray, frame: np.ndarray) -> object:
     """Freeze appearance on overlapping crops and exclude them from recovery."""
     threshold = float(os.environ.get("VISION_REID_OVERLAP_IOA", "0"))
     if threshold <= 0 or not bool(getattr(tracker, "with_reid", False)) or not len(dets):
         return tracker.update(dets, frame)
     embeddings = tracker.reid_model.get_features(dets[:, :4], frame)
-    for index in overlap_contaminated_indices(dets, threshold):
-        embeddings[index] = 0
-    return tracker.update(dets, frame, embs=embeddings)
+    contaminated = overlap_contaminated_indices(dets, threshold)
+    frame_slot = (int(getattr(tracker, "frame_count", 0)) + 1) * max(len(dets), 1)
+    for index in contaminated:
+        embeddings[index] = contamination_sentinel(embeddings[index].shape, frame_slot + index)
+    install_overlap_update_guard(tracker)
+    tracker._overlap_contaminated_indices = contaminated
+    existing_tracks = {id(track) for track in tracker.trackers}
+    result = tracker.update(dets, frame, embs=embeddings)
+    for track in tracker.trackers:
+        if id(track) not in existing_tracks and int(track.det_ind) in contaminated:
+            track._appearance_untrusted = True
+    return result
 
 
 def load_tracker(frame_rate: float):

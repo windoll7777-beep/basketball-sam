@@ -12,7 +12,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from materialize_reid_validation_game import select_game
 from run_tracklets_per_shot import intersect_shot_range, tracker_environment
-from run_tracker_on_detections import occluboost_recovery_switches, overlap_contaminated_indices
+from run_tracker_on_detections import (
+    contamination_sentinel,
+    occluboost_recovery_switches,
+    overlap_contaminated_indices,
+)
 
 
 def t_select_game_requires_unique_id() -> None:
@@ -72,6 +76,13 @@ def t_same_class_overlap_is_marked_as_contaminated() -> None:
 def t_overlap_freeze_can_be_disabled() -> None:
     detections = np.array([[0, 0, 10, 20, 0.9, 2], [0, 0, 10, 20, 0.9, 2]])
     assert overlap_contaminated_indices(detections, 0) == set()
+
+
+def t_contamination_sentinel_is_finite_and_nonzero() -> None:
+    sentinel = contamination_sentinel((4,), 5)
+    assert np.isfinite(sentinel).all()
+    assert np.linalg.norm(sentinel) == 1.0
+    assert sentinel.tolist() == [0.0, 1.0, 0.0, 0.0]
     assert occluboost_recovery_switches(
         {"VISION_GTA_ENABLED": "0", "VISION_SECOND_PASS": "0"}
     ) == {
