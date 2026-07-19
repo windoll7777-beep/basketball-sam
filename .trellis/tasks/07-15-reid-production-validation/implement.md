@@ -50,6 +50,15 @@
 ## 5. 打开 held-out A/B
 
 - [x] 先跑完整历史 500 帧 regression，再按 Game B、Game C 顺序跑 held-out。
+- [x] 修复 per-shot runner 只声明 `TS_REID`、却未向 tracker 传播
+  `TRACK_REID` 的执行合同；用日志证明 motion A 为 `with_reid=False`、online
+  ReID B 为 `with_reid=True`。
+- [x] 在历史 500 帧冻结 detections 上做 online ReID A/B，并用只作诊断的
+  overlap-churn proxy 定位“碎片减少但重叠跳号增加”的退化。
+- [ ] 拆分 primary association、IoU recovery、second pass 和 pure-appearance GTA
+  的保守消融；在 identity GT 冻结前不把 proxy 改善写成 IDSW 改善。
+- [ ] 若消融仍显示 prototype 污染，验证 overlap-aware feature freeze 与分离后
+  恢复；未同时降低碎片和跳变 proxy 前保持 online ReID 关闭。
 - [ ] 每场独立算 HOTA、AssA、IDF1、IDsw、pair 指标、false/missed merge、
   coverage 和 QA 成本；combined 只作 diagnostic。
 - [ ] 与冻结 A 比较父任务 gate，并逐项核查跨队冲突、recall、失败事件。

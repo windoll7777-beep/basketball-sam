@@ -201,3 +201,52 @@ evaluation-only and production remains on A.
   package installation was performed.
 - No identity labels were read, and no HOTA/AssA/IDF1/ID-switch or pair-accuracy
   result is claimed here. Those remain blocked on the frozen human review/GT.
+
+## Online overlap recovery root-cause audit
+
+The earlier R9 A/B only changed offline tracklet association. It therefore could
+not repair an ID that had already switched inside one online tracklet. A separate
+execution-contract audit found that `run_tracklets_per_shot.py` documented and
+set `TS_REID`, while the tracker loader actually read `TRACK_REID`; the setting
+was not propagated. Commit `bcded51` makes the per-shot runner set both the
+tracker name and the explicit ReID switch, with a unit test for the environment
+contract.
+
+The repaired runner was then replayed on the same historical 500-frame video,
+detections, and reviewed shot boundary. The experiment root is
+`/home/d0ng/basketball-artifacts/reid-online-occlusion-bcded51/historical-500`.
+The motion-only A log records `with_reid=False`; B records `with_reid=True` and
+loads the existing generic `osnet_x1_0_msmt17.pt` weights. A reproduced the
+authoritative historical tracklet checksum exactly.
+
+The online B result reduced tracklets from 42 to 32, short tracklets under ten
+rows from 13 to 5, and increased median tracklet length from 30 to 84.5 rows.
+This is genuine fragmentation/coverage evidence, but it is not identity
+accuracy. The overlap-churn diagnostic exposed the opposing failure mode:
+
+| diagnostic | motion A | online ReID B |
+|---|---:|---:|
+| rows | 4,337 | 4,598 |
+| crowd-associated starts + ends | 65 | 45 |
+| high-overlap duplicate pairs | 23 | 61 |
+| normalized same-track box jumps | 0 | 73 |
+
+These measurements are deliberately labeled proxies. True ID switches still
+require frozen human identity GT. Their direction nevertheless matches the
+reviewed visual symptom: the generic appearance model makes tracks longer while
+allowing a surviving ID to jump between same-team players during paint-area
+overlap. Fewer output IDs must therefore not be treated as better identity
+tracking.
+
+The installed OccluBoost implementation explains a plausible mechanism that is
+now being isolated by ablation. With ReID enabled it mixes embedding cost into
+primary association, updates the track embedding after every accepted match,
+then offers three additional recovery routes: IoU-gated appearance recovery, a
+low-confidence second pass, and GTA pure-appearance recovery with no IoU gate.
+The current experimental defaults are aggressive (`lambda_emb_multiplier=1.5`,
+recovery similarity `0.6` with IoU `0.0`, GTA similarity `0.35` and gap up to 60
+frames). Feature updates are confidence-weighted rather than overlap-aware, so a
+partially occluded or mixed-person crop can contaminate the prototype and then
+drive later reassignment. The next gate is a fixed-input component ablation,
+followed by overlap-aware feature freezing only if the component test confirms
+that prototype contamination remains.
