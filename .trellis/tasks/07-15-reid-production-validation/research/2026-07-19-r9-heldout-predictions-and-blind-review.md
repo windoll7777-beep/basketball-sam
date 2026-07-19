@@ -250,3 +250,41 @@ partially occluded or mixed-person crop can contaminate the prototype and then
 drive later reassignment. The next gate is a fixed-input component ablation,
 followed by overlap-aware feature freezing only if the component test confirms
 that prototype contamination remains.
+
+### Fixed-input component ablation
+
+Commit `e25bc3b` exposed independent GTA and second-pass switches without
+changing their defaults. Commits `4a58a01`, `389e966`, and `8471348` added
+opt-in overlap prototype freezing and ambiguous-observation deferral. All runs
+used the same historical video, detections, shot boundary, generic OSNet
+weights, CPU limits and serial GPU execution. Results are diagnostic proxies,
+not identity GT:
+
+| variant | enabled appearance path | tracklets | crowd fragmentation | duplicate pairs | jumps |
+|---|---|---:|---:|---:|---:|
+| C | embeddings loaded; all appearance influence off | 40 | 61 | 22 | 0 |
+| D | primary association only | 44 | 69 | 22 | 0 |
+| E | recovery only, similarity 0.6 / IoU 0 / age 8 | 34 | 49 | 34 | 33 |
+| F | GTA only, similarity 0.35 / gap 60 | 40 | 61 | 50 | 56 |
+| G | low-confidence second pass only | 40 | 61 | 22 | 0 |
+| H | recovery 0.85 / IoU 0.1 / age 4 | 40 | 61 | 22 | 0 |
+| I | recovery 0.75 / IoU 0.1 / age 4 | 40 | 61 | 22 | 0 |
+| J | recovery 0.70 / IoU 0.1 / age 4 | 41 | 63 | 26 | 0 |
+| K2 | aggressive recovery plus overlap prototype freeze | 51 | 82 | 20 | 9 |
+| K3 | conservative recovery plus overlap prototype freeze | 41 | 63 | 23 | 0 |
+| L | defer severe-overlap observations | 40 | 60 | 2 | 51 |
+
+GTA is the clearest failure source: it creates most of the observed jump proxy
+without reducing crowd fragmentation. Aggressive IoU-free recovery trades
+fragmentation for wrong long-distance continuation. Conservative thresholds
+and prototype freezing remove the jump proxy only by removing essentially all
+recovery benefit. Treating severe overlap as a missing observation drops output
+rows from 4,337 to 3,594 and lets the Kalman prediction drift into later jumps.
+
+The fixed-input evidence therefore rejects the current generic online ReID
+route. Production remains motion-only, GTA remains unusable for this case, and
+the overlap-freeze/defer switches remain experimental and disabled by default.
+The next identity experiment must use clean pre/post-occlusion evidence and
+event-level human identity GT, then test basketball-specific cues such as team,
+jersey region/number and trajectory continuity. More global threshold sweeps
+cannot establish precise player tracking.

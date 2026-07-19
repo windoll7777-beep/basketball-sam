@@ -55,10 +55,13 @@
   ReID B 为 `with_reid=True`。
 - [x] 在历史 500 帧冻结 detections 上做 online ReID A/B，并用只作诊断的
   overlap-churn proxy 定位“碎片减少但重叠跳号增加”的退化。
-- [ ] 拆分 primary association、IoU recovery、second pass 和 pure-appearance GTA
+- [x] 拆分 primary association、IoU recovery、second pass 和 pure-appearance GTA
   的保守消融；在 identity GT 冻结前不把 proxy 改善写成 IDSW 改善。
-- [ ] 若消融仍显示 prototype 污染，验证 overlap-aware feature freeze 与分离后
+- [x] 若消融仍显示 prototype 污染，验证 overlap-aware feature freeze 与分离后
   恢复；未同时降低碎片和跳变 proxy 前保持 online ReID 关闭。
+- [ ] 从 overlap/jump 事件生成遮挡前后干净 crop 与匿名人工身份 GT；用同队
+  hard negative、球衣区域和轨迹连续性训练/评估类别敏感特征，不再调 generic
+  OSNet 的全局阈值。
 - [ ] 每场独立算 HOTA、AssA、IDF1、IDsw、pair 指标、false/missed merge、
   coverage 和 QA 成本；combined 只作 diagnostic。
 - [ ] 与冻结 A 比较父任务 gate，并逐项核查跨队冲突、recall、失败事件。
