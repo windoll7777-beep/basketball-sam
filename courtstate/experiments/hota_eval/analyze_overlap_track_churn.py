@@ -67,7 +67,8 @@ def analyze(rows: list[dict], overlap_ioa: float, duplicate_ioa: float, event_wi
     crowd_ends = 0
     jump_events = 0
     event_frames: set[tuple[int, int]] = set()
-    for (shot_id, _), track_rows in by_track.items():
+    event_details: set[tuple[str, int, int, int]] = set()
+    for (shot_id, tracklet_id), track_rows in by_track.items():
         ordered = sorted(track_rows, key=lambda row: int(row["frame_idx"]))
         lengths.append(len(ordered))
         short_tracklets += len(ordered) < 10
@@ -78,9 +79,11 @@ def analyze(rows: list[dict], overlap_ioa: float, duplicate_ioa: float, event_wi
         if start > shot_start and near_any(start, crowded, event_window):
             crowd_starts += 1
             event_frames.add((shot_id, start))
+            event_details.add(("crowd_start", shot_id, tracklet_id, start))
         if end < shot_end and near_any(end, crowded, event_window):
             crowd_ends += 1
             event_frames.add((shot_id, end))
+            event_details.add(("crowd_end", shot_id, tracklet_id, end))
         for previous, current in zip(ordered, ordered[1:]):
             gap = int(current["frame_idx"]) - int(previous["frame_idx"])
             if gap < 1 or gap > 2:
@@ -93,6 +96,7 @@ def analyze(rows: list[dict], overlap_ioa: float, duplicate_ioa: float, event_wi
             if distance / ((previous_height + current_height) / 2) >= jump_height_ratio:
                 jump_events += 1
                 event_frames.add((shot_id, int(current["frame_idx"])))
+                event_details.add(("normalized_jump", shot_id, tracklet_id, int(current["frame_idx"])))
 
     return {
         "schema_version": 1,
@@ -108,6 +112,10 @@ def analyze(rows: list[dict], overlap_ioa: float, duplicate_ioa: float, event_wi
         "normalized_jump_events": jump_events,
         "diagnostic_event_frames": [
             {"shot_id": shot_id, "frame_idx": frame_idx} for shot_id, frame_idx in sorted(event_frames)
+        ],
+        "diagnostic_events": [
+            {"kind": kind, "shot_id": shot_id, "tracklet_id": tracklet_id, "frame_idx": frame_idx}
+            for kind, shot_id, tracklet_id, frame_idx in sorted(event_details, key=lambda item: item[1:])
         ],
         "warning": "Proxy metrics only; true ID switches require human identity GT.",
     }

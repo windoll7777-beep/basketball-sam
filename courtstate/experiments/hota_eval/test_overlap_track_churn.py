@@ -42,6 +42,9 @@ def t_large_same_id_jump_is_diagnostic_only() -> None:
     rows = [row(0, 1, (0, 0, 10, 20)), row(1, 1, (30, 0, 40, 20))]
     result = analyze(rows, overlap_ioa=0.25, duplicate_ioa=0.80, event_window=1, jump_height_ratio=0.75)
     assert result["normalized_jump_events"] == 1
+    assert result["diagnostic_events"] == [
+        {"kind": "normalized_jump", "shot_id": 0, "tracklet_id": 1, "frame_idx": 1}
+    ]
     assert "identity GT" in result["warning"]
 
 
