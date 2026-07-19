@@ -14,6 +14,7 @@ from materialize_reid_validation_game import select_game
 from run_tracklets_per_shot import intersect_shot_range, tracker_environment
 from run_tracker_on_detections import (
     contamination_sentinel,
+    install_overlap_update_guard,
     occluboost_recovery_switches,
     overlap_contaminated_indices,
 )
@@ -83,6 +84,56 @@ def t_contamination_sentinel_is_finite_and_nonzero() -> None:
     assert np.isfinite(sentinel).all()
     assert np.linalg.norm(sentinel) == 1.0
     assert sentinel.tolist() == [0.0, 1.0, 0.0, 0.0]
+
+
+def t_overlap_guard_skips_dirty_update_then_restores_method() -> None:
+    class Track:
+        def __init__(self) -> None:
+            self.emb = np.array([1.0, 0.0])
+
+        def update_emb(self, emb: np.ndarray, alpha: float = 0.9) -> None:
+            self.emb = emb
+
+    class Tracker:
+        def __init__(self) -> None:
+            self._overlap_contaminated_indices = {3}
+
+        def _ams_update(self, track: Track, det: np.ndarray) -> None:
+            pass
+
+    tracker = Tracker()
+    track = Track()
+    install_overlap_update_guard(tracker)
+    tracker._ams_update(track, np.array([0, 0, 1, 1, 0.9, 2, 3]))
+    track.update_emb(np.array([0.0, 1.0]))
+    assert track.emb.tolist() == [1.0, 0.0]
+    track.update_emb(np.array([0.0, 1.0]))
+    assert track.emb.tolist() == [0.0, 1.0]
+
+
+def t_overlap_guard_reinitializes_untrusted_track_on_clean_update() -> None:
+    class Track:
+        def __init__(self) -> None:
+            self.emb = np.array([1.0, 0.0])
+            self._appearance_untrusted = True
+
+        def update_emb(self, emb: np.ndarray, alpha: float = 0.9) -> None:
+            raise AssertionError("clean initialization must replace EMA update")
+
+    class Tracker:
+        def __init__(self) -> None:
+            self._overlap_contaminated_indices: set[int] = set()
+
+        def _ams_update(self, track: Track, det: np.ndarray) -> None:
+            pass
+
+    tracker = Tracker()
+    track = Track()
+    install_overlap_update_guard(tracker)
+    tracker._ams_update(track, np.array([0, 0, 1, 1, 0.9, 2, 4]))
+    track.update_emb(np.array([0.0, 2.0]))
+    assert track.emb.tolist() == [0.0, 1.0]
+    assert track._appearance_untrusted is False
     assert occluboost_recovery_switches(
         {"VISION_GTA_ENABLED": "0", "VISION_SECOND_PASS": "0"}
     ) == {
