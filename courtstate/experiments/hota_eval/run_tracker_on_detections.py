@@ -113,8 +113,12 @@ def update_tracker(tracker: object, dets: np.ndarray, frame: np.ndarray) -> obje
     threshold = float(os.environ.get("VISION_REID_OVERLAP_IOA", "0"))
     if threshold <= 0 or not bool(getattr(tracker, "with_reid", False)) or not len(dets):
         return tracker.update(dets, frame)
-    embeddings = tracker.reid_model.get_features(dets[:, :4], frame)
     contaminated = overlap_contaminated_indices(dets, threshold)
+    drop_overlap = os.environ.get("VISION_REID_OVERLAP_DROP", "0") in ("1", "true", "True")
+    if drop_overlap and contaminated:
+        clean_dets = np.delete(dets, sorted(contaminated), axis=0)
+        return tracker.update(clean_dets, frame)
+    embeddings = tracker.reid_model.get_features(dets[:, :4], frame)
     frame_slot = (int(getattr(tracker, "frame_count", 0)) + 1) * max(len(dets), 1)
     for index in contaminated:
         embeddings[index] = contamination_sentinel(embeddings[index].shape, frame_slot + index)

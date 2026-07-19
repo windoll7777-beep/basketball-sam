@@ -1,6 +1,7 @@
 """Tests for materialized R9 game inputs and source-frame smoke limits."""
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -17,6 +18,7 @@ from run_tracker_on_detections import (
     install_overlap_update_guard,
     occluboost_recovery_switches,
     overlap_contaminated_indices,
+    update_tracker,
 )
 
 
@@ -134,6 +136,41 @@ def t_overlap_guard_reinitializes_untrusted_track_on_clean_update() -> None:
     track.update_emb(np.array([0.0, 2.0]))
     assert track.emb.tolist() == [0.0, 1.0]
     assert track._appearance_untrusted is False
+
+
+def t_overlap_drop_treats_dirty_observations_as_missing() -> None:
+    class Tracker:
+        with_reid = True
+
+        def update(self, dets: np.ndarray, frame: np.ndarray) -> np.ndarray:
+            self.received = dets
+            return np.empty((0, 8))
+
+    detections = np.array(
+        [
+            [0, 0, 10, 20, 0.9, 2],
+            [5, 0, 15, 20, 0.9, 2],
+            [30, 0, 40, 20, 0.9, 2],
+        ],
+        dtype=float,
+    )
+    previous_ioa = os.environ.get("VISION_REID_OVERLAP_IOA")
+    previous_drop = os.environ.get("VISION_REID_OVERLAP_DROP")
+    try:
+        os.environ["VISION_REID_OVERLAP_IOA"] = "0.25"
+        os.environ["VISION_REID_OVERLAP_DROP"] = "1"
+        tracker = Tracker()
+        update_tracker(tracker, detections, np.empty((1, 1, 3)))
+        assert tracker.received.tolist() == [detections[2].tolist()]
+    finally:
+        if previous_ioa is None:
+            os.environ.pop("VISION_REID_OVERLAP_IOA", None)
+        else:
+            os.environ["VISION_REID_OVERLAP_IOA"] = previous_ioa
+        if previous_drop is None:
+            os.environ.pop("VISION_REID_OVERLAP_DROP", None)
+        else:
+            os.environ["VISION_REID_OVERLAP_DROP"] = previous_drop
     assert occluboost_recovery_switches(
         {"VISION_GTA_ENABLED": "0", "VISION_SECOND_PASS": "0"}
     ) == {
