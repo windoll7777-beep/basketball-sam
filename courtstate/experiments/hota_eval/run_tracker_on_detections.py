@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import cv2
@@ -37,6 +38,15 @@ def class_tracking_kwargs(per_class: bool, nr_classes: int) -> dict[str, object]
     if nr_classes < 1:
         raise ValueError("TRACK_NR_CLASSES must be positive")
     return {"per_class": per_class, "nr_classes": nr_classes}
+
+
+def occluboost_recovery_switches(environment: Mapping[str, str]) -> dict[str, object]:
+    """Return explicit recovery switches used by fixed-input ablations."""
+    enabled_values = ("1", "true", "True")
+    return {
+        "gta_enabled": environment.get("VISION_GTA_ENABLED", "1") in enabled_values,
+        "use_second_pass": environment.get("VISION_SECOND_PASS", "1") in enabled_values,
+    }
 
 
 def load_tracker(frame_rate: float):
@@ -77,12 +87,12 @@ def load_tracker(frame_rate: float):
     if use_reid:
         kwargs["with_reid"] = True
     if name == "occluboost":
+        kwargs.update(occluboost_recovery_switches(os.environ))
         kwargs["recovery_appearance_thresh"] = float(os.environ.get("VISION_RECOVERY_THRESH", "0.6"))
         kwargs["recovery_iou_thresh"] = float(os.environ.get("VISION_RECOVERY_IOU", "0.0"))
         kwargs["recovery_max_age"] = int(os.environ.get("VISION_RECOVERY_MAX_AGE", "8"))
         kwargs["tentative_max_age"] = int(os.environ.get("VISION_TENTATIVE_MAX_AGE", "8"))
         kwargs["gta_appearance_thresh"] = float(os.environ.get("VISION_GTA_THRESH", "0.35"))
-        kwargs["use_second_pass"] = os.environ.get("VISION_SECOND_PASS", "1") in ("1", "true", "True")
         kwargs["confirm_hits"] = int(os.environ.get("VISION_CONFIRM_HITS", "3"))
         kwargs["new_track_thresh"] = float(os.environ.get("VISION_NEW_TRACK_THRESH", "0.6"))
         kwargs["duplicate_iou_thresh"] = float(os.environ.get("VISION_DUP_IOU", "0.7"))

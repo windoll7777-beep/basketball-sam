@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from materialize_reid_validation_game import select_game
 from run_tracklets_per_shot import intersect_shot_range, tracker_environment
+from run_tracker_on_detections import occluboost_recovery_switches
 
 
 def t_select_game_requires_unique_id() -> None:
@@ -45,6 +46,19 @@ def t_per_shot_reid_setting_reaches_shared_tracker_contract() -> None:
         "TRACK_REID": "1",
     }
     assert tracker_environment("occluboost", False)["TRACK_REID"] == "0"
+
+
+def t_online_reid_recovery_paths_can_be_ablated_independently() -> None:
+    assert occluboost_recovery_switches({}) == {
+        "gta_enabled": True,
+        "use_second_pass": True,
+    }
+    assert occluboost_recovery_switches(
+        {"VISION_GTA_ENABLED": "0", "VISION_SECOND_PASS": "0"}
+    ) == {
+        "gta_enabled": False,
+        "use_second_pass": False,
+    }
 
 
 def main() -> int:
