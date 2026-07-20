@@ -1,75 +1,92 @@
-# Basketball-SAM 会话交接（2026-07-06）
+# Basketball-SAM 会话交接（2026-07-20）
 
-> 旧会话 `8030b9f6` 因上下文堆积至 1655 条消息触发 9router C1→codex/gpt-5.5 跨协议 400 崩溃，无法 resume。
-> 本文档浓缩旧会话上下文，供新会话接续工作。
+> 本次会话在 MacBook-Pro-5（本机）通过 SSH 远程推进，产出已分散落到 bb3 仓库与 bb198 产物库。
+> 本文档浓缩全部上下文，供 bb3 上的新会话接续。
 
-## 项目目标
+## 一句话现状
 
-篮球视觉追踪系统：检测球员/裁判/球 → 跟踪 → 分队（A/B 队判色）→ 识别号码 → 关键点/动作分析。
-最终产出：HOTA/IDsw 等定量评测指标 + 标注工具 + GT 数据集。
+R9 生产验收已收口：**生产保持 motion-only 保守关联（零 false merge）**，三条外观增强路线全部证伪。
+当前在进行**号码锚定身份实验**（用户提出的"类人认知"架构的关键线索层）：球衣 crop 已提取完毕，
+卡在 VLM 调用通道未选定。
 
-## 技术架构
+## 机器与网络（重要，踩过坑）
 
-```
-RF-DETR (框: player/referee/ball)  ← 纯目标检测，无关键点
-  → occluboost (跟踪 → obj_id，VISION_REID=1 加 reid embedding)
-  → team_cluster_v2.py (球衣颜色 crop → KMeans 判 A/B 队)
-  → 号码识别 (OCR / VLM，720p 下困难)
-将来旁路: YOLOv8-pose (关键点) → 动作分析（投篮姿态/起跳角度，需 17 COCO 关键点）
-```
+- **bb3 = 本仓库所在 Mac**：`zhangwendong@10.126.126.2`（EasyTier 组网 IP，密码 `qpw[`）。
+  它也曾出现在局域网 `192.168.0.187`，但会上下线。
+- **bb198 = GPU 运行机**：`d0ng@192.168.22.198`（密码 `qpw[`），RTX 3060 Ti 8G，
+  `/home/d0ng/.venv/bin/python`（有 cv2/torch/ultralytics/boxmot）。
+  约束：GPU 串行；CPU 任务 `taskset -c 0-3 nice -n 10`；**不要动 EasyTier**；网络偶发断连，
+  长任务用 nohup/systemd 启动。
+- **10.126.126.3 是陷阱**：现在是 MacBook-Pro-5 本机 VPN 接口（utun12）的地址，不是 bb3。
+- bb3↔bb198 可用 key 免密互 scp（bb3 上 `Host bb198` 已配好）。
 
-**关键约束**：现实视频源是 720p 硬约束，号码像素只有 20-40px，专用 OCR（uncertainty-jnr）为高清号码训，效果差。
+## 分支与最近提交（feat/rfdetr-bytetrack）
 
-## 已完成的关键脚本（basketball-sam/ 下）
+- `e4faaf7` analyze_overlap_track_churn 输出 diagnostic_events（事件级清单）
+- `51cbc82` build_overlap_jump_review.py（事件级匿名审核包生成器）
+- `9472802` classify_event_crops.py（被否决的 person 预筛，存档）
+- `6640eaf` CBA 盲审 GT + 掩码实验 + R9 收尾笔记（docs）
+- 待提交：`SESSION_HANDOFF.md` 更新 + `extract_jersey_crops.py` + `read_jersey_numbers.py`
+  + `filter_blind_review_cba.py`（本机 /tmp/r9_event_review/ 下，需 scp 过来入库）
 
-- `annot_helper.py` — 标注辅助，产出 tracks_window.json + 自动选窗；近期加 ANNOT_MULTI（多短段）+ 人群密度评分惩罚
-- `team_cluster_v2.py` — crop 上移到肩/胸前，全片段校准 + per-id 强制单队，治判色错误
-- `post_smooth.py` — team 时序投票强制单队、短命 track 过滤、位移突变切断
-- `clean_clip.py` — 读 window_report.json 对齐 start_frame，重生 clip_clean.mp4
-- `pose_judge.py` — YOLOv8n-pose 裸跑判 A/B（当前每帧独立，框会跳，待改造）
-- `web_annotate.html` — 网页标注，支持 `?v=?t=?r` URL 参数自动加载
+## 冻结的 GT（人工答案，全部带校验）
 
-实验产物在 `courtstate/experiments/hota_eval/`。
+1. **跳变事件 GT v2**（73 个 online-ReID 跳变事件，reviewer d0ng 两轮确认）
+   `bb198:/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/overlap-events/historical-500/jump-review/event-identity-gt-v2.jsonl`
+   SHA `0d8593f740cd71e5374ab9c0b860d557f32224ed19787e79f90ead6f1f9928d0`
+   分布：3 same / 2 different / 27 lost / 41 ghost —— **93% 的跳变不是换人而是飘走**。
+2. **盲审 GT v1（CBA）**（110 项里 109 项已标，21 same / 69 different / 19 uncertain）
+   `bb198:/home/d0ng/basketball-artifacts/reid-production-r9/8e6c0d5/blind-review/blind-review-gt-cba-v1.jsonl`
+   SHA `b3d79c983707337b8da2f87c7d05d9674f11a83b6f4d2626d5d6c942f1f37672`
+   Game B pair 指标：A 与 B 判定完全一致；precision 1.000、recall 0.211（87 项可评估）。
+   注意：FIBA（Game C）按用户决定本轮不审，跨赛证据缺口已记录。
 
-## 当前卡点（最后的工作状态）
+## 已证伪（别再试）
 
-**战术板关键点标注** —— 卡在这里：
+1. 在线 ReID（GTA/recovery 激进恢复）：跳号+幽灵框，已关（见 07-19 研究笔记）
+2. 离线外观关联（A3 OSNet）：与 motion-only 零差异
+3. SAM2 掩码抠图再提特征：AUC 0.947→0.901，更差（球衣颜色号码被抹掉）
+   结论：**generic 外观路线死了；要提升只能靠篮球专用训练数据重训（卡在许可证
+   internal-evaluation-only）或号码锚定。**
 
-`courtstate/experiments/hota_eval/keypoint_mapper_v3.html`
+## 用户拍板的架构方向（"类人认知"五层）
 
-- 用途：标 f1900 帧的绿点编号 → 在战术板图上点对应位置 → 导出坐标 → 转 FIBA 米坐标 → 算单应矩阵 H 投影
-- 战术板图：`tactical-board.com.png`（2047×1159，全场宽幅），在 ~/Downloads/
-- v3 已修复：marker 层 `pointer-events:none` 不挡点击，`transform: translate(-50%,-50%)` 精确居中，按图片原始像素记录坐标
-- **用户反馈**：能标上，但下一步要识别中场附近的点（`iShot_2026-07-06_13.54.38.png`），要求"再识别一下是中场附近的点"，**这步没做完会话就崩了**
+1. 碎轨迹（连续，安全底座，已有）
+2. 线索采集：队色（已有）、court/速度（已有）、身高体型（box）、**号码（在建）**
+3. 延迟决策：证据不足的轨迹段标"未决"，不硬接
+4. 全局指派：整场轨迹段当约束题解（同队同色、号码唯一、时间不重叠）
+   ——对接旧任务卡 `07-10-offline-global-association`
+5. 回溯：后读准号码，回头给"未决"段正名
 
-## 待办（旧会话 tasks，已提取）
+## 号码实验当前状态（新会话从这里接）
 
-| ID | 状态 | 任务 |
-|---|---|---|
-| 14 | in_progress | 线B 短段GT+人群密度选窗：annot_helper 加人群密度评分惩罚+多短段(ANNOT_MULTI)，重生 3 个干净短段供标注 |
-| 20 | pending | B: pose 号码 OCR 实锤：pose 找胸口位置 crop 号码区，跑 OCR，验证 720p 下 pose 能否救号码识别（预期无解，再实锤一次） |
-| 21 | in_progress | 跑 pose_team on test1 clip1 对比 v2 判色：实现 pose_team_tuned.py 公平对比版（tracker 框固定，YOLO-pose 只做 torso crop，按 obj_id 多数投票固定 team），生成 clip1 review 与旧 v2 对比 |
+1. ✅ 已提取：`bb198:/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/jersey-crops/cba-test1/`
+   82 段轨迹、212 张球衣 crop（top-3 score 帧，胸背区域 3x 放大）+ `jersey-crops.jsonl` manifest。
+   肉眼抽查可读（#22、#1 等清晰）。
+   脚本 `extract_jersey_crops.py`（待入库）。
+2. ⏳ 待跑：VLM 读号码。脚本 `read_jersey_numbers.py`（待入库）——逐张问号（0-99 或 -1），
+   轨迹内多帧多数投票。**通道未定**：
+   - Antigravity 代理（bb3 的 127.0.0.1:8045，4 月后没跑过，gemini-3-flash 走这里）
+   - 9router（MacBook-Pro-5 的 127.0.0.1:20129，在跑但上游不通）
+   - 本地 Qwen2-VL-7B-AWQ（bb198 8G 可装，免费但慢）
+   用户到 bb3 后大概率能直接启动 Antigravity 代理。
+3. 评估方式（纪律）：号码合并决策只在 110 盲审 GT 上打分——
+   同队+同号→same；同队+异号→different；任一未决→abstain。
+   接续率必须大涨、错接必须仍为 0，否则承认失败。
+4. 后续：号码锚定有效 → 接 `07-10-offline-global-association` 做全局指派 →
+   出新成片（ID 显示为"红队23号"）。
 
-## 关键技术决策（已达成）
+## 操作纪律（用户要求）
 
-1. **pose 改造方向**：框继续用 tracker（tracks_window.json），pose 只负责裁 torso 找肩/髋，输出对齐 obj_id —— 这样旧 v2 和 pose 用同一批框，只比 crop 方法，公平。
-2. **去闪烁**：每个 obj_id 收集多帧 torso 特征 → KMeans → 多数投票定队，低置信标 `?`。
-3. **pose 模型升级路径**：n→s→m，720p 下关键点更稳，不改代码。
-4. **号码识别低清路线排序**（A/B/C/D 四条，治本是 B 重训低清数据，但当前优先 D「team+号码候选集排除」成本最低）：
-   - A. 文本检测先行定位号码区（DB/CRAFT 模型，成本中）
-   - B. SoccerNet 数据降到 20-40px 重训（治本，成本高）
-   - C. VLM（Qwen-VL/GPT-4V）直接看 crop（成本低，要花钱）
-   - D. team 已分队的 5 个候选号码里排除（开放题变选择题，成本最低，**优先**）
-
-## 9router 崩溃根因（避免重蹈）
-
-会话用 C1 路由，后端 codex/gpt-5.5。9router 在 Anthropic↔OpenAI 协议转换大上下文（>500 条消息）时偶发 400 client_error。
-
-**新会话规则**：
-- 控制上下文 < 500 条，超了就开新会话
-- 大上下文别用 C1/codex 路由
-- transcript 旧档：`~/.claude/projects/-Users-zhangwendong-basketball-sam/8030b9f6-5f87-4b53-982c-61010c6c5aa7.jsonl`（22MB，可 grep 查历史细节）
+- 结果用数字说话；不许把 proxy 指标当身份指标；人工 GT 冻结前不开 HOTA/IDF1/IDsw。
+- 生产默认永远 motion-only，直到 gate 全过。
+- 许可证 gate 未清（A3 训练数据 internal-evaluation-only），appearance 只作评估。
+- 大批量并行活优先用子代理（用户明确要求）；注意 EasyTier 断连重试。
+- 本机资产（MacBook-Pro-5）：`~/basketball-review-r9/`（两个审核包、demo 视频、项目总结.md）、
+  `/tmp/r9_event_review/`（全部新脚本暂存）。
 
 ## 新会话第一句话建议
 
-> 读 basketball-sam/SESSION_HANDOFF.md，我上次卡在 keypoint_mapper_v3.html 战术板标注，要识别中场附近的点（iShot_2026-07-06_13.54.38.png）。继续。
+> 读 basketball-sam/SESSION_HANDOFF.md，接着做号码锚定实验：先确认 VLM 通道
+> （Antigravity 代理 8045 是否已启动），然后跑 212 张球衣 crop 的号码识别，
+> 多帧投票后在 110 条盲审 GT 上打分给我看。
