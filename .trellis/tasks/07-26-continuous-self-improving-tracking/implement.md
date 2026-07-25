@@ -1,0 +1,244 @@
+# Execution Plan
+
+## 0. 总体策略
+
+本任务作为新的总路线。旧任务不立即删除：先标记为 `keep / absorb / stop`，复用其代码和证据，避免重复实验。任何实现都必须从 Phase 0 开始，不能跳过 GT 直接训练。
+
+目标交付顺序：
+
+```text
+可信评测 -> 轨迹不污染 -> 连续位置状态 -> 身份恢复
+-> 全局离线回填 -> 受控自训练 -> 多场/整季扩展
+```
+
+## Phase 0 — 路线收敛和基线冻结（1–2 天）
+
+### 工作
+
+1. 冻结当前 motion-only baseline、代码 commit、权重、输入视频和检测 checksum；
+2. 整理旧任务：
+   - Keep：shot contract、检测缓存、court coordinates、QA、license/production validation；
+   - Absorb：box GT、identity benchmark、evidence fusion、number anchor；
+   - Stop：通用 ReID 扩张、无 GT 的 tracker sweep、全视频 SAM、GTA/长丢失强恢复；
+3. 建统一 error ledger：lost、ghost、duplicate、within-track drift、wrong merge、missed merge、court error；
+4. 固定实验目录、报告 schema、模型/数据版本和远程安全策略；
+5. 修复并验证 198 GPU 驱动/NVML 后，才能安排 GPU 任务；不以重启 EasyTier 作为处理手段。
+
+### 交付物
+
+- `baseline_manifest.json`；
+- 旧任务处置表；
+- baseline 指标与已知失败案例索引；
+- 远程运行 runbook。
+
+### Gate
+
+- 同一输入可重复得到同一 baseline；
+- 旧任务不再并行追逐冲突方向；
+- GPU/网络/产物路径完成安全检查。
+
+## Phase 1 — Gold-0 密集真值（3–7 天，含人工）
+
+### 工作
+
+1. 完成现有 box-GT 工具的正式包、replay、导出和校验；
+2. 选当前 CBA 比赛 4 个连续高风险窗口：内线堆叠、交叉、快攻、出入画；
+3. 选至少 2 个不同比赛/转播条件作为 held-out；
+4. 预标注后人工修 bbox、global ID、team、role、visibility、occlusion、ghost、duplicate；
+5. 对高风险窗口双审，建立 disagreement queue；
+6. 导出 TrackEval GT、court-position GT 和 atom-boundary GT；
+7. 生成数据卡：帧数、身份数、遮挡长度、分辨率、场馆、split 和 checksum。
+
+### 交付物
+
+- Gold-0 v1：600–1000 密集帧；
+- 真实 baseline HOTA/AssA/IDF1/IDsw、位置误差和事件指标；
+- 20–50 个标准 failure clips；
+- 固定 train/tune/test manifest。
+
+### Gate
+
+- 假 GT self-test 接近满分；
+- replay 后标注无变化；
+- 高风险双审一致率 >=98%；
+- test 比赛从此冻结。
+
+## Phase 2 — Baseline 分解和根因量化（2–3 天）
+
+### 工作
+
+1. 在同一 detections 上分别测 detection、online tracking、atomization、association；
+2. 统计错误从何处首次发生，禁止只看最终跳号；
+3. 量化低分辨率、相机运动、遮挡时长、同队交叉对指标的影响；
+4. 对现有 generic ReID、number anchor、masked ReID 做冻结集复测；
+5. 决定下一阶段预算优先级。
+
+### Gate
+
+- 至少 80% 的主要 ID 错误可归因到明确事件类别；
+- 得到 `within-track drift` 与 `post-loss reassociation` 的独立基线；
+- 未通过冻结集的旧候选正式停止。
+
+## Phase 3 — Track Atomization（5–8 天）
+
+### 工作
+
+1. 建立规则版 drift/ghost/duplicate detector；
+2. 输出可疑边界及前后各 1–2 秒证据窗；
+3. 把 whole tracklet 切成 track atoms；
+4. 在 Gold-0 上训练/校准轻量边界分类器；
+5. 接入 QA：一键确认/移动边界/恢复合并；
+6. 重跑身份 benchmark，确保后续节点身份纯净。
+
+### Gate
+
+- 污染边界召回 >=90%；
+- 轨迹召回下降 <=2pp；
+- atom 内身份纯度达到 99% 目标；
+- 未达到 gate 则不进入自训练。
+
+## Phase 4 — 球场几何和短遮挡连续状态（5–8 天）
+
+### 工作
+
+1. 为每个 shot 估计/平滑 homography 和置信度；
+2. 统一 footpoint 计算和球场合法区域；
+3. 分离相机运动与人员运动；
+4. 对短遮挡使用 Kalman/IMM 等低成本运动模型并输出 covariance；
+5. 根据 Gold-0 遮挡分布标定 1 秒门限；
+6. 超时转 unknown，不允许 tracker 无检测无限漂移；
+7. 离线前后向平滑，区分 observed/predicted/backfilled。
+
+### Gate
+
+- 可见 GT 帧状态覆盖 >=98%；
+- 短遮挡位置误差和恢复率优于当前 baseline；
+- ghost/lost 不因预测窗口而恶化；
+- 标定无效时能安全降级到 image-space。
+
+## Phase 5 — 篮球时间序列身份模型（2–4 周，依赖 Gold-1）
+
+### 数据扩展
+
+1. 主动学习选出同队交叉、遮挡前后、背面、低清、号码可见/不可见窗口；
+2. 扩展到 3–5 场、3000–5000 密集帧；
+3. 构造 same/different/uncertain 对，重点采同队 hard negatives；
+4. 清除任何包含 drift 的未切分样本。
+
+### 模型迭代
+
+1. V1：预训练 backbone + 多帧质量加权池化；
+2. V2：身体分区和可见性；
+3. V3：team/role/orientation/number 多任务头；
+4. V4：8–16 帧 temporal attention + uncertainty；
+5. 每版做严格 feature ablation，不允许堆功能后只报最佳结果。
+
+### Gate
+
+- 同队 hard-negative AUC/PR 和 calibrated precision 明显优于 generic ReID；
+- 在固定 recall 下错误合并低于 0.5%；
+- 接入关联后 IDF1/AssA 至少 +5pp 或 IDsw/player-minute -50%；
+- 连续 3 次实质性模型迭代无提升则停止扩大模型，转向数据/几何/QA。
+
+## Phase 6 — 多假设关联和离线全局回填（7–12 天）
+
+### 工作
+
+1. 建窗口级 top-K hypothesis manager；
+2. 加入运动、court、temporal identity、team/role、number、quality 的校准分数；
+3. 硬约束先过滤非法边，再做 min-cost flow/factor graph/beam search；
+4. 输出 accepted/rejected/uncertain 与完整 evidence trace；
+5. 全场前后向回填短断裂，长出画保持 unknown；
+6. QA 支持合并、拆分、改身份并局部重算。
+
+### Gate
+
+- 达到离线 MVP 全部指标；
+- 不出现同一身份同帧双占；
+- 号码锚点不得引入已知冲突；
+- 人工修正时间下降 >=50%。
+
+## Phase 7 — 自训练飞轮 v1（2–3 周）
+
+### 工作
+
+1. 建数据仓库和 label provenance；
+2. 实现 gold/reviewed/consensus/raw 四级权限；
+3. 实现多证据 pseudo-label gate；
+4. 构建 active-learning queue 和样本去重；
+5. 训练第一轮 teacher-student；
+6. 建模型 registry、模型卡、指标面板、promotion/rollback 命令；
+7. 做至少 3 轮受控循环，观察提升是否持续而非偶然。
+
+### Gate
+
+- 每轮只能在冻结 test 上晋升；
+- 高置信伪标签人工抽检错误率低于预设阈值；
+- 最差比赛/场馆分组不得退化；
+- 未通过即回滚，且错误样本进入下一轮 active-learning queue。
+
+## Phase 8 — 多场与整季 Pilot（1–3 周）
+
+### 工作
+
+1. 跑至少 5 场完整比赛，覆盖不同球队、场馆、分辨率和镜头风格；
+2. 测速度、GPU 时长、缓存复用、断点恢复、磁盘和人工分钟/比赛；
+3. 对漂移分组触发定向主动学习，而不是全量重标；
+4. 只有离线准确率稳定后，才蒸馏轻量模型和优化实时路径；
+5. 输出 Go / Conditional Go / No-Go 和剩余人工流程。
+
+### Gate
+
+- 整场无灾难性身份污染；
+- 准确率和人工成本达到 PRD；
+- 单场失败不影响其他场次，能从 checkpoint 恢复；
+- 赛季成本可估算、可控制。
+
+## 里程碑与预期
+
+| 里程碑 | 预计时间 | 可证明的结果 |
+|---|---:|---|
+| M0 基准可信 | 1–2 周 | 知道错误到底发生在哪一层 |
+| M1 轨迹不污染 | 2–3 周 | 漂移会被切断，不再把错误拖完整段 |
+| M2 离线连续 MVP | 4–8 周 | 可见/短遮挡连续，跨断裂可解释恢复 |
+| M3 自训练 v1 | 8–12 周 | 新比赛产生的数据能受控提升模型 |
+| M4 多场 pilot | 10–16 周 | 得到赛季规模成本和可靠性结论 |
+
+时间是工程估算，最关键变量是 Gold 数据完成速度与 198 GPU 可用性；不能用缩短标注换取虚假的确定性。
+
+## 算力调度原则
+
+- 198 CPU 默认 2–4 workers，动态看 load/RAM，禁止一次开高并发视频解码；
+- GPU 任务串行排队，可并行的工作放到本地代码/标注/报告；
+- 每个长任务每 5–10 分钟写 checkpoint/status；
+- GPU 故障时停止 GPU 队列，不用 CPU 强行顶重模型；
+- EasyTier 正常时不重启，网络抖动先暂停新任务并验证已有进程/产物。
+
+## 立即开始后的前 10 个动作
+
+1. 按用户已确认的“能识别就连接、不能识别不乱编、允许离线回填”定义冻结输出契约；
+2. 把旧任务做 keep/absorb/stop 状态表；
+3. 提交当前未提交的号码锚点和 box-GT 工具，建立干净基线；
+4. 冻结 baseline manifest；
+5. 确认 198 GPU/NVML 正常；
+6. 用现有工具完成第一个 100–150 帧密集窗口；
+7. 跑 GT self-test 和 replay；
+8. 在真实 GT 上输出第一份分层错误账本；
+9. 实现规则版 atom boundary detector；
+10. 用 20 个最难事件检查“先切污染再关联”是否成立。
+
+## Stop / Pivot Conditions
+
+- Gold-0 不可信：停止模型训练；
+- atom 内仍有污染：停止 ReID 和伪标签扩张；
+- mask 连续两次冻结 A/B 无提升：从生产主线移除；
+- generic/temporal identity 连续三次无增益：转向数据质量、geometry 和 QA；
+- pseudo-label 高置信错误率上升：立刻回滚教师；
+- 整场人工成本不降：不得宣称生产可用；
+- 单镜头不存在信息：输出 unknown，不用模型置信度掩盖不可观测性。
+
+## Review Boundary
+
+连续性定义已获用户批准，用户已于 2026-07-26 明确开始实施；任务状态为
+`in_progress`，当前正在执行 Phase 0。后续阶段仍须逐项通过各自 Gate，不因任务已启动
+而跳过 GT、冻结集或回滚门槛。
