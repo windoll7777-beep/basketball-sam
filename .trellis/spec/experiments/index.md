@@ -28,6 +28,7 @@ experiments/                          consumers/
 | `team_clustering/` | 3 | 队伍聚类工具（full/red/render）；未来输出 `team_id` | 工具集 |
 | `court_calib/` | 7 | 球场标定实验（CBA/kali 数据 + mask inpaint）；homography 前置 | 实验中 |
 | `jersey_number/` | 4 | 号码 OCR 诊断/多帧叠加/锐化超分/VLM/去模糊 6 路验证 | ❌ 已关闭（负结果） |
+| `hota_eval/box_gt/` | 3 | 密集框级身份 GT 修正 UI、append-only correction 和 MOT GT 回放 | 实验中 |
 
 ---
 

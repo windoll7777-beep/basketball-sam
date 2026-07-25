@@ -22,6 +22,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tracklets", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--per-tracklet", type=int, default=3)
+    parser.add_argument("--spread", action="store_true",
+                        help="bucket rows by time into per-tracklet bins and take the "
+                             "best-score row per bin, instead of the global top-K; "
+                             "spreads views so a readable back angle is more likely")
     parser.add_argument("--top-frac", type=float, default=0.05)
     parser.add_argument("--bottom-frac", type=float, default=0.60)
     parser.add_argument("--upscale", type=int, default=3)
@@ -45,8 +49,19 @@ def main() -> int:
     crops_dir.mkdir(parents=True, exist_ok=True)
     manifest = []
     for (shot_id, tracklet_id), rows in sorted(by_track.items()):
-        rows.sort(key=lambda row: float(row.get("score", 0.0)), reverse=True)
-        picked = rows[: args.per_tracklet]
+        if args.spread and len(rows) > args.per_tracklet:
+            rows.sort(key=lambda row: int(row["video_frame_idx"]))
+            bins = [[] for _ in range(args.per_tracklet)]
+            lo = int(rows[0]["video_frame_idx"])
+            hi = int(rows[-1]["video_frame_idx"])
+            span = max(1, hi - lo + 1)
+            for row in rows:
+                idx = min(args.per_tracklet - 1, (int(row["video_frame_idx"]) - lo) * args.per_tracklet // span)
+                bins[idx].append(row)
+            picked = [max(bin_rows, key=lambda row: float(row.get("score", 0.0))) for bin_rows in bins if bin_rows]
+        else:
+            rows.sort(key=lambda row: float(row.get("score", 0.0)), reverse=True)
+            picked = rows[: args.per_tracklet]
         for rank, row in enumerate(picked, 1):
             frame_idx = int(row["video_frame_idx"])
             cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)

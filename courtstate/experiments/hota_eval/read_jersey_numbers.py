@@ -2,21 +2,29 @@
 
 Each crop is asked independently (strict number-or--1 contract); per-tracklet
 assignment is a majority vote across its crops so single-frame misreads lose.
+
+Channel note: the Antigravity proxy's native /v1beta generateContent route is
+broken (upstream 400 even for text-only), so this calls its OpenAI-compatible
+/v1/chat/completions endpoint instead.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
+import re
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import google.generativeai as genai
-
 PROMPT = (
     "这是一张CBA篮球运动员的球衣局部截图（已放大）。"
-    "请只回答球衣上的号码：一个0到99的整数。"
-    "如果看不清或不确定，只回答-1。"
+    "请找出球衣上印的号码：一个0到99的整数。"
+    "只有当号码在画面中清晰可见时才回答该数字；"
+    "如果号码被遮挡、不在画面中、只能看到正面而号码在背面、"
+    "画面里有多个人或你有任何不确定，必须只回答-1，严禁猜测。"
     "不要输出任何其他文字、标点或解释。"
 )
 
@@ -27,37 +35,59 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--model", default="gemini-3-flash")
     parser.add_argument("--endpoint", default="http://127.0.0.1:8045")
+    parser.add_argument("--api-key-env", default=None,
+                        help="name of env var holding a Bearer key for the endpoint "
+                             "(e.g. GLM_API_KEY for open.bigmodel.cn); omitted if unset")
     parser.add_argument("--workers", type=int, default=3)
     return parser.parse_args()
 
 
 def parse_number(text: str) -> int:
-    digits = "".join(ch for ch in text if ch.isdigit() or ch == "-").strip()
-    try:
-        value = int(digits)
-    except ValueError:
+    token = text.strip()
+    if not re.fullmatch(r"-1|\d{1,2}", token):
         return -1
+    value = int(token)
     return value if 0 <= value <= 99 else -1
 
 
 def main() -> int:
     args = parse_args()
-    genai.configure(transport="rest", client_options={"api_endpoint": args.endpoint})
-    model = genai.GenerativeModel(args.model)
+    base = args.endpoint.rstrip("/")
+    url = f"{base}/chat/completions" if re.search(r"/v\d+$", base) else f"{base}/v1/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if args.api_key_env:
+        api_key = os.environ.get(args.api_key_env, "")
+        if not api_key:
+            raise RuntimeError(f"env var {args.api_key_env} is not set")
+        headers["Authorization"] = f"Bearer {api_key}"
     rows = [json.loads(line) for line in args.manifest.read_text().splitlines() if line.strip()]
     root = args.manifest.parent
 
     def ask(row: dict) -> dict:
         image_path = root / row["crop"]
-        image_bytes = image_path.read_bytes()
+        image_b64 = base64.b64encode(image_path.read_bytes()).decode()
+        payload = {
+            "model": args.model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": PROMPT},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
+                    ],
+                }
+            ],
+            "temperature": 0,
+            "max_tokens": 8,
+        }
         for attempt in (1, 2):
             try:
-                response = model.generate_content(
-                    [PROMPT, {"mime_type": "image/jpeg", "data": image_bytes}],
-                    generation_config={"temperature": 0, "max_output_tokens": 8},
-                )
-                number = parse_number(response.text or "")
-                return {**row, "number": number, "raw": (response.text or "").strip()[:20]}
+                request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
+                with urllib.request.urlopen(request, timeout=90) as resp:
+                    body = json.loads(resp.read())
+                text = body["choices"][0]["message"].get("content") or ""
+                number = parse_number(text)
+                return {**row, "number": number, "raw": text.strip()[:20]}
             except Exception as exc:  # noqa: BLE001 - record and retry once
                 error = str(exc)[:120]
                 time.sleep(2 * attempt)
@@ -79,12 +109,13 @@ def main() -> int:
         confident = None
         if valid:
             top = max(set(valid), key=valid.count)
-            if valid.count(top) >= 2 or len(valid) == 1:
+            if valid.count(top) >= 2:
                 confident = top
         assignments[key] = {"number": confident, "votes": numbers}
     covered = sum(1 for a in assignments.values() if a["number"] is not None)
 
-    with args.output.open("w") as handle:
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", encoding="utf-8") as handle:
         for vote in votes:
             handle.write(json.dumps(vote, ensure_ascii=False) + "\n")
     (args.output.parent / "tracklet-number-assignments.json").write_text(json.dumps(assignments, ensure_ascii=False, indent=2) + "\n")

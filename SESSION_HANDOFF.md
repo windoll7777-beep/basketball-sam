@@ -60,6 +60,15 @@ R9 生产验收已收口：**生产保持 motion-only 保守关联（零 false m
 
 ## 号码实验当前状态（新会话从这里接）
 
+**【2026-07-21 更新】号码锚定已收口，全场成片已交付。** 详见
+`.trellis/tasks/07-15-reid-production-validation/research/2026-07-21-number-anchor-overnight-deliverable.md`。
+要点：82 轨迹→69 身份（11 个带队+号标签，5 对号码合并）；GT FP=0、接续 4→5；约束校验 0 违规；
+成片+9 速览在 `~/basketball-review/number-anchor-cba-test1/` 与 bb198 产物库。
+VLM 通道：Antigravity 8045 用 `/v1/chat/completions`（v1beta 坏），第二读者 GLM glm-4v-flash
+（key 在本机 9router 归档库）。待用户：复核 GT 0:49、决定是否 commit（工作区 6 新 2 改）。
+
+<details><summary>历史状态（2026-07-20 晚，已被上条取代）</summary>
+
 1. ✅ 已提取：`bb198:/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/jersey-crops/cba-test1/`
    82 段轨迹、212 张球衣 crop（top-3 score 帧，胸背区域 3x 放大）+ `jersey-crops.jsonl` manifest。
    肉眼抽查可读（#22、#1 等清晰）。
@@ -75,6 +84,8 @@ R9 生产验收已收口：**生产保持 motion-only 保守关联（零 false m
    接续率必须大涨、错接必须仍为 0，否则承认失败。
 4. 后续：号码锚定有效 → 接 `07-10-offline-global-association` 做全局指派 →
    出新成片（ID 显示为"红队23号"）。
+
+</details>
 
 ## 操作纪律（用户要求）
 
