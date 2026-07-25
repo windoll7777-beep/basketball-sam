@@ -94,25 +94,31 @@ def tracklet_key_of(row: dict) -> str:
     return f"{shot_id}:{tracklet_id}"
 
 
-def load_identity_map(path: Path) -> tuple[list[dict], dict[str, int]]:
+def load_identity_map(path: Path) -> tuple[list[dict], dict[str, int], dict[str, str]]:
     identities = json.loads(path.read_text(encoding="utf-8"))
     gid_of: dict[str, int] = {}
+    team_of: dict[str, str] = {}
     seen_gids: set[int] = set()
     for identity in identities:
         gid = int(identity["gid"])
         if gid <= 0 or gid in seen_gids:
             raise RuntimeError(f"identity gid must be unique and positive: {gid}")
         seen_gids.add(gid)
+        team = identity.get("team") or "unknown"
+        if team not in {"A", "B", "unknown"}:
+            raise RuntimeError(f"identity gid {gid} has invalid team: {team!r}")
         for key in identity["members"]:
             if key in gid_of:
                 raise RuntimeError(f"tracklet {key} appears in multiple identities")
             gid_of[key] = gid
-    return identities, gid_of
+            team_of[key] = team
+    return identities, gid_of, team_of
 
 
 def build_prefill(
     tracklets: list[dict],
     gid_of: dict[str, int],
+    team_of: dict[str, str],
     windows: list[Window],
 ) -> tuple[list[dict], Counter[int], dict[int, dict]]:
     selected: list[dict] = []
@@ -152,7 +158,10 @@ def build_prefill(
             "x2": x2,
             "y2": y2,
             "score": score,
-            "team": row.get("team"),
+            # Identity-level team is the stable review default. Per-frame team
+            # classification is noisy under overlap and remains audit evidence only.
+            "team": team_of[key],
+            "observed_team": row.get("team"),
             "source": "frozen_tracklet_prefill",
         })
         frequency[gid] += 1
@@ -277,9 +286,9 @@ def main() -> int:
         raise RuntimeError(f"output directory is not empty: {args.output}")
     args.output.mkdir(parents=True, exist_ok=True)
 
-    identities, gid_of = load_identity_map(args.identities)
+    identities, gid_of, team_of = load_identity_map(args.identities)
     tracklets = load_jsonl(args.tracklets)
-    prefill, frequency, thumb_source = build_prefill(tracklets, gid_of, windows)
+    prefill, frequency, thumb_source = build_prefill(tracklets, gid_of, team_of, windows)
     selected_frames = {frame for window in windows for frame in range(window.start, window.end + 1)}
     prefill_frames = {row["frame_idx"] for row in prefill}
     empty_prefill_frames = sorted(selected_frames - prefill_frames)

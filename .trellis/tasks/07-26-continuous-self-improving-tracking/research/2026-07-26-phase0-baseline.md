@@ -41,6 +41,9 @@ box-level GT 工具可用，第一个 121 帧密集窗口已打包并通过无�
 - 新版 replay 保持原 v0 MOT GT 字节不变（1241 行，SHA-256 `0b4c736a...`），
   同时输出 1241 行 `reviewed_boxes.jsonl` 和审核覆盖摘要；
 - 摘要为 0/121 已审核，证明系统不会把未人工确认的 prefill 当作 Gold GT。
+- 第一轮视觉抽查证明逐帧 team 分类会在 4 条轨迹上抖动；prepare 已改为 identity
+  team 稳定默认并保留 `observed_team`，重建后 stable team 翻转为 0，MOT GT 仍
+  与原 v0 字节一致。
 
 ## 下一 Gate
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-26T01:42:17+07:00",
+  "generated_at": "2026-07-26T01:59:12+07:00",
   "program_task": ".trellis/tasks/07-26-continuous-self-improving-tracking",
   "repository": {
     "branch": "feat/rfdetr-bytetrack",
@@ -107,7 +107,7 @@
   "box_gt": {
     "status": "first dense review package prepared and replay-verified; no human-reviewed corrections or final box-level GT yet",
     "tool_checksums": {
-      "prepare_box_gt_window.py": "ca9d9232b7940b8f4c134eab162800a58e90c7d948d05bf924f50c5c73024973",
+      "prepare_box_gt_window.py": "96aaf2598eb6d5dd301f4a9f43238cbcf1098d3754e01aecbff5766a34f5bf68",
       "build_box_gt_package.py": "f306c7bf74a01dad57ff33aebd6b4852f36a70a2c21f6d98abbfbb6f5ec7f7bf",
       "synth_mot_gt.py": "05f952c02d1bb720a4dd1029fc18afcd94fd736f2e0499b125a11c8a12a37b7c",
       "ui_template.html": "c37dc7073da4417a8b175d2c428a550a2a0ea062e9f05c26346203c17312afee"
@@ -128,14 +128,16 @@
         "frames_with_at_least_11_people": 45,
         "frames_with_box_iou_at_least_0_15": 110,
         "overlap_pairs_iou_at_least_0_15": 287,
-        "tracklets_with_team_attribute_flip": 4
+        "tracklets_with_stable_team_flip": 0,
+        "tracklets_with_observed_team_flip": 4
       },
       "artifacts": {
-        "remote_root": "/home/d0ng/basketball-artifacts/continuous-tracking/8c543f2/gold0/cba-test1-w1-f300-420",
-        "prepare_manifest_sha256": "3b8e9f0be618b0f5eb5564e91396e03e7104767a6f7684bc1ffefa5f3316a971",
-        "package_index_sha256": "9ad36a17507261cc98639731acc0eb5d9b2e4a3f7dd789c6c42025f5f3654b88",
+        "remote_root": "/home/d0ng/basketball-artifacts/continuous-tracking/3b8ad21-teamfix/gold0/cba-test1-w1-f300-420",
+        "prepare_manifest_sha256": "fa64f41c02f4e72ad8eaa45a3fb5093470b117bc72971ba7ea5bc3e7de37d6f7",
+        "prefill_sha256": "7ea1b7fa6643adca713b0a73b1016806e3ac6cb5bb59dc23d32e4e0c923209ed",
+        "package_index_sha256": "12f2936eff42cbc4171f6ea9fe7cd118111f6f1356c4dd2d1198b2c36eb8f49c",
         "v0_mot_gt_sha256": "0b4c736aa6e95ac0c92da6828d0b2f223680dfac19f2cd70079cf2d8bc9616c4",
-        "v0_reviewed_boxes_sha256": "10825e70ce85f3156b808d21580d9b8f2fda2d9b28abf066fd6bcee0135fc35c",
+        "v0_reviewed_boxes_sha256": "7da363a1744619a1f0f981d1b8a67195fcce24cb56e9a1af8f7470e9d8251da4",
         "v0_applied_corrections_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "v0_review_summary_sha256": "a4230ad5cdc13cd21116241edbfa5fe64325ae026153daaca012cc1d9e67956a"
       }

@@ -40,7 +40,7 @@ def test_prepare_end_to_end() -> None:
             {"video_frame_idx": 2, "shot_id": 0, "tracklet_id": 1, "score": 0.8,
              "team": "A", "x1": 1, "y1": 2, "x2": 20, "y2": 40},
             {"video_frame_idx": 3, "shot_id": 0, "tracklet_id": 1, "score": 0.9,
-             "team": "A", "x1": 2, "y1": 2, "x2": 21, "y2": 40},
+             "team": "B", "x1": 2, "y1": 2, "x2": 21, "y2": 40},
             {"video_frame_idx": 3, "shot_id": 0, "tracklet_id": 2, "score": 0.7,
              "team": "B", "x1": 30, "y1": 3, "x2": 50, "y2": 42},
             {"video_frame_idx": 4, "shot_id": 0, "tracklet_id": 2, "score": 0.85,
@@ -79,6 +79,9 @@ def test_prepare_end_to_end() -> None:
         assert {row["box_key"] for row in prefill} == {
             "t:0:1:2", "t:0:1:3", "t:0:2:3", "t:0:2:4"
         }
+        flipped = next(row for row in prefill if row["box_key"] == "t:0:1:3")
+        assert flipped["team"] == "A"
+        assert flipped["observed_team"] == "B"
         manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
         assert manifest["counts"] == {
             "frames": 3,

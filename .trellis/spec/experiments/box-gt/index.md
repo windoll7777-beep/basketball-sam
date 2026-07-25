@@ -49,6 +49,8 @@ immutable prefill + frames + identities
 
 ## 属性与审核覆盖
 
+- prefill 的 `team` 必须来自 identity 表，作为稳定审核默认；逐帧 tracklet 分类仅写入
+  `observed_team` 供审计，禁止让遮挡时的分类抖动直接改变 Gold 默认队伍；
 - `attrs` 保存 `team`、`role`、`visibility`、`occlusion`、`ghost` 和
   `duplicate`；非法枚举和未知字段必须拒绝回放；
 - 新 `delete` 必须从 `duplicate/ghost/not_target/other` 选择原因；老日志无原因时
