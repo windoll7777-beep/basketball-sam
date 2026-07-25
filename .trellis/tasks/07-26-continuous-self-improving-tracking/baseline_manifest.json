@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-07-26T01:18:18+07:00",
+  "program_task": ".trellis/tasks/07-26-continuous-self-improving-tracking",
+  "repository": {
+    "branch": "feat/rfdetr-bytetrack",
+    "phase0_start_commit": "32af9aa51efa737ec1d7f8d9a185ade18e356df2",
+    "number_anchor_and_box_gt_commit": "3c56af9",
+    "worktree_clean_before_manifest": true
+  },
+  "production_baseline": {
+    "name": "motion-only-A",
+    "status": "frozen_default",
+    "scope": "within reviewed live shot only",
+    "online_reid": false,
+    "cross_shot_identity": "hard_reset",
+    "recovery_policy": "conservative; no GTA or aggressive long-lost recovery",
+    "cba_test1": {
+      "frames": 913,
+      "fps": 25.019607843137255,
+      "fps_rational": "1276/51",
+      "detections": 14345,
+      "track_rows": 8459,
+      "tracklets": 82,
+      "global_ids": 75,
+      "uncertain_tracklets": 61,
+      "allowed_edges": 289,
+      "pair_metrics": {
+        "TP": 4,
+        "FP": 0,
+        "FN": 15,
+        "TN": 68,
+        "precision": 1.0,
+        "recall": 0.211,
+        "f1": 0.348,
+        "evaluable_pairs": 87
+      }
+    }
+  },
+  "frozen_inputs": {
+    "dataset_manifest": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/61f72e3/manifest/dataset-manifest.json",
+      "sha256": "f2010f874487339186f46075ba2784cccdd7386ddca0ad263b4587b08d9c7a96"
+    },
+    "dataset_spec_sha256": "c18638800f8245c9c0e9e1419059406e319ef2279809357e0a9590857c413030",
+    "cba_test1_video": {
+      "path": "/home/d0ng/basketball-sam/input_video/cba_test1.mov",
+      "sha256": "61f09f8b205dd24accf3c7d4c07634099483235c1cc9fc4b36b7acad493cb6d1",
+      "decoded_first_frame_rgb24_sha256": "e43649d548890c2b4e433feaf555ec79af6dbce725573f9da8b295fed5d552d3",
+      "decoded_last_frame_rgb24_sha256": "9c5cf2635538d22278ef525e1d93df64e4df7645ab142c213e8672896a7eaaff"
+    },
+    "cba_test1_detections": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/9dabc3e/heldout/cba-test1-reviewed/inputs/detections.jsonl",
+      "sha256": "b57e5f5faa6b2f0fb1a6ec6a8f86d542ebe5a09113b934c1fc0de60ceb56223f"
+    },
+    "cba_test1_tracklets": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/9dabc3e/heldout/cba-test1-reviewed/review-inputs/tracklets.normalized.jsonl",
+      "sha256": "5fbb6ac742ab2250437b293d5aa32e98965156245ce2254ec056006197db53ec"
+    },
+    "motion_only_edge_evidence": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/9dabc3e/heldout/cba-test1-reviewed/assoc-a-v2/edge_evidence.jsonl",
+      "sha256": "1b1b6b8e40aea701f1261bc1415b1daeee6040690d56595a0d3f914b65485c18"
+    },
+    "motion_only_tracks_global": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/9dabc3e/heldout/cba-test1-reviewed/assoc-a-v2/tracks_global.jsonl",
+      "sha256": "9b8d01173488885118b6013cd8d0fa7a1a7acb7d8b3bb9802c14d7b48daf6268"
+    },
+    "cba_pair_gt": {
+      "path": "/home/d0ng/basketball-artifacts/reid-production-r9/8e6c0d5/blind-review/blind-review-gt-cba-v1.jsonl",
+      "sha256": "b3d79c983707337b8da2f87c7d05d9674f11a83b6f4d2626d5d6c942f1f37672",
+      "counts": {"same": 21, "different": 69, "uncertain": 19, "unlabeled": 1}
+    }
+  },
+  "failure_evidence": {
+    "jump_events": {
+      "count": 73,
+      "same": 3,
+      "different": 2,
+      "lost": 27,
+      "ghost": 41,
+      "gt_sha256": "0d8593f740cd71e5374ab9c0b860d557f32224ed19787e79f90ead6f1f9928d0"
+    },
+    "generic_appearance": "no measurable pair-level gain over motion-only on CBA frozen GT",
+    "masked_reid_auc": {"unmasked": 0.947, "masked": 0.901},
+    "primary_bottleneck": "within-track drift plus lost/ghost/duplicate before reassociation"
+  },
+  "number_anchor_evidence": {
+    "status": "validated auxiliary evidence; not the production tracking baseline",
+    "artifact_root": "/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/number-anchor-cba-test1",
+    "tracklets": 82,
+    "identities": 69,
+    "labeled_identities": 11,
+    "safe_merge_groups": 5,
+    "constraint_violations": 0,
+    "identity_level_metrics": {
+      "baseline": {"TP": 4, "FP": 0, "FN": 17, "recall": 0.190},
+      "number_anchor": {"TP": 5, "FP": 0, "FN": 16, "recall": 0.238}
+    },
+    "artifacts": {
+      "identities_sha256": "ef2bfdf75fdc574dcbd69f0cae63d72680bd7b1cb446b51f71404c1d0e91005f",
+      "corrected_tracks_global_sha256": "68d61ad85368b8e7c36fb18b86249e05aecbc2c1b63fe76e0098774eb1878e27",
+      "patch_log_sha256": "65def80622afdefbde1cd5ab63e8ba04d44c4aadc8d7673ccc72646a025b6a9b",
+      "conflicts_sha256": "6fe9b9cbf2e0aab3c30ff46530d5c2dcc7c05fd77f4ce249e6c7c96235bb5b32",
+      "number_overrides_sha256": "efa11db9e06733cb2e3f5550b6d8d880898e0c4b142377e9934e1bac618b934a"
+    }
+  },
+  "box_gt": {
+    "status": "tooling validated; no reviewed corrections or final box-level GT yet",
+    "tool_checksums": {
+      "prepare_box_gt_window.py": "ca9d9232b7940b8f4c134eab162800a58e90c7d948d05bf924f50c5c73024973",
+      "build_box_gt_package.py": "f306c7bf74a01dad57ff33aebd6b4852f36a70a2c21f6d98abbfbb6f5ec7f7bf",
+      "synth_mot_gt.py": "61239137f40d2c63db9776ec4f42ce9843b6fbf82fcff855fd9605297d34fd33",
+      "ui_template.html": "60ad6a4702e98735abc306bd5261cd149036a011e1e9e6068c7ffaf9180bcf36"
+    },
+    "contract": "immutable prefill plus append-only box_key corrections",
+    "next_gate": "review first 100-150 frame dense window and pass TrackEval round-trip"
+  },
+  "remote_health": {
+    "host": "bb198",
+    "checked_at": "2026-07-26T02:18:23+08:00",
+    "load_average": [0.32, 0.27, 0.26],
+    "memory_total_gib": 16,
+    "memory_available_gib": 9.9,
+    "swap_total_gib": 4.0,
+    "swap_used_gib": 2.9,
+    "cpu_worker_limit": 4,
+    "gpu_usable": false,
+    "gpu_blocker": {
+      "error": "Failed to initialize NVML: Driver/library version mismatch",
+      "loaded_kernel_module": "535.309.01",
+      "user_space_nvml": "580.173.02"
+    },
+    "network_policy": "do not restart EasyTier during normal diagnosis"
+  },
+  "promotion_rules": {
+    "box_level_identity_gt_required": true,
+    "fixed_test_game_required": true,
+    "false_merge_priority": "minimize before recall",
+    "unknown_allowed_when_unobservable": true,
+    "pseudo_labels_may_not_enter_test": true,
+    "gpu_work_blocked_until_health_check_passes": true
+  }
+}

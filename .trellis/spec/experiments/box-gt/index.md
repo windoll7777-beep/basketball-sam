@@ -7,6 +7,7 @@
 
 ```text
 immutable prefill + frames + identities
+  -> prepare_box_gt_window.py (frozen artifacts -> review inputs)
   -> build_box_gt_package.py
   -> index.html / localStorage corrections
   -> corrections.jsonl
@@ -61,6 +62,7 @@ immutable prefill + frames + identities
 ## Quality Check
 
 - [ ] `synth_mot_gt.py --selftest` 覆盖 add/modify/delete/relabel；
+- [ ] prepare 阶段绑定 video/tracklets/identities/detections checksum；
 - [ ] selftest 覆盖同帧重复 gid，证明 `box_key` 精确命中目标；
 - [ ] 老日志遇到重复 gid 时不会静默修改错误框；
 - [ ] 用合成图片完成 package build，HTML 不残留 JSON marker；
