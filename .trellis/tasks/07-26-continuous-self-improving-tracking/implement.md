@@ -251,8 +251,13 @@
 - window 2 首次确认 raw tracklet `0:7` 的真实 within-track drift：f150–169 是白衣
   gid 23，丢失后 f180 起恢复到蓝衣 gid 12；另确认 `0:13` 的晚段也需切 atom；
 - 第二窗光流审计 39 个候选仅接受 32 个，明确拒绝 7 个错人/同候选双身份结果；
-- 第 9 项先以 `0:7` 已确认边界建立 atom ledger 和规则 detector smoke；第 10 项在
-  不改变生产默认的前提下检查边界召回，同时继续准备 window 3。
+- 第 9 项已完成首个 gap-local smoke：14 条人工 atom ledger（2 个污染边界、12 个
+  同人缺口）中，规则 detector 找全 2 个污染边界且未误报；但这是同窗小样本，不能
+  晋升或改变生产默认；
+- gap detector 的 0.55 score / 0.38 appearance 阈值已冻结，window 3 先盲跑再开 Gold
+  做 held-out 检验；同时另建连续无缺口 drift detector，补齐当前规则明确未覆盖的事件；
+- 第 10 项仍未完成：需累计至少 20 个最难事件并跨窗口验证，当前只完成 14 个 gap
+  事件；继续准备 window 3，不启动自训练。
 
 ## Stop / Pivot Conditions
 

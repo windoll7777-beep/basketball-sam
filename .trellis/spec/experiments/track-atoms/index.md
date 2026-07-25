@@ -1,0 +1,39 @@
+# Track atoms 实验规范
+
+> 适用范围：`courtstate/experiments/hota_eval/track_atoms/`。本目录只做 raw track
+> 内身份污染边界的诊断与排序；在 Gold-0 达到门槛前，不改变生产跟踪默认行为。
+
+## 输出契约
+
+- 输出必须明确标记 `advisory_only=true`；规则或模型只能提出候选，不能自动切轨、
+  合并身份或写入 global ID。
+- 每个候选必须携带 raw tracklet、边界前后帧、可复算特征、参数和输入 checksum。
+- 人工 Gold ledger 存在冻结 artifact 目录，不提交真实比赛逐帧真值到 Git。
+- 图片缺失、描述子不可用或证据冲突时必须安全降级；不得用默认身份填补未知值。
+
+## 当前证据范围
+
+规则版 detector 目前只审计 raw track 的恢复缺口。球衣颜色、观察队伍、脚点运动残差
+和框尺度变化都只是证据，不是身份真值。连续帧内漂移、同队同制服交叉、长出画恢复
+仍未覆盖。
+
+当前阈值在 window 2 冒烟后冻结。window 3 必须作为留出窗口先运行 detector，再打开
+人工标签；禁止看到留出标签后反复调阈值并回报同一窗口成绩。
+
+## 晋升条件
+
+迁入 `consumers/` 或改变默认 tracking 前至少满足：
+
+1. 在多个冻结窗口上报告边界 recall、precision 和未覆盖事件；
+2. 污染边界召回达到任务 Gate，同时轨迹召回下降不超过 2pp；
+3. 候选均经过 Gold 审核，且 atom 内身份纯度达到目标；
+4. 连续三次输入相同的运行结果字节一致；
+5. 明确 unknown/unreviewed 的传播和回滚路径。
+
+## Quality Check
+
+- 最小合成测试覆盖：明显换人、同人缺口、连续无缺口；
+- 真实窗口只报告 smoke/held-out 范围内的结论，不外推整场；
+- 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
+- 输出可重放且不含时间戳等非确定字段；
+- 文档显式列出同制服、连续漂移和不可观测性的限制。
