@@ -13,6 +13,7 @@ immutable prefill + frames + identities
   -> corrections.jsonl
   -> synth_mot_gt.py
   -> <sequence>/gt/gt.txt + reviewed_boxes.jsonl + review_summary.json
+  -> audit_box_gt_gaps.py (advisory optical-flow report; never corrections)
 ```
 
 原始 prefill 永不覆盖。人工操作只追加到 correction 日志，最终 GT 必须由
@@ -66,6 +67,18 @@ immutable prefill + frames + identities
 - `frame_status` 和 `attrs` 不改变 MOT 几何输出，但属于 Gold 数据的一部分，后续
   可见性建模、遮挡恢复和自训练门控不得丢弃。
 
+## 缺口审计
+
+`audit_box_gt_gaps.py` 只生成审核优先级，不得生成 correction 或
+`frame_status=reviewed`：
+
+- 从缺口前后两个 identity anchor 分别运行 LK 光流，比较双向传播框 IoU；
+- 将融合框与冻结的 detection candidates 对齐；
+- candidate 与当前帧任一已有球员框高度重叠时，不得列为安全建议；
+- 边界缺口、超长缺口、光流失败和门限不足统一保留给人工/mask 小窗审核；
+- 即使报告为 `suggested_for_visual_review`，也必须看原帧后才可写 correction；
+- 报告必须声明 `advisory_only=true`，不能被训练数据加载器当成 Gold。
+
 ## 文件边界
 
 - Git 只保存工具、模板、测试和不含隐私的说明；
@@ -90,6 +103,7 @@ immutable prefill + frames + identities
 - [ ] 注入后的 JavaScript 通过语法检查；
 - [ ] MOT GT frame/id/xywh 行数和窗口 1-indexed 规则通过 smoke；
 - [ ] 修改但未确认的帧仍计为 unreviewed，review summary 可阻止不完整数据晋升；
+- [ ] 光流审计的双向一致合成样例通过，且与已有球员框重叠的候选不会被建议；
 - [ ] 不把真实帧、人工身份数据或 corrections 提交到 Git。
 
 ## 迁出条件

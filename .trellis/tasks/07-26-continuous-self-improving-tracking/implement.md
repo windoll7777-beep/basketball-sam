@@ -239,6 +239,8 @@
 - 第 8 项只在 71 个 reviewed frames 上生成诊断，不把部分 Gold 冒充全窗口 GT；
 - 当前先处理剩余 50 帧的重遮挡 pair。输出仍是 box + global ID，mask 仅作为这些
   小窗的分离证据，不启动全视频 SAM；
+- 双向 LK 光流 + detection 独立门控已验证：26 段缺口中严格安全建议为 0，说明
+  普通运动传播已经到边界，不能再用插值强补；
 - 第 9–10 项等本窗口的可观测帧完成 Gate 后再启动。
 
 ## Stop / Pivot Conditions
