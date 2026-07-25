@@ -229,11 +229,17 @@
 
 ### 执行状态（2026-07-26）
 
-- 已完成 1–4：输出契约、旧任务分流、未提交工作收敛、baseline 冻结；
+- Phase 0 已完成：输出契约、旧任务分流、未提交工作收敛、baseline 冻结；
 - 第 5 项已定位但未修复：bb198 仍为 535 kernel module / 580 NVML
   library mismatch，GPU 任务继续禁止；
-- 已完成 6–7 的机器部分：f300–420 密集包和无修正 replay 通过；
-- 人工审核进度 0/121，因此第 8–10 项不启动，不用预填框伪造真实 error ledger。
+- Phase 1 第一个 f300–420 窗口已完成第一轮视觉审核：accepted-v3 为
+  71/121 reviewed、50/121 unreviewed，本地和 bb198 replay 哈希一致；
+- 已确认 106 个 `not_target` 删除、43 个短遮挡漏框补录和 3 组身份合并/属性修正；
+- 错把两个重叠球员当重复框的 pass1/pass2 已显式拒绝，不进入训练或评测；
+- 第 8 项只在 71 个 reviewed frames 上生成诊断，不把部分 Gold 冒充全窗口 GT；
+- 当前先处理剩余 50 帧的重遮挡 pair。输出仍是 box + global ID，mask 仅作为这些
+  小窗的分离证据，不启动全视频 SAM；
+- 第 9–10 项等本窗口的可观测帧完成 Gate 后再启动。
 
 ## Stop / Pivot Conditions
 
@@ -248,5 +254,5 @@
 ## Review Boundary
 
 连续性定义已获用户批准，用户已于 2026-07-26 明确开始实施；任务状态为
-`in_progress`，当前正在执行 Phase 0。后续阶段仍须逐项通过各自 Gate，不因任务已启动
+`in_progress`，当前正在执行 Phase 1。后续阶段仍须逐项通过各自 Gate，不因任务已启动
 而跳过 GT、冻结集或回滚门槛。
