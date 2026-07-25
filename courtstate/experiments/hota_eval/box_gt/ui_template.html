@@ -47,7 +47,7 @@
   .mbtn.danger { border-color:#ff453a; color:#ff6b61; }
   .mbtn.off { opacity:.35; }
   .msheet { position:fixed; z-index:25; background:#111; }
-  #idSheet { inset:0; overflow-y:auto; padding:10px; }
+  #idSheet, #attrSheet, #deleteSheet { inset:0; overflow-y:auto; padding:10px; }
   #nudgeSheet { left:0; right:0; bottom:0; padding:10px; background:rgba(17,17,17,.97); border-top:1px solid #333; }
   .msheetHead { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   .msheetHead .mbtn { flex:0 0 90px; }
@@ -58,7 +58,7 @@
   .ngrid button { font-size:26px; padding:16px 0; border-radius:10px; border:1px solid #444; background:#2c2c2e; color:#eee; cursor:pointer; }
   #toast { position:fixed; bottom:225px; left:50%; transform:translateX(-50%); background:#333; padding:10px 18px; border-radius:8px; z-index:40; }
   /* ===== 可视化身份列表（手机全屏 / 桌面居中面板，共用） ===== */
-  body:not(.mobile) #idSheet { inset:auto; top:50%; left:50%; transform:translate(-50%,-50%); width:min(720px,94vw); max-height:84vh; overflow-y:auto; border:1px solid #444; border-radius:12px; padding:14px; }
+  body:not(.mobile) #idSheet, body:not(.mobile) #attrSheet, body:not(.mobile) #deleteSheet { inset:auto; top:50%; left:50%; transform:translate(-50%,-50%); width:min(720px,94vw); max-height:84vh; overflow-y:auto; border:1px solid #444; border-radius:12px; padding:14px; }
   .gidRow { display:flex; align-items:center; gap:10px; width:100%; text-align:left; margin:0 0 6px; padding:6px 8px; border-radius:10px; border:1px solid #444; background:#2c2c2e; color:#eee; cursor:pointer; font-size:16px; }
   .gidRow.cur { border-color:#fff; }
   .gidRow.off { opacity:.35; }
@@ -72,7 +72,13 @@
   .badge.referee { background:#ffd60a; color:#000; }
   .badge.staff { background:#8e8e93; color:#000; }
   .badge.ad { background:#ff453a; color:#fff; }
-  .relBtn { width:100%; margin-top:4px; background:#2c2c2e; color:#eee; border:1px solid #444; border-radius:4px; padding:4px; cursor:pointer; }
+  .relBtn, .attrBtn { width:calc(50% - 3px); margin-top:4px; background:#2c2c2e; color:#eee; border:1px solid #444; border-radius:4px; padding:4px; cursor:pointer; }
+  .attrBtn { margin-left:6px; }
+  .attrSummary { color:#9f9fa5; font-size:11px; margin-top:4px; }
+  .attrSummary.warn { color:#ffd60a; }
+  .attrGrid { display:grid; grid-template-columns:110px 1fr; gap:10px; align-items:center; margin:12px 0; }
+  .attrGrid select { width:100%; font-size:16px; padding:8px; color:#eee; background:#2c2c2e; border:1px solid #444; border-radius:8px; }
+  .attrChecks { display:flex; gap:18px; margin:12px 0; font-size:16px; }
   #addHint { position:fixed; top:54px; left:8px; right:8px; z-index:18; background:rgba(10,132,255,.94); border-radius:10px; padding:8px 8px 8px 14px; display:flex; justify-content:space-between; align-items:center; font-size:16px; }
   #addHint .mbtn { flex:0 0 80px; padding:8px 4px; }
   .idbtn.off { opacity:.35; }
@@ -95,15 +101,17 @@
   <summary>标注口径 / 操作说明（点击展开）</summary>
   <ul>
     <li><b>身份</b>：球员和裁判各算独立身份；点[改身份]在列表里看图挑人，拿不准选 <i>uncertain</i>，预填没有的人选 <i>new person</i>（自动分配新 gid）。</li>
-    <li><b>重复框</b>：同一人的重复框删到只剩一个（保贴身、保身份正确的那个）。</li>
+    <li><b>重复框</b>：同一人的重复框删到只剩一个（保贴身、保身份正确的那个），删除时选“同人重复框”；ghost/误检必须选对应原因。</li>
     <li><b>边缘</b>：入镜超过一半才给框。</li>
     <li><b>框</b>：以贴身为准，拖动移动、拖角改大小。</li>
+    <li><b>属性</b>：默认完整可见/无遮挡；只需修改部分出画、遮挡、ghost、重复框等异常。</li>
+    <li><b>完成口径</b>：修改框不代表已审完；每帧检查后必须点「本帧确认」，进度只统计已确认帧。</li>
   </ul>
   <p>
     键盘：<kbd>←</kbd><kbd>→</kbd> 翻帧 · <kbd>J</kbd>/<kbd>K</kbd> 下/上一窗口 · <kbd>S</kbd> 下一个未修正帧 ·
     <kbd>A</kbd> 加框模式（拖出矩形后选身份）· <kbd>D</kbd> 或右键删框 · <kbd>C</kbd> 标记本帧已确认 · <kbd>U</kbd> 撤销上一条 · <kbd>Esc</kbd> 退出加框。
     粗框=身份已确认（如 A22），细框=未决（Au/Bu/新/uncertain）。红=A 队，蓝=B 队，黄=未定队伍。
-    所有修改实时存入浏览器 localStorage（patch-replay，预填永不改），请定期点「导出」留底；导出的 corrections.jsonl 交给 synth_mot_gt.py 合成 GT。
+    所有修改和逐帧确认实时存入浏览器 localStorage（patch-replay，预填永不改），请定期点「导出」留底；导出的 corrections.jsonl 交给 synth_mot_gt.py 合成 MOT GT 和带遮挡属性的 reviewed_boxes.jsonl。
   </p>
 </details>
 <main>
@@ -114,6 +122,7 @@
   <div class="mrow" id="actionRow" hidden>
     <button class="mbtn danger" id="mDelete">删框</button>
     <button class="mbtn" id="mRelabel">改身份</button>
+    <button class="mbtn" id="mAttrs">属性</button>
     <button class="mbtn" id="mNudge">位置微调</button>
     <button class="mbtn" id="mUndo">撤销</button>
     <button class="mbtn" id="mCancel">取消</button>
@@ -145,6 +154,22 @@
   </div>
   <div class="mrow"><button class="mbtn" id="nudgeGrow">放大 +10</button><button class="mbtn" id="nudgeShrink">缩小 −10</button></div>
 </div>
+<div id="attrSheet" class="msheet" hidden>
+  <div class="msheetHead"><strong>框属性（用于遮挡恢复与自训练）</strong><button class="mbtn" id="attrCancel">取消</button></div>
+  <div class="attrGrid">
+    <label for="attrTeam">队伍</label><select id="attrTeam"><option value="A">A 队</option><option value="B">B 队</option><option value="unknown">不确定</option></select>
+    <label for="attrRole">角色</label><select id="attrRole"><option value="player">球员</option><option value="referee">裁判</option><option value="staff">工作人员</option><option value="other">其他</option><option value="unknown">不确定</option></select>
+    <label for="attrVisibility">可见性</label><select id="attrVisibility"><option value="full">完整可见</option><option value="partial">部分出画/截断</option><option value="unknown">无法判断</option></select>
+    <label for="attrOcclusion">遮挡</label><select id="attrOcclusion"><option value="none">无</option><option value="partial">部分遮挡</option><option value="heavy">严重遮挡</option><option value="unknown">无法判断</option></select>
+  </div>
+  <div class="attrChecks"><label><input type="checkbox" id="attrGhost"> ghost 误框</label><label><input type="checkbox" id="attrDuplicate"> 同人重复框</label></div>
+  <div class="mrow"><button class="mbtn primary" id="attrSave">保存属性</button></div>
+</div>
+<div id="deleteSheet" class="msheet" hidden>
+  <div class="msheetHead"><strong>删除原因（用于错误账本）</strong><button class="mbtn" id="deleteCancel">取消</button></div>
+  <div class="mrow"><button class="mbtn danger" data-delete-reason="duplicate">同人重复框</button><button class="mbtn danger" data-delete-reason="ghost">ghost / 误检</button></div>
+  <div class="mrow"><button class="mbtn danger" data-delete-reason="not_target">非场上追踪目标</button><button class="mbtn danger" data-delete-reason="other">其他</button></div>
+</div>
 <div id="toast" hidden></div>
 <script>
 'use strict';
@@ -158,7 +183,7 @@ const GID_THUMBS = __GID_THUMBS_JSON__; // [{gid,label,team,freq,crop},...] 可�
 const GID_TAGS = __GID_TAGS_JSON__;     // {"referee":[gid],"staff":[gid],"ad":[gid]} 徽章
 
 /* ========== 状态（localStorage 持久化，patch-replay：corrections 只追加/弹栈） ========== */
-const NS = 'boxgt:v1:';
+const NS = 'boxgt:v2:' + FRAMES[0] + '-' + FRAMES[FRAMES.length - 1] + ':' + PREFILL.length + ':';
 const idByGid = new Map(IDENTITIES.map(d => [d.gid, d]));
 const thumbByGid = new Map(GID_THUMBS.map(t => [t.gid, t]));
 const tagByGid = new Map();
@@ -199,21 +224,34 @@ let mobileAddMode = false, mobileAddCand = null, sheetPurpose = 'relabel';
 function saveAll() { save('corrections', corrections); save('clean', cleanSet); save('cursor', cursor); save('nextgid', nextNewGid); }
 function curFrame() { return FRAMES[cursor]; }
 
+function defaultAttrs(row) {
+  const tags = tagByGid.get(row.gid) || [];
+  const role = tags.includes('referee') ? 'referee' : tags.includes('staff') ? 'staff' : 'player';
+  const ident = idByGid.get(row.gid);
+  return {
+    team: row.team || (ident && ident.team) || 'unknown', role: role,
+    visibility: 'full', occlusion: 'none', ghost: false, duplicate: false
+  };
+}
+
 /* ========== replay：预填 + corrections 顺序重放 = 当前帧有效框 ========== */
 function effectiveBoxes(f) {
-  const boxes = prefillByFrame.get(f).map(r => ({ key: r.box_key, gid: r.gid, x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2 }));
+  const boxes = prefillByFrame.get(f).map(r => ({ key: r.box_key, gid: r.gid, x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2, attrs: Object.assign(defaultAttrs(r), r.attrs || {}) }));
   for (let ci = 0; ci < corrections.length; ci++) {
     const c = corrections[ci];
     if (c.frame_idx !== f) continue;
     if (c.op === 'add') {
-      boxes.push({ key: c.box_key || ('a:' + f + ':' + ci), gid: c.gid, x1: c.box[0], y1: c.box[1], x2: c.box[2], y2: c.box[3], est: c.snapped === false });
+      boxes.push({ key: c.box_key || ('a:' + f + ':' + ci), gid: c.gid, x1: c.box[0], y1: c.box[1], x2: c.box[2], y2: c.box[3], est: c.snapped === false, attrs: Object.assign(defaultAttrs(c), c.attrs || {}) });
     } else if (c.op === 'delete') {
       const i = boxes.findIndex(b => c.box_key ? b.key === c.box_key : b.gid === c.gid); if (i >= 0) boxes.splice(i, 1);
     } else if (c.op === 'modify') {
       const b = boxes.find(b => c.box_key ? b.key === c.box_key : b.gid === c.gid); if (b) { b.x1 = c.box[0]; b.y1 = c.box[1]; b.x2 = c.box[2]; b.y2 = c.box[3]; }
     } else if (c.op === 'relabel') {
       const b = boxes.find(b => c.box_key ? b.key === c.box_key : b.gid === c.old_gid);
-      if (b) { b.gid = c.gid; if (c.box) { b.x1 = c.box[0]; b.y1 = c.box[1]; b.x2 = c.box[2]; b.y2 = c.box[3]; } }
+      if (b) { b.gid = c.gid; if (c.attrs) Object.assign(b.attrs, c.attrs); if (c.box) { b.x1 = c.box[0]; b.y1 = c.box[1]; b.x2 = c.box[2]; b.y2 = c.box[3]; } }
+    } else if (c.op === 'attrs') {
+      const b = boxes.find(b => c.box_key ? b.key === c.box_key : b.gid === c.gid);
+      if (b) Object.assign(b.attrs, c.attrs || {});
     }
   }
   return boxes;
@@ -270,6 +308,8 @@ function toast(msg) {
 function closeSheets() {
   document.getElementById('idSheet').hidden = true;
   document.getElementById('nudgeSheet').hidden = true;
+  document.getElementById('attrSheet').hidden = true;
+  document.getElementById('deleteSheet').hidden = true;
   nudge = null;
 }
 function setMode(m, persist) {
@@ -295,7 +335,7 @@ function previewOf(b) {
 }
 
 function drawBox(b, selected) {
-  const info = infoFor(b.gid), col = colorFor(info.team);
+  const info = infoFor(b.gid), col = colorFor(b.attrs && b.attrs.team !== 'unknown' ? b.attrs.team : info.team);
   ctx.lineWidth = info.confirmed ? 3 : 1.5;
   ctx.strokeStyle = b.est ? '#ffd60a' : col; // est=未吸附的估算框，黄色虚线持续区分
   if (b.est) ctx.setLineDash([6, 4]);
@@ -367,7 +407,8 @@ function renderList() {
     const info = infoFor(b.gid);
     const row = document.createElement('div');
     row.className = 'boxRow' + (b.key === selectedKey ? ' sel' : '');
-    const chip = '<span class="chip" style="background:' + colorFor(info.team) + '"></span>';
+    const chipTeam = b.attrs && b.attrs.team !== 'unknown' ? b.attrs.team : info.team;
+    const chip = '<span class="chip" style="background:' + colorFor(chipTeam) + '"></span>';
     const lab = '<span class="lab' + (info.confirmed ? '' : ' thin') + '">' + info.label + '</span>';
     const coords = '<span class="coords">[' + Math.round(b.x1) + ',' + Math.round(b.y1) + ',' + Math.round(b.x2) + ',' + Math.round(b.y2) + ']</span>';
     row.innerHTML = chip + lab + ' <span class="coords">gid ' + b.gid + '</span>' + coords + '<button class="del" title="删框 (D)">✕</button>';
@@ -376,6 +417,16 @@ function renderList() {
     rel.textContent = '改身份';
     rel.addEventListener('click', e => { e.stopPropagation(); selectedKey = b.key; openIdSheet('relabel'); });
     row.appendChild(rel);
+    const attr = document.createElement('button');
+    attr.className = 'attrBtn';
+    attr.textContent = '属性';
+    attr.addEventListener('click', e => { e.stopPropagation(); selectedKey = b.key; openAttrSheet(b); });
+    row.appendChild(attr);
+    const attrs = b.attrs || defaultAttrs(b);
+    const summary = document.createElement('div');
+    summary.className = 'attrSummary' + ((attrs.occlusion === 'heavy' || attrs.ghost || attrs.duplicate) ? ' warn' : '');
+    summary.textContent = [attrs.team, attrs.role, attrs.visibility, attrs.occlusion, attrs.ghost ? 'ghost' : '', attrs.duplicate ? '重复' : ''].filter(Boolean).join(' · ');
+    row.appendChild(summary);
     row.querySelector('.del').addEventListener('click', e => { e.stopPropagation(); doDelete(b); });
     row.addEventListener('click', e => {
       if (e.target.tagName === 'BUTTON') return;
@@ -389,9 +440,8 @@ function renderList() {
 function afterChange() { saveAll(); render(); }
 
 function doDelete(b) {
-  corrections.push({ frame_idx: curFrame(), op: 'delete', box_key: b.key, box: [Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2)], gid: b.gid });
-  if (selectedKey === b.key) selectedKey = null;
-  afterChange();
+  selectedKey = b.key;
+  document.getElementById('deleteSheet').hidden = false;
 }
 
 function clampBox(x1, y1, x2, y2) {
@@ -705,7 +755,7 @@ function pickGid(v) {
     if (!cand) { render(); return; }
     const ng = v === 'new' ? nextNewGid++ : v === 'uncertain' ? 0 : v;
     const boxKey = 'a:' + curFrame() + ':' + corrections.length;
-    const c = { frame_idx: curFrame(), op: 'add', box_key: boxKey, box: cand.box.slice(), gid: ng };
+    const c = { frame_idx: curFrame(), op: 'add', box_key: boxKey, box: cand.box.slice(), gid: ng, attrs: defaultAttrs({ gid: ng }) };
     if (cand.tap) { c.tap = cand.tap; c.snapped = cand.snapped; } // 手机吸附的审计字段
     corrections.push(c);
     selectedKey = boxKey;
@@ -717,7 +767,8 @@ function pickGid(v) {
   if (!b) return;
   const ng = v === 'new' ? nextNewGid++ : v === 'uncertain' ? 0 : v;
   if (ng !== b.gid) {
-    corrections.push({ frame_idx: curFrame(), op: 'relabel', box_key: b.key, old_gid: b.gid, gid: ng, box: [Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2)] });
+    const fresh = defaultAttrs({ gid: ng });
+    corrections.push({ frame_idx: curFrame(), op: 'relabel', box_key: b.key, old_gid: b.gid, gid: ng, attrs: { team: fresh.team, role: fresh.role }, box: [Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2)] });
     selectedKey = b.key;
   }
   afterChange();
@@ -762,6 +813,57 @@ document.getElementById('nudgeDone').addEventListener('click', () => {
 });
 document.getElementById('nudgeCancel').addEventListener('click', () => { nudge = null; nudgeSheet.hidden = true; render(); });
 
+/* ===== 框属性：遮挡/可见性是连续状态和质量门控的真值，不从框位置臆测 ===== */
+const attrSheet = document.getElementById('attrSheet');
+function openAttrSheet(box) {
+  const attrs = box.attrs || defaultAttrs(box);
+  document.getElementById('attrTeam').value = attrs.team;
+  document.getElementById('attrRole').value = attrs.role;
+  document.getElementById('attrVisibility').value = attrs.visibility;
+  document.getElementById('attrOcclusion').value = attrs.occlusion;
+  document.getElementById('attrGhost').checked = !!attrs.ghost;
+  document.getElementById('attrDuplicate').checked = !!attrs.duplicate;
+  attrSheet.hidden = false;
+}
+document.getElementById('attrCancel').addEventListener('click', () => { attrSheet.hidden = true; });
+document.getElementById('attrSave').addEventListener('click', () => {
+  const b = curBoxes.find(row => row.key === selectedKey);
+  if (!b) { attrSheet.hidden = true; return; }
+  corrections.push({
+    frame_idx: curFrame(), op: 'attrs', box_key: b.key, gid: b.gid,
+    attrs: {
+      team: document.getElementById('attrTeam').value,
+      role: document.getElementById('attrRole').value,
+      visibility: document.getElementById('attrVisibility').value,
+      occlusion: document.getElementById('attrOcclusion').value,
+      ghost: document.getElementById('attrGhost').checked,
+      duplicate: document.getElementById('attrDuplicate').checked
+    }
+  });
+  attrSheet.hidden = true;
+  afterChange();
+});
+document.getElementById('mAttrs').addEventListener('click', () => {
+  const b = curBoxes.find(row => row.key === selectedKey);
+  if (b) openAttrSheet(b);
+});
+
+/* ===== 删除必须带原因，否则 duplicate 和 ghost 会在错误账本中混在一起 ===== */
+const deleteSheet = document.getElementById('deleteSheet');
+document.getElementById('deleteCancel').addEventListener('click', () => { deleteSheet.hidden = true; });
+document.querySelectorAll('[data-delete-reason]').forEach(btn => btn.addEventListener('click', () => {
+  const b = curBoxes.find(row => row.key === selectedKey);
+  if (!b) { deleteSheet.hidden = true; return; }
+  corrections.push({
+    frame_idx: curFrame(), op: 'delete', box_key: b.key,
+    box: [Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2)],
+    gid: b.gid, reason: btn.dataset.deleteReason
+  });
+  selectedKey = null;
+  deleteSheet.hidden = true;
+  afterChange();
+}));
+
 /* ========== 导航 / 快捷键 ========== */
 function nav(d) {
   cursor = Math.min(Math.max(cursor + d, 0), FRAMES.length - 1);
@@ -780,13 +882,12 @@ function jumpWindow(dir) {
   selectedKey = null; zoomReset(); setMobileAddMode(false); saveAll(); render();
 }
 function nextUncorrected() {
-  const corrFrames = new Set(corrections.map(c => c.frame_idx));
   for (let i = 1; i <= FRAMES.length; i++) {
     const idx = (cursor + i) % FRAMES.length;
     const f = FRAMES[idx];
-    if (!corrFrames.has(f) && !cleanSet[f]) { cursor = idx; selectedKey = null; zoomReset(); setMobileAddMode(false); saveAll(); render(); return; }
+    if (!cleanSet[f]) { cursor = idx; selectedKey = null; zoomReset(); setMobileAddMode(false); saveAll(); render(); return; }
   }
-  alert('全部 204 帧均已修正/确认。');
+  alert('全部 ' + FRAMES.length + ' 帧均已确认。');
 }
 function toggleClean() {
   const f = curFrame();
@@ -802,6 +903,14 @@ function toggleAdd() {
 window.addEventListener('keydown', e => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+  if (!attrSheet.hidden) {
+    if (e.key === 'Escape') { attrSheet.hidden = true; render(); }
+    return;
+  }
+  if (!deleteSheet.hidden) {
+    if (e.key === 'Escape') { deleteSheet.hidden = true; render(); }
+    return;
+  }
   if (!idSheet.hidden) { // 身份列表打开时屏蔽快捷键
     if (e.key === 'Escape') {
       idSheet.hidden = true;
@@ -839,7 +948,9 @@ document.getElementById('btnUndo').addEventListener('click', undo);
 document.getElementById('btnMode').addEventListener('click', () => setMode(mobileMode ? 'desktop' : 'mobile'));
 /* 导出：优先 POST 回传托管服务（/save-corrections）；失败（网络错/非 2xx/file://）回退本地下载 */
 function exportCorrections() {
-  const text = corrections.map(JSON.stringify).join('\n') + '\n';
+  const rows = corrections.slice();
+  for (const f of FRAMES) if (cleanSet[f]) rows.push({ frame_idx: f, op: 'frame_status', status: 'reviewed' });
+  const text = rows.map(JSON.stringify).join('\n') + '\n';
   const download = msg => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'application/jsonl' }));
@@ -859,9 +970,8 @@ function exportCorrections() {
 document.getElementById('btnExport').addEventListener('click', exportCorrections);
 
 function updateHeader() {
-  const corrFrames = new Set(corrections.map(c => c.frame_idx));
   let n = 0;
-  for (const f of FRAMES) if (corrFrames.has(f) || cleanSet[f]) n++;
+  for (const f of FRAMES) if (cleanSet[f]) n++;
   document.getElementById('progress').textContent = '进度 ' + n + '/' + FRAMES.length;
   document.getElementById('frameInfo').textContent =
     'f' + pad4(curFrame()) + ' · ' + winName(curFrame()) + ' · 第 ' + (cursor + 1) + '/' + FRAMES.length + ' 帧 · ' +

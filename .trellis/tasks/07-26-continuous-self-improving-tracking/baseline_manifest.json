@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-26T01:18:18+07:00",
+  "generated_at": "2026-07-26T01:42:17+07:00",
   "program_task": ".trellis/tasks/07-26-continuous-self-improving-tracking",
   "repository": {
     "branch": "feat/rfdetr-bytetrack",
@@ -105,15 +105,42 @@
     }
   },
   "box_gt": {
-    "status": "tooling validated; no reviewed corrections or final box-level GT yet",
+    "status": "first dense review package prepared and replay-verified; no human-reviewed corrections or final box-level GT yet",
     "tool_checksums": {
       "prepare_box_gt_window.py": "ca9d9232b7940b8f4c134eab162800a58e90c7d948d05bf924f50c5c73024973",
       "build_box_gt_package.py": "f306c7bf74a01dad57ff33aebd6b4852f36a70a2c21f6d98abbfbb6f5ec7f7bf",
-      "synth_mot_gt.py": "61239137f40d2c63db9776ec4f42ce9843b6fbf82fcff855fd9605297d34fd33",
-      "ui_template.html": "60ad6a4702e98735abc306bd5261cd149036a011e1e9e6068c7ffaf9180bcf36"
+      "synth_mot_gt.py": "05f952c02d1bb720a4dd1029fc18afcd94fd736f2e0499b125a11c8a12a37b7c",
+      "ui_template.html": "c37dc7073da4417a8b175d2c428a550a2a0ea062e9f05c26346203c17312afee"
     },
-    "contract": "immutable prefill plus append-only box_key corrections",
-    "next_gate": "review first 100-150 frame dense window and pass TrackEval round-trip"
+    "contract": "immutable prefill plus append-only box_key corrections, attrs, and explicit frame_status",
+    "first_gold0_window": {
+      "game": "cba-test1",
+      "frames": {"start": 300, "end": 420, "count": 121},
+      "prefill_boxes": 1241,
+      "prefill_gids": 17,
+      "detection_candidates": 1751,
+      "empty_prefill_frames": 0,
+      "reviewed_frames": 0,
+      "unreviewed_frames": 121,
+      "risk_stats": {
+        "mean_people_per_frame": 10.26,
+        "max_people_per_frame": 12,
+        "frames_with_at_least_11_people": 45,
+        "frames_with_box_iou_at_least_0_15": 110,
+        "overlap_pairs_iou_at_least_0_15": 287,
+        "tracklets_with_team_attribute_flip": 4
+      },
+      "artifacts": {
+        "remote_root": "/home/d0ng/basketball-artifacts/continuous-tracking/8c543f2/gold0/cba-test1-w1-f300-420",
+        "prepare_manifest_sha256": "3b8e9f0be618b0f5eb5564e91396e03e7104767a6f7684bc1ffefa5f3316a971",
+        "package_index_sha256": "9ad36a17507261cc98639731acc0eb5d9b2e4a3f7dd789c6c42025f5f3654b88",
+        "v0_mot_gt_sha256": "0b4c736aa6e95ac0c92da6828d0b2f223680dfac19f2cd70079cf2d8bc9616c4",
+        "v0_reviewed_boxes_sha256": "10825e70ce85f3156b808d21580d9b8f2fda2d9b28abf066fd6bcee0135fc35c",
+        "v0_applied_corrections_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "v0_review_summary_sha256": "a4230ad5cdc13cd21116241edbfa5fe64325ae026153daaca012cc1d9e67956a"
+      }
+    },
+    "next_gate": "human-review all 121 frames, export corrections with frame_status, replay, and pass round-trip"
   },
   "remote_health": {
     "host": "bb198",

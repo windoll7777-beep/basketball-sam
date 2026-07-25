@@ -12,7 +12,7 @@ immutable prefill + frames + identities
   -> index.html / localStorage corrections
   -> corrections.jsonl
   -> synth_mot_gt.py
-  -> <sequence>/gt/gt.txt
+  -> <sequence>/gt/gt.txt + reviewed_boxes.jsonl + review_summary.json
 ```
 
 原始 prefill 永不覆盖。人工操作只追加到 correction 日志，最终 GT 必须由
@@ -25,7 +25,7 @@ immutable prefill + frames + identities
 
 - 预填框缺少 key 时，按原始 JSON 顺序生成 `p:<frame_idx>:<frame_local_index>`；
 - 新增框由 UI 生成 `a:<frame_idx>:<correction_index>`；
-- `delete`、`modify`、`relabel` 必须携带目标 `box_key`；
+- `delete`、`modify`、`relabel`、`attrs` 必须携带目标 `box_key`；
 - `relabel` 只改变 `gid`，不得改变 `box_key`；
 - 老日志没有 `box_key` 时，仅当该帧目标 gid 唯一才允许回放；存在多个候选必须
   fail closed，告警并跳过，禁止默认修改第一个框。
@@ -33,8 +33,10 @@ immutable prefill + frames + identities
 示例：
 
 ```json
-{"frame_idx":40,"op":"delete","box_key":"p:40:2","gid":7,"box":[60,60,80,80]}
+{"frame_idx":40,"op":"delete","box_key":"p:40:2","gid":7,"box":[60,60,80,80],"reason":"duplicate"}
 {"frame_idx":41,"op":"relabel","box_key":"p:41:0","old_gid":7,"gid":22,"box":[1,2,30,60]}
+{"frame_idx":41,"op":"attrs","box_key":"p:41:0","gid":22,"attrs":{"team":"A","role":"player","visibility":"partial","occlusion":"heavy","ghost":false,"duplicate":false}}
+{"frame_idx":41,"op":"frame_status","status":"reviewed"}
 ```
 
 ## 身份与状态
@@ -44,6 +46,23 @@ immutable prefill + frames + identities
 - 同一时刻同一 `gid > 0` 最终只能保留一个框；
 - duplicate/ghost 应在 UI 中分别处理，不能仅靠 gid 级操作批量删除；
 - 新人物可使用高于当前 identity 表最大值的新 gid，之后再由身份层正名。
+
+## 属性与审核覆盖
+
+- `attrs` 保存 `team`、`role`、`visibility`、`occlusion`、`ghost` 和
+  `duplicate`；非法枚举和未知字段必须拒绝回放；
+- 新 `delete` 必须从 `duplicate/ghost/not_target/other` 选择原因；老日志无原因时
+  仍可回放，但在摘要中记为 `legacy_unspecified`；
+- `frame_status=reviewed` 是审核员已经看过整帧的显式证据。修改过某个框不等于
+  整帧完成，UI 进度只统计 reviewed 帧；
+- `reviewed_boxes.jsonl` 保存重放后的每个有效框、属性和该帧的 reviewed 状态；
+- `applied_corrections.jsonl` 固化实际参与 replay 的事件顺序；
+- `review_summary.json` 至少报告总帧、已审帧、未审帧、有效框、gid=0 框数和
+  分原因删除统计；
+- replay 应传入 prepare 阶段的 `manifest.json`，以保留“该帧确实存在但预填为零框”
+  的帧；correction 指向窗口外帧必须 fail closed；
+- `frame_status` 和 `attrs` 不改变 MOT 几何输出，但属于 Gold 数据的一部分，后续
+  可见性建模、遮挡恢复和自训练门控不得丢弃。
 
 ## 文件边界
 
@@ -61,13 +80,14 @@ immutable prefill + frames + identities
 
 ## Quality Check
 
-- [ ] `synth_mot_gt.py --selftest` 覆盖 add/modify/delete/relabel；
+- [ ] `synth_mot_gt.py --selftest` 覆盖 add/modify/delete/relabel/attrs/frame_status；
 - [ ] prepare 阶段绑定 video/tracklets/identities/detections checksum；
 - [ ] selftest 覆盖同帧重复 gid，证明 `box_key` 精确命中目标；
 - [ ] 老日志遇到重复 gid 时不会静默修改错误框；
 - [ ] 用合成图片完成 package build，HTML 不残留 JSON marker；
 - [ ] 注入后的 JavaScript 通过语法检查；
 - [ ] MOT GT frame/id/xywh 行数和窗口 1-indexed 规则通过 smoke；
+- [ ] 修改但未确认的帧仍计为 unreviewed，review summary 可阻止不完整数据晋升；
 - [ ] 不把真实帧、人工身份数据或 corrections 提交到 Git。
 
 ## 迁出条件

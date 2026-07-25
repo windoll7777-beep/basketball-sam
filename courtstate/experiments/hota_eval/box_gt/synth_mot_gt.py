@@ -8,6 +8,8 @@ TrackEval MOT 布局 GT：<out>/<seq>/gt/gt.txt，行格式 `frame,id,x,y,w,h,-1
 Replay 语义（与修正 UI 完全一致）：
   delete  — 删该帧当前 gid 的框；modify — 改该帧当前 gid 框的位置；
   add     — 追加一个框（gid 为记录值）；relabel — old_gid 框改挂新 gid（可顺带改位置）。
+  attrs   — 保存 team/role/visibility/occlusion/ghost/duplicate 属性；
+  frame_status — 保存审核员已逐帧确认的证据，不改变 MOT 框。
   同一 (frame, 原 gid) 的多条 correction 按 jsonl 文件顺序依次应用。
   约定：gid 0 = uncertain（审核员拿不准身份），gid > max(identities) = 新增人物；
   无 corrections 时输出预填原样，可作 v0 基线。
@@ -15,6 +17,7 @@ Replay 语义（与修正 UI 完全一致）：
 Env: Python 3.9+ 标准库；本机 macOS（bb3）。
 Usage:
     python3 synth_mot_gt.py --prefill /tmp/box-gt-cba-test1/prefill.json \
+        --manifest /tmp/box-gt-cba-test1/manifest.json \
         --corrections corrections.jsonl --out /tmp/box-gt-cba-test1/gt-v1
     python3 synth_mot_gt.py --selftest
 """
@@ -24,9 +27,35 @@ import argparse
 import json
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
-OPS = {"modify", "delete", "add", "relabel"}
+OPS = {"modify", "delete", "add", "relabel", "attrs", "frame_status"}
+ATTR_VALUES = {
+    "team": {"A", "B", "unknown"},
+    "role": {"player", "referee", "staff", "other", "unknown"},
+    "visibility": {"full", "partial", "unknown"},
+    "occlusion": {"none", "partial", "heavy", "unknown"},
+}
+BOOL_ATTRS = {"ghost", "duplicate"}
+DELETE_REASONS = {"duplicate", "ghost", "not_target", "other"}
+
+
+def validate_attrs(attrs: object, context: str, *, require_nonempty: bool = False) -> None:
+    if not isinstance(attrs, dict) or (require_nonempty and not attrs):
+        qualifier = "a non-empty object" if require_nonempty else "an object"
+        raise RuntimeError(f"{context}: attrs must be {qualifier}")
+    unknown = set(attrs) - set(ATTR_VALUES) - BOOL_ATTRS
+    if unknown:
+        raise RuntimeError(f"{context}: unknown attrs {sorted(unknown)}")
+    for key, allowed in ATTR_VALUES.items():
+        if key in attrs and attrs[key] not in allowed:
+            raise RuntimeError(
+                f"{context}: invalid {key}={attrs[key]!r}; expected one of {sorted(allowed)}"
+            )
+    for key in BOOL_ATTRS:
+        if key in attrs and not isinstance(attrs[key], bool):
+            raise RuntimeError(f"{context}: {key} must be boolean")
 
 
 def derive_windows(frame_indices: list[int]) -> list[tuple[str, int, int]]:
@@ -40,17 +69,48 @@ def derive_windows(frame_indices: list[int]) -> list[tuple[str, int, int]]:
     return [(f"w{i}", run[0], run[-1]) for i, run in enumerate(runs, 1)]
 
 
+def load_windows(path: Path) -> list[tuple[str, int, int]]:
+    """Read prepared window boundaries so frames with zero prefill boxes are retained."""
+    raw = json.loads(path.read_text())
+    windows = []
+    occupied: set[int] = set()
+    for i, row in enumerate(raw.get("windows", []), 1):
+        name = row.get("name") or f"w{i}"
+        start, end = int(row["start"]), int(row["end"])
+        if start > end:
+            raise RuntimeError(f"manifest window {name}: start {start} > end {end}")
+        frames = set(range(start, end + 1))
+        overlap = occupied & frames
+        if overlap:
+            raise RuntimeError(f"manifest window {name}: overlaps frame {min(overlap)}")
+        occupied.update(frames)
+        windows.append((name, start, end))
+    if not windows:
+        raise RuntimeError(f"manifest has no windows: {path}")
+    return windows
+
+
 def load_prefill(path: Path) -> dict[int, list[dict]]:
     by_frame: dict[int, list[dict]] = {}
-    for r in json.loads(path.read_text()):
+    for row_number, r in enumerate(json.loads(path.read_text()), 1):
         frame_idx = r["frame_idx"]
         boxes = by_frame.setdefault(frame_idx, [])
         box_key = r.get("box_key", f"p:{frame_idx}:{len(boxes)}")
         if any(b["box_key"] == box_key for b in boxes):
             raise RuntimeError(f"duplicate box_key {box_key!r} on frame {frame_idx}")
+        attrs = {
+            "team": r.get("team") or "unknown",
+            "role": r.get("role") or "player",
+            "visibility": "full",
+            "occlusion": "none",
+            "ghost": False,
+            "duplicate": False,
+        }
+        attrs.update(r.get("attrs", {}))
+        validate_attrs(attrs, f"prefill row {row_number}")
         boxes.append(
             {"box_key": box_key, "gid": r["gid"], "x1": r["x1"], "y1": r["y1"],
-             "x2": r["x2"], "y2": r["y2"]}
+             "x2": r["x2"], "y2": r["y2"], "attrs": attrs}
         )
     return by_frame
 
@@ -65,6 +125,21 @@ def load_corrections(path: Path | None) -> list[dict]:
             raise RuntimeError(f"corrections line {i}: unknown op {c.get('op')!r}")
         if c["op"] == "relabel" and "old_gid" not in c:
             raise RuntimeError(f"corrections line {i}: relabel requires old_gid")
+        if c["op"] == "delete" and "reason" in c and c["reason"] not in DELETE_REASONS:
+            raise RuntimeError(
+                f"corrections line {i}: invalid delete reason {c['reason']!r}; "
+                f"expected one of {sorted(DELETE_REASONS)}"
+            )
+        if c["op"] == "frame_status":
+            if c.get("status") != "reviewed":
+                raise RuntimeError(f"corrections line {i}: frame_status must be reviewed")
+            continue
+        if "attrs" in c:
+            validate_attrs(
+                c["attrs"], f"corrections line {i}", require_nonempty=c["op"] == "attrs"
+            )
+        elif c["op"] == "attrs":
+            raise RuntimeError(f"corrections line {i}: attrs must be a non-empty object")
     return rows
 
 
@@ -77,14 +152,21 @@ def replay(prefill: dict[int, list[dict]], corrections: list[dict]) -> dict[int,
     """
     state = {f: [dict(b) for b in boxes] for f, boxes in prefill.items()}
     for i, c in enumerate(corrections, 1):
-        boxes = state.setdefault(c["frame_idx"], [])
+        if c["frame_idx"] not in state:
+            raise RuntimeError(
+                f"line {i}: frame {c['frame_idx']} is outside the prepared review windows"
+            )
+        boxes = state[c["frame_idx"]]
         op = c["op"]
+        if op == "frame_status":
+            continue
         if op == "add":
             box_key = c.get("box_key", f"a:{c['frame_idx']}:{i}")
             if any(b["box_key"] == box_key for b in boxes):
                 raise RuntimeError(f"line {i}: duplicate added box_key {box_key!r}")
             boxes.append({"box_key": box_key, "gid": c["gid"], "x1": c["box"][0],
-                          "y1": c["box"][1], "x2": c["box"][2], "y2": c["box"][3]})
+                          "y1": c["box"][1], "x2": c["box"][2], "y2": c["box"][3],
+                          "attrs": dict(c.get("attrs", {}))})
             continue
         target_gid = c["old_gid"] if op == "relabel" else c["gid"]
         if c.get("box_key"):
@@ -103,8 +185,11 @@ def replay(prefill: dict[int, list[dict]], corrections: list[dict]) -> dict[int,
             hit.update(x1=c["box"][0], y1=c["box"][1], x2=c["box"][2], y2=c["box"][3])
         elif op == "relabel":
             hit["gid"] = c["gid"]
+            hit.setdefault("attrs", {}).update(c.get("attrs", {}))
             if c.get("box"):
                 hit.update(x1=c["box"][0], y1=c["box"][1], x2=c["box"][2], y2=c["box"][3])
+        elif op == "attrs":
+            hit.setdefault("attrs", {}).update(c["attrs"])
     return state
 
 
@@ -130,12 +215,64 @@ def write_gt(state: dict[int, list[dict]], windows: list[tuple[str, int, int]], 
     return counts
 
 
-def run(prefill_path: Path, corrections_path: Path | None, out: Path) -> dict[str, int]:
+def write_reviewed_state(
+    state: dict[int, list[dict]], corrections: list[dict], out: Path
+) -> dict[str, int]:
+    """Persist dense box attributes and explicit per-frame review coverage."""
+    reviewed_frames = {
+        c["frame_idx"] for c in corrections
+        if c["op"] == "frame_status" and c.get("status") == "reviewed"
+    }
+    rows = []
+    for frame_idx in sorted(state):
+        for box in sorted(state[frame_idx], key=lambda row: (row["gid"], row["box_key"])):
+            rows.append({
+                "frame_idx": frame_idx,
+                "reviewed": frame_idx in reviewed_frames,
+                **box,
+            })
+    out.mkdir(parents=True, exist_ok=True)
+    reviewed_path = out / "reviewed_boxes.jsonl"
+    reviewed_path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+    (out / "applied_corrections.jsonl").write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in corrections)
+    )
+    deletion_reasons = Counter(
+        c.get("reason", "legacy_unspecified") for c in corrections if c["op"] == "delete"
+    )
+    summary = {
+        "frames_total": len(state),
+        "frames_reviewed": len(reviewed_frames & set(state)),
+        "frames_unreviewed": len(set(state) - reviewed_frames),
+        "boxes": len(rows),
+        "uncertain_gid_boxes": sum(row["gid"] == 0 for row in rows),
+        "correction_events": len(corrections),
+        "delete_events": sum(deletion_reasons.values()),
+        "deletions_by_reason": dict(sorted(deletion_reasons.items())),
+    }
+    (out / "review_summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+    return summary
+
+
+def run(
+    prefill_path: Path,
+    corrections_path: Path | None,
+    out: Path,
+    manifest_path: Path | None = None,
+) -> dict[str, int]:
     prefill = load_prefill(prefill_path)
     corrections = load_corrections(corrections_path)
-    windows = derive_windows(prefill.keys())
+    windows = load_windows(manifest_path) if manifest_path else derive_windows(prefill.keys())
+    prepared_frames = {frame for _, start, end in windows for frame in range(start, end + 1)}
+    outside = set(prefill) - prepared_frames
+    if outside:
+        raise RuntimeError(f"prefill contains frames outside manifest windows: {sorted(outside)[:5]}")
+    for frame_idx in prepared_frames:
+        prefill.setdefault(frame_idx, [])
     state = replay(prefill, corrections)
-    return write_gt(state, windows, out)
+    counts = write_gt(state, windows, out)
+    write_reviewed_state(state, corrections, out)
+    return counts
 
 
 def selftest() -> None:
@@ -150,12 +287,17 @@ def selftest() -> None:
         {"frame_idx": 40, "op": "modify", "box_key": "p:40:1",
          "box": [22, 24, 44, 48], "gid": 2},
         {"frame_idx": 40, "op": "relabel", "box_key": "p:40:1", "old_gid": 2, "gid": 7},
+        {"frame_idx": 40, "op": "attrs", "box_key": "p:40:1", "gid": 7,
+         "attrs": {"team": "A", "role": "player", "visibility": "partial",
+                   "occlusion": "heavy", "ghost": False, "duplicate": False}},
         {"frame_idx": 40, "op": "delete", "box_key": "p:40:2",
-         "box": [60, 60, 80, 80], "gid": 2},
+         "box": [60, 60, 80, 80], "gid": 2, "reason": "duplicate"},
         {"frame_idx": 40, "op": "delete", "box_key": "p:40:0",
-         "box": [0, 0, 10, 10], "gid": 1},
+         "box": [0, 0, 10, 10], "gid": 1, "reason": "ghost"},
         {"frame_idx": 41, "op": "add", "box_key": "a:test",
          "box": [100, 100, 150, 200], "gid": 9},
+        {"frame_idx": 40, "op": "frame_status", "status": "reviewed"},
+        {"frame_idx": 41, "op": "frame_status", "status": "reviewed"},
     ]
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
@@ -172,13 +314,29 @@ def selftest() -> None:
             "2,9,100,100,50,100,-1,1,1\n"  # add on frame 41
         )
         assert gt == expected, f"gt.txt mismatch:\n{gt!r}\nexpected:\n{expected!r}"
+        reviewed = [json.loads(line) for line in (td / "out" / "reviewed_boxes.jsonl").read_text().splitlines()]
+        gid7 = next(row for row in reviewed if row["gid"] == 7)
+        assert gid7["reviewed"] is True
+        assert gid7["attrs"] == {
+            "team": "A", "role": "player", "visibility": "partial",
+            "occlusion": "heavy", "ghost": False, "duplicate": False,
+        }
+        summary = json.loads((td / "out" / "review_summary.json").read_text())
+        assert summary == {
+            "boxes": 3, "frames_reviewed": 2, "frames_total": 2,
+            "frames_unreviewed": 0, "uncertain_gid_boxes": 0,
+            "correction_events": 8, "delete_events": 2,
+            "deletions_by_reason": {"duplicate": 1, "ghost": 1},
+        }
         # Exact output proves the second gid-2 duplicate, not the first, was deleted.
-    print("SELFTEST OK: box-key modify/delete/add/relabel replay verified on 2 synthetic frames")
+    print("SELFTEST OK: box-key ops, attrs, delete reasons, and review status verified on 2 frames")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefill", type=Path)
+    parser.add_argument("--manifest", type=Path,
+                        help="prepare manifest; required to retain frames with zero prefill boxes")
     parser.add_argument("--corrections", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--selftest", action="store_true")
@@ -189,7 +347,7 @@ def main() -> int:
         return 0
     if not args.prefill or not args.out:
         parser.error("--prefill and --out are required (unless --selftest)")
-    counts = run(args.prefill, args.corrections, args.out)
+    counts = run(args.prefill, args.corrections, args.out, args.manifest)
     for name, n in counts.items():
         print(f"{name}: {n} GT rows -> {args.out / name / 'gt' / 'gt.txt'}")
     return 0

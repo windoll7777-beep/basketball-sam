@@ -6,7 +6,8 @@ Date: 2026-07-26
 
 Phase 0 已启动，代码和历史结果已收敛到新总任务。正式生产回退点仍为
 **motion-only A**；号码锚点是已验证的辅助身份信号，不替代 tracker baseline；
-box-level GT 工具可用，但尚无人工完成的 `corrections.jsonl` 或最终 TrackEval GT。
+box-level GT 工具可用，第一个 121 帧密集窗口已打包并通过无修正 replay；但当前
+`frames_reviewed=0`，尚无人工完成的 `corrections.jsonl` 或最终 TrackEval GT。
 
 机器可读冻结文件：`../baseline_manifest.json`。
 
@@ -25,6 +26,7 @@ box-level GT 工具可用，但尚无人工完成的 `corrections.jsonl` 或最�
 - `3c56af9` — number anchors + box-level GT replay + tests/spec；
 - `871e197` — Feishu optional resolve/argument safety；
 - `32af9aa` — continuous tracking and self-training roadmap activated。
+- `8c543f2` — checksum-bound dense review window preparation。
 
 ## 验证
 
@@ -34,9 +36,14 @@ box-level GT 工具可用，但尚无人工完成的 `corrections.jsonl` 或最�
 - 原有关联测试 20 项、shot contract 5 项、runtime 11 项和 blind-review
   deterministic suite 全通过；
 - `git diff --check`、JSON parse、Python compile、`bash -n` 通过。
+- 真实 `cba-test1` f300–420：121 帧、1241 个预填框、17 个预填身份、1751 个
+  detection candidates，0 个空预填帧；
+- 新版 replay 保持原 v0 MOT GT 字节不变（1241 行，SHA-256 `0b4c736a...`），
+  同时输出 1241 行 `reviewed_boxes.jsonl` 和审核覆盖摘要；
+- 摘要为 0/121 已审核，证明系统不会把未人工确认的 prefill 当作 Gold GT。
 
 ## 下一 Gate
 
-在不调用 GPU 的前提下，从 `cba-test1` 选择第一个 100–150 帧连续高风险窗口，
-复用冻结 detections/tracklets 生成 package。人工审阅后得到第一份真实
-`corrections.jsonl`，完成 replay → MOT GT → round-trip。该 Gate 通过前不训练模型。
+本机已打开 `cba-test1` f300–420 审核包。下一 Gate 是人工逐帧确认 121 帧，导出
+包含 `attrs` 和 `frame_status` 的第一份真实 `corrections.jsonl`，再完成
+replay → MOT GT/reviewed boxes → round-trip。该 Gate 通过前不训练模型。

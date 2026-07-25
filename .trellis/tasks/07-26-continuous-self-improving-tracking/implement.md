@@ -227,6 +227,14 @@
 9. 实现规则版 atom boundary detector；
 10. 用 20 个最难事件检查“先切污染再关联”是否成立。
 
+### 执行状态（2026-07-26）
+
+- 已完成 1–4：输出契约、旧任务分流、未提交工作收敛、baseline 冻结；
+- 第 5 项已定位但未修复：bb198 仍为 535 kernel module / 580 NVML
+  library mismatch，GPU 任务继续禁止；
+- 已完成 6–7 的机器部分：f300–420 密集包和无修正 replay 通过；
+- 人工审核进度 0/121，因此第 8–10 项不启动，不用预填框伪造真实 error ledger。
+
 ## Stop / Pivot Conditions
 
 - Gold-0 不可信：停止模型训练；
