@@ -246,7 +246,13 @@
   剩余 50 帧，不把模型分数当成人工真值；
 - window 1 冻结为 71 帧 partial Gold，剩余不可观测帧保留 unreviewed，下一步换取
   第二个更有信息量的连续窗口，继续扩充 Gold-0，而不是在同一不可分像素上反复调参；
-- 第 9–10 项等本窗口的可观测帧完成 Gate 后再启动。
+- window 2 已选择 f150–270 并完成 evidence-v2：41/121 reviewed、80 unreviewed，
+  本地/远端 replay 哈希一致；两窗累计 112/242 reviewed；
+- window 2 首次确认 raw tracklet `0:7` 的真实 within-track drift：f150–169 是白衣
+  gid 23，丢失后 f180 起恢复到蓝衣 gid 12；另确认 `0:13` 的晚段也需切 atom；
+- 第二窗光流审计 39 个候选仅接受 32 个，明确拒绝 7 个错人/同候选双身份结果；
+- 第 9 项先以 `0:7` 已确认边界建立 atom ledger 和规则 detector smoke；第 10 项在
+  不改变生产默认的前提下检查边界召回，同时继续准备 window 3。
 
 ## Stop / Pivot Conditions
 
