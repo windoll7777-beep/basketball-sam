@@ -100,7 +100,7 @@
 <details id="guide">
   <summary>标注口径 / 操作说明（点击展开）</summary>
   <ul>
-    <li><b>轨迹原子</b>：标签若以 <i>atom</i> 开头，只代表一个待核对的连续轨迹段，不是最终人物身份；确认两个段是同一人时，把它们改成同一个身份，拿不准就保留 <i>uncertain</i>，不要猜。</li>
+    <li><b>轨迹原子</b>：标签若以 <i>atom</i> 开头，只代表一个待核对的连续轨迹段，不是最终人物身份；改身份后可选“一键改整段”，不用逐帧重复。确认两个段是同一人时改成同一个身份，拿不准就保留 <i>uncertain</i>，不要猜。</li>
     <li><b>身份</b>：球员和裁判各算独立身份；点[改身份]在列表里看图挑人，拿不准选 <i>uncertain</i>，预填没有的人选 <i>new person</i>（自动分配新 gid）。</li>
     <li><b>重复框</b>：同一人的重复框删到只剩一个（保贴身、保身份正确的那个），删除时选“同人重复框”；ghost/误检必须选对应原因。</li>
     <li><b>边缘</b>：入镜超过一半才给框。</li>
@@ -192,11 +192,15 @@ const tagByGid = new Map();
 for (const ent of Object.entries(GID_TAGS))
   for (const g of ent[1]) tagByGid.set(g, (tagByGid.get(g) || []).concat(ent[0]));
 const prefillByFrame = new Map();
+const prefillByKey = new Map();
+function frameBoxKey(frameIdx, boxKey) { return frameIdx + '\u0000' + boxKey; }
 for (const f of FRAMES) prefillByFrame.set(f, []);
 for (const r of PREFILL) {
   if (!prefillByFrame.has(r.frame_idx)) prefillByFrame.set(r.frame_idx, []);
   const bucket = prefillByFrame.get(r.frame_idx);
-  bucket.push(Object.assign({}, r, { box_key: r.box_key || ('p:' + r.frame_idx + ':' + bucket.length) }));
+  const normalized = Object.assign({}, r, { box_key: r.box_key || ('p:' + r.frame_idx + ':' + bucket.length) });
+  bucket.push(normalized);
+  prefillByKey.set(frameBoxKey(normalized.frame_idx, normalized.box_key), normalized);
 }
 const detByFrame = new Map();
 for (const f of FRAMES) detByFrame.set(f, []);
@@ -749,6 +753,31 @@ function gidRow(d, freq, used, isCur) {
   btn.addEventListener('click', () => { conflict ? toast('该身份本帧已有框') : pickGid(d.gid); });
   return btn;
 }
+function appendRelabel(frameIdx, box, newGid, atomId) {
+  const fresh = defaultAttrs({ gid: newGid });
+  const correction = {
+    frame_idx: frameIdx, op: 'relabel', box_key: box.key,
+    old_gid: box.gid, gid: newGid,
+    attrs: { team: fresh.team, role: fresh.role },
+    box: [Math.round(box.x1), Math.round(box.y1), Math.round(box.x2), Math.round(box.y2)]
+  };
+  if (atomId) { correction.scope = 'track_atom'; correction.track_atom_id = atomId; }
+  corrections.push(correction);
+}
+function relabelWholeAtom(atomId, newGid) {
+  const sourceRows = Array.from(prefillByKey.values()).filter(row => row.track_atom_id === atomId);
+  const targets = [];
+  for (const source of sourceRows) {
+    const boxes = effectiveBoxes(source.frame_idx);
+    const box = boxes.find(row => row.key === source.box_key);
+    if (!box) continue; // 已删除的框不复活
+    if (newGid > 0 && boxes.some(row => row.key !== box.key && row.gid === newGid))
+      return { ok: false, frame_idx: source.frame_idx, changed: 0 };
+    if (box.gid !== newGid) targets.push({ frame_idx: source.frame_idx, box: box });
+  }
+  for (const target of targets) appendRelabel(target.frame_idx, target.box, newGid, atomId);
+  return { ok: true, changed: targets.length };
+}
 function pickGid(v) {
   idSheet.hidden = true;
   if (sheetPurpose === 'add') { // 加框流程（手机吸附 / 桌面拖矩形共用）：记一条 add 即结束
@@ -768,9 +797,29 @@ function pickGid(v) {
   const b = curBoxes.find(b => b.key === selectedKey);
   if (!b) return;
   const ng = v === 'new' ? nextNewGid++ : v === 'uncertain' ? 0 : v;
+  const source = prefillByKey.get(frameBoxKey(curFrame(), b.key));
+  const atomId = source && source.track_atom_id;
+  if (atomId && ng !== b.gid) {
+    const atomSize = Array.from(prefillByKey.values()).filter(row => row.track_atom_id === atomId).length;
+    const wholeAtom = window.confirm(
+      '这是临时轨迹段 ' + atomId + '（' + atomSize + ' 个框）。\n\n' +
+      '点“确定”一键修改整段；点“取消”只修改当前帧。'
+    );
+    if (wholeAtom) {
+      const result = relabelWholeAtom(atomId, ng);
+      if (!result.ok) {
+        toast('整段修改已取消：f' + result.frame_idx + ' 已有目标身份，避免同帧双占');
+        render();
+        return;
+      }
+      toast('已修改 ' + result.changed + ' 个框；未自动标记逐帧已确认');
+      selectedKey = b.key;
+      afterChange();
+      return;
+    }
+  }
   if (ng !== b.gid) {
-    const fresh = defaultAttrs({ gid: ng });
-    corrections.push({ frame_idx: curFrame(), op: 'relabel', box_key: b.key, old_gid: b.gid, gid: ng, attrs: { team: fresh.team, role: fresh.role }, box: [Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2)] });
+    appendRelabel(curFrame(), b, ng, null);
     selectedKey = b.key;
   }
   afterChange();

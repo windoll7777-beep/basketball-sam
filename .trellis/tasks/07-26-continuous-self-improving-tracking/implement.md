@@ -270,6 +270,8 @@
   `identity_eligible=false`，f226–231 的 6 个框保持 unknown；
 - 三个 atom-safe 审核包已生成。页面只展示 `atom ...` 临时身份，并以 prefill +
   identities 数据指纹隔离 localStorage，旧页面 corrections 不会污染新身份审核；
+- atom-safe 页面支持一次选择展开为整段逐框 relabel；若任一帧会造成同 gid 双占则
+  整段拒绝，且批量改身份不会冒充逐帧 `reviewed`，避免把复核重新变成重复肉身工；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 

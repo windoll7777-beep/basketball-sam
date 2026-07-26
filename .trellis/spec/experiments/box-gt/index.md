@@ -47,6 +47,9 @@ immutable prefill + frames + identities
 - 同一时刻同一 `gid > 0` 最终只能保留一个框；
 - duplicate/ghost 应在 UI 中分别处理，不能仅靠 gid 级操作批量删除；
 - 新人物可使用高于当前 identity 表最大值的新 gid，之后再由身份层正名。
+- atom-safe 页面允许把一次 relabel 展开为同一 `track_atom_id` 的逐框 append-only
+  corrections；展开前必须检查所有目标帧的同 gid 双占，任一冲突则整段 fail closed。
+- 整段 relabel 不等于逐帧视觉审核，不得自动写 `frame_status=reviewed`。
 
 ## 属性与审核覆盖
 
