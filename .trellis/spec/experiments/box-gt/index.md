@@ -84,6 +84,8 @@ immutable prefill + frames + identities
 - Git 只保存工具、模板、测试和不含隐私的说明；
 - 视频帧、人工 GT、缩略图和 corrections 保存在产物库，不进入仓库；
 - `ui_template.html` 中的 JSON marker 必须全部由 builder 替换；
+- localStorage 命名空间必须绑定精确的 prefill + identities 内容指纹，禁止仅凭帧范围和
+  行数复用缓存；重建身份体系后不得载入旧 corrections；
 - 输出 MOT frame 是每个窗口内 1-indexed，源 `frame_idx` 保持在 correction 中。
 
 ## Pre-Development Checklist
@@ -100,6 +102,7 @@ immutable prefill + frames + identities
 - [ ] selftest 覆盖同帧重复 gid，证明 `box_key` 精确命中目标；
 - [ ] 老日志遇到重复 gid 时不会静默修改错误框；
 - [ ] 用合成图片完成 package build，HTML 不残留 JSON marker；
+- [ ] 修改 prefill 或 identities 后 dataset ID 必须变化，旧浏览器缓存不会串入新包；
 - [ ] 注入后的 JavaScript 通过语法检查；
 - [ ] MOT GT frame/id/xywh 行数和窗口 1-indexed 规则通过 smoke；
 - [ ] 修改但未确认的帧仍计为 unreviewed，review summary 可阻止不完整数据晋升；

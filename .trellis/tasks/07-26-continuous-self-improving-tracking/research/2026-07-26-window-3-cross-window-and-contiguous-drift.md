@@ -89,7 +89,7 @@ frames、thumbs、prefill、identities 和 detections 哈希逐项一致。v0 re
 - report SHA-256：
   `60e9c16ed70ba1718c961d79364ef2a41740f4ac554849ac20873670941fc2b1`；
 - reviewed ledger SHA-256：
-  `25338bce8b72faa66dc34c0fb5169c8fc3f490e0c1c0086e37c655b5073138b9`。
+  `adf664d8fe2e3e414b0819717cf44c19cf152b459746297d2c326345c37bd53c`。
 
 该结果只证明稳定窗能召回已知连续换人，HSV/观察队伍不足以判定身份。它不通过晋升
 门槛，也不能继续在 window 2 调阈值后宣称泛化提升。
@@ -112,6 +112,21 @@ GPU 恢复连通后的顺序：
 既有冻结证据仍有效：generic OSNet 对同队球员区分不足；SAM2 masked ReID 曾使 AUC
 从 0.947 降至 0.901。GPU 的用途是事件级多帧证据和后续篮球专用训练，不是重跑已
 证伪的全量 generic ReID/SAM 主路径。
+
+## Identity-safe atom 重放（2026-07-26）
+
+已把 gap、continuous 和 uncertain 决策合并为 5 条 reviewed boundary ledger，SHA-256
+为 `7f955a5d96f59a6aa2ddc75ceeb3dc92ed5ad2a01726360278c0024830acf1ed`。确定性 builder
+对三个 121 帧窗口分别输出：
+
+- f150–270：1114 行、19 个 raw track、22 个稳定 atom、6 行 unknown transition；
+- f300–420：1241 行、18 个 raw track、18 个稳定 atom、0 行 transition；
+- f430–550：1150 行、22 个 raw track、23 个稳定 atom；`0:45` uncertain gap 两侧断开。
+
+所有 atom 行均移除了活动 `gid/team`，只保留 `source_gid/source_team` 作为不可训练的
+provenance，`identity_eligible=false`。审核适配层再为稳定 atom 分配窗口内临时数值
+handle；f226–231 使用 gid 0，不把不可观测归属分给任一人。三个新网页各绑定精确数据
+指纹并使用独立 localStorage 命名空间，旧全局 ID 页面产生的 corrections 不会串入。
 
 ## 下一步
 

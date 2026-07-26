@@ -21,6 +21,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -33,6 +34,21 @@ DEFAULT_DET_CANDIDATES = Path("/tmp/box-gt-cba-test1/det_candidates.json")
 DEFAULT_GID_THUMBS = Path("/tmp/box-gt-cba-test1/gid_thumbs.json")
 DEFAULT_THUMBS_DIR = Path("/tmp/box-gt-cba-test1/thumbs")
 DEFAULT_GID_TAGS = Path("/tmp/box-gt-cba-test1/gid_tags.json")
+
+
+def package_frame_name(frame_idx: int) -> str:
+    if frame_idx < 0:
+        raise ValueError("frame index must be non-negative")
+    return f"f{frame_idx:04d}.jpg"
+
+
+def dataset_id(prefill_path: Path, identities_path: Path) -> str:
+    """Return a stable cache namespace for the exact review dataset."""
+    digest = hashlib.sha256()
+    for path in (prefill_path, identities_path):
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()[:16]
 
 
 def contiguous_windows(frame_indices: list[int]) -> list[dict]:
@@ -75,6 +91,7 @@ def main() -> int:
 
     prefill = json.loads(args.prefill.read_text())
     identities = json.loads(args.identities.read_text())
+    review_dataset_id = dataset_id(args.prefill, args.identities)
     frame_indices = sorted(frames)
     windows = contiguous_windows(frame_indices)
 
@@ -111,7 +128,9 @@ def main() -> int:
     out_frames.mkdir(parents=True, exist_ok=True)
     linked = copied = 0
     for f, src in frames.items():
-        dst = out_frames / src.name
+        # ui_template.html resolves frame N as frames/fNNNN.jpg.  Normalize
+        # source names such as f000150.jpg instead of preserving their padding.
+        dst = out_frames / package_frame_name(f)
         if dst.exists():
             dst.unlink()
         try:
@@ -154,6 +173,7 @@ def main() -> int:
         ("__DET_CANDIDATES_JSON__", det_candidates),
         ("__GID_THUMBS_JSON__", gid_thumbs),
         ("__GID_TAGS_JSON__", gid_tags),
+        ("__DATASET_ID_JSON__", review_dataset_id),
     ):
         if marker not in html:
             raise RuntimeError(f"template missing placeholder {marker}")
@@ -165,6 +185,7 @@ def main() -> int:
     print(f"frames: {len(frames)} (hardlinked {linked}, copied {copied})")
     print(f"prefill rows: {len(prefill)}; identities: {len(identities)}; det candidates: {len(det_candidates)}")
     print(f"thumbs: {thumb_count} linked; gid_thumbs rows: {len(gid_thumbs)}; gid_tags groups: {len(gid_tags)}")
+    print(f"dataset id: {review_dataset_id}")
     print("windows: " + ", ".join(f"{w['name']}=f{w['start']}-{w['end']}" for w in windows))
     print(f"package: {args.out} (open {index_path} in a browser)")
     return 0

@@ -10,6 +10,12 @@
 - 每个候选必须携带 raw tracklet、边界前后帧、可复算特征、参数和输入 checksum。
 - 人工 Gold ledger 存在冻结 artifact 目录，不提交真实比赛逐帧真值到 Git。
 - 图片缺失、描述子不可用或证据冲突时必须安全降级；不得用默认身份填补未知值。
+- reviewed ledger 重放后的 atom 仍是 `identity-unassigned`：旧 `gid/team` 只能改名保留为
+  `source_gid/source_team` provenance，不得作为活动标签或训练资格；
+- `different_identity` 和 `uncertain` 都必须断开 atom。连续转移中无法观察归属的保护区
+  输出 `track_atom_id=null` / `unknown_transition`，不得分给左右任一 atom；
+- 审核网页使用的数值 gid 只是确定性的临时 UI handle，身份名必须显示 `atom ...`，
+  不得冒充最终 global ID；人工确认后才能由 correction/replay 建立身份假设。
 
 ## 当前证据范围
 
@@ -40,4 +46,5 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 - 真实窗口只报告 smoke/held-out 范围内的结论，不外推整场；
 - 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
 - 输出可重放且不含时间戳等非确定字段；
+- atom builder 必须移除活动全局身份、拒绝冲突 ledger，并在相同输入上字节一致；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

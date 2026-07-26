@@ -265,6 +265,11 @@
   3 号连续接力，但 1 TP / 7 FP，不能晋升。人工把 f226–231 保留 unknown；
 - 跨窗口审计证明旧 identity 21 混入白衣球员、深色 3 号和深色 25 号，window 1/2
   身份层暂停进入训练或指标；框级证据保留，后续按 atom stable ranges 重放；
+- reviewed boundary ledger 已确定性重放为 identity-unassigned atoms：三个 121 帧窗口
+  分别得到 18/22/23 个稳定 atom；旧 `gid/team` 仅保留为 source provenance，全部
+  `identity_eligible=false`，f226–231 的 6 个框保持 unknown；
+- 三个 atom-safe 审核包已生成。页面只展示 `atom ...` 临时身份，并以 prefill +
+  identities 数据指纹隔离 localStorage，旧页面 corrections 不会污染新身份审核；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 

@@ -29,7 +29,7 @@ experiments/                          consumers/
 | `court_calib/` | 7 | 球场标定实验（CBA/kali 数据 + mask inpaint）；homography 前置 | 实验中 |
 | `jersey_number/` | 4 | 号码 OCR 诊断/多帧叠加/锐化超分/VLM/去模糊 6 路验证 | ❌ 已关闭（负结果） |
 | `hota_eval/box_gt/` | 7 | 密集框级身份 GT 准备/修正 UI、append-only correction、回放和光流缺口审计 | 实验中 |
-| `hota_eval/track_atoms/` | 4 | raw-track 缺口与连续帧身份污染边界的 advisory 排序及 Gold 审计 | 实验中 |
+| `hota_eval/track_atoms/` | 8 | raw-track 污染边界排序、reviewed-ledger 原子化和安全审核输入 | 实验中 |
 
 ---
 
