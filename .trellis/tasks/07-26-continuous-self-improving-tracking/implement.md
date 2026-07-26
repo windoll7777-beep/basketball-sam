@@ -230,8 +230,9 @@
 ### 执行状态（2026-07-26）
 
 - Phase 0 已完成：输出契约、旧任务分流、未提交工作收敛、baseline 冻结；
-- 第 5 项已定位但未修复：bb198 仍为 535 kernel module / 580 NVML
-  library mismatch，GPU 任务继续禁止；
+- 第 5 项的旧 NVML mismatch 据用户确认已恢复，GPU 可充分使用；但本轮 Mac 到
+  `192.168.22.198` 的路由缺失，目标错误走 `172.20.10.1/en0`，SSH 在到达主机前
+  超时。尚未完成 live `nvidia-smi`/CUDA 复验，也没有启动远端任务或重启 EasyTier；
 - Phase 1 第一个 f300–420 窗口已完成第一轮视觉审核：accepted-v3 为
   71/121 reviewed、50/121 unreviewed，本地和 bb198 replay 哈希一致；
 - 已确认 106 个 `not_target` 删除、43 个短遮挡漏框补录和 3 组身份合并/属性修正；
@@ -256,8 +257,16 @@
   晋升或改变生产默认；
 - gap detector 的 0.55 score / 0.38 appearance 阈值已冻结，window 3 先盲跑再开 Gold
   做 held-out 检验；同时另建连续无缺口 drift detector，补齐当前规则明确未覆盖的事件；
-- 第 10 项仍未完成：需累计至少 20 个最难事件并跨窗口验证，当前只完成 14 个 gap
-  事件；继续准备 window 3，不启动自训练。
+- window 3 已完成 gap held-out：30 same、0 different、1 uncertain；冻结规则的 2 个
+  候选均为 FP。因本窗没有正例，recall 未定义，不据此调阈值；
+- f150–550 全扫补充确认 `0:38` f429→437 是第三个真实 gap 污染边界；6 个 gap
+  候选中 3 true / 3 false，但连续 pair 的 FN 仍未知；
+- 连续 detector v1 已实现并在 window 2 跑 744 个 split：召回 `0:24` 的白衣→深色
+  3 号连续接力，但 1 TP / 7 FP，不能晋升。人工把 f226–231 保留 unknown；
+- 跨窗口审计证明旧 identity 21 混入白衣球员、深色 3 号和深色 25 号，window 1/2
+  身份层暂停进入训练或指标；框级证据保留，后续按 atom stable ranges 重放；
+- 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
+  下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 
 ## Stop / Pivot Conditions
 
