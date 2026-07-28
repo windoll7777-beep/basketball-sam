@@ -199,6 +199,9 @@ def test_package_is_deterministic_and_content_bound() -> None:
         assert (first / "private_cases.jsonl").read_bytes() == (
             second / "private_cases.jsonl"
         ).read_bytes()
+        assert (first / "pose_tracks.jsonl").read_bytes() == (
+            second / "pose_tracks.jsonl"
+        ).read_bytes()
         assert first_manifest == second_manifest
         assert first_manifest["summary"] == {
             "cases": 4,

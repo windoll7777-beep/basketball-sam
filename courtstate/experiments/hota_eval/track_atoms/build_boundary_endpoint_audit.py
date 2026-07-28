@@ -47,6 +47,18 @@ def safe_sample_id(tracklet_key: str, frame_idx: int) -> str:
     return f"track-{tracklet_slug}-f{frame_idx:06d}"
 
 
+def numeric_tracklet_id(tracklet_key: str) -> int:
+    _, separator, value = tracklet_key.partition(":")
+    if not separator:
+        raise ValueError(f"endpoint tracklet key lacks shot separator: {tracklet_key}")
+    try:
+        return int(value)
+    except ValueError as error:
+        raise ValueError(
+            f"endpoint tracklet id is not numeric: {tracklet_key}"
+        ) from error
+
+
 def clipped_box(row: dict, width: int, height: int) -> list[int]:
     x1 = max(0, min(width, int(round(float(row["x1"])))))
     y1 = max(0, min(height, int(round(float(row["y1"])))))
@@ -164,6 +176,7 @@ def build_rows(
                 sample = {
                     "sample_id": sample_id,
                     "tracklet_key": tracklet_key,
+                    "source_tracklet_id": numeric_tracklet_id(tracklet_key),
                     "frame_idx": frame_idx,
                     "frame_path": frame_info["package_path"],
                     "frame_sha256": frame_info["sha256"],
@@ -230,8 +243,25 @@ def build_package(
 
     samples_path = output / "samples.jsonl"
     cases_path = output / "private_cases.jsonl"
+    pose_tracks_path = output / "pose_tracks.jsonl"
     write_jsonl(samples_path, samples)
     write_jsonl(cases_path, cases)
+    write_jsonl(
+        pose_tracks_path,
+        [
+            {
+                "sample_id": sample["sample_id"],
+                "frame_idx": sample["frame_idx"],
+                "obj_id": sample["source_tracklet_id"],
+                "tracklet_key": sample["tracklet_key"],
+                "x1": sample["bbox"][0],
+                "y1": sample["bbox"][1],
+                "x2": sample["bbox"][2],
+                "y2": sample["bbox"][3],
+            }
+            for sample in samples
+        ],
+    )
     outcomes = Counter(case["detector_outcome"] for case in cases)
     labels = Counter(case["label"] for case in cases)
     manifest = {
@@ -269,6 +299,7 @@ def build_package(
         "outputs": {
             "samples.jsonl": sha256_file(samples_path),
             "private_cases.jsonl": sha256_file(cases_path),
+            "pose_tracks.jsonl": sha256_file(pose_tracks_path),
         },
         "summary": {
             "cases": len(cases),

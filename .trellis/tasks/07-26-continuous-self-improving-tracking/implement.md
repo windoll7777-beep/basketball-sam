@@ -296,7 +296,14 @@
   `samples.jsonl` 不含 label/outcome，答案只保存在私有 ledger，整包重复构建字节一致；
 - bb198 SSH 正常，但 GPU Gate 未通过：内核当前加载 535.309.01，用户态 NVML 和磁盘
   DKMS 已是 580.173.02，`nvidia-smi` 明确报 driver/library mismatch。设备仍被 WebKit
-  使用，因此没有热卸载、重启、EasyTier 操作或 CPU fallback；GPU 特征任务尚未启动。
+  使用，因此没有热卸载、重启、EasyTier 操作或 CPU fallback；GPU 特征任务尚未启动；
+- 已复用 bb198 现成 KPR、YOLOv8m-pose、权重和专用 venv 设计 CUDA-only adapter；新增
+  122 行无标签 pose 输入、batch=8、CPU threads=2 默认值和最小 CUDA tensor Gate。
+  本地 evaluator 只在 embedding 回传后读取私有 ledger，只有 5 different 与 16 same
+  完全分离且无缺失时才允许提出一个待冻结的 window 4 阈值，仍不改变生产身份；
+- 无标签 samples、pose tracks、manifest、pose/KPR 脚本已同步到 bb198 隔离 staging，5 个
+  文件逐一 SHA256 对账；私有 cases ledger 未上传。远端已存在同 checksum 的 121 帧，
+  无需重复传图。GPU Gate 仍未通过，所以 pose/KPR 命令只冻结未执行。
 
 ## Stop / Pivot Conditions
 

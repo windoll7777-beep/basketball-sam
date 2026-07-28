@@ -62,6 +62,11 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
   precision”；未复核 non-candidate 不得被当作 TN，`uncertain` 不得被算作 TP；
 - GPU endpoint 审计输入必须冻结 detector 使用的左右 descriptor frames；feature
   extractor 只接收无标签 samples，最终标签和 detector outcome 保存在独立私有 ledger；
+- endpoint KPR 必须通过 `nvidia-smi` 和最小 CUDA tensor Gate，CUDA 不可用时直接失败，
+  不得静默 CPU fallback；CPU 解码线程限制为 1–3，embedding/visibility 批量回传；
+- KPR 只在本地与私有 ledger 对账；window 2 允许提出一个待冻结阈值的前提是 5 个
+  confirmed different 与 16 个 same 完全分离、无特征缺失且 endpoint prompt 全覆盖，
+  随后只能去 window 4 盲测；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
