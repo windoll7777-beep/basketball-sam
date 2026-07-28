@@ -290,7 +290,13 @@
   gap v1 在 14 个已复核事件中为 2 TP / 0 FP / 3 FN / 9 TN，已知正例 recall 40%。
   两个 detector 均保持 advisory-only，不进入生产，也不在 window 2 继续调阈值；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
-  下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
+  下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练；
+- endpoint audit 输入已按最终 ledger 冻结：22 cases、122 个无标签 endpoint sample、85
+  个唯一帧；其中 10 个主要错误（3 FN + 7 FP）、11 个 confirmed control、1 uncertain。
+  `samples.jsonl` 不含 label/outcome，答案只保存在私有 ledger，整包重复构建字节一致；
+- bb198 SSH 正常，但 GPU Gate 未通过：内核当前加载 535.309.01，用户态 NVML 和磁盘
+  DKMS 已是 580.173.02，`nvidia-smi` 明确报 driver/library mismatch。设备仍被 WebKit
+  使用，因此没有热卸载、重启、EasyTier 操作或 CPU fallback；GPU 特征任务尚未启动。
 
 ## Stop / Pivot Conditions
 

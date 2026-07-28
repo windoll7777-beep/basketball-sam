@@ -60,6 +60,8 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
 - 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
 - detector 评估必须区分“已复核 gap 子集 recall”和“continuous candidate-only
   precision”；未复核 non-candidate 不得被当作 TN，`uncertain` 不得被算作 TP；
+- GPU endpoint 审计输入必须冻结 detector 使用的左右 descriptor frames；feature
+  extractor 只接收无标签 samples，最终标签和 detector outcome 保存在独立私有 ledger；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
