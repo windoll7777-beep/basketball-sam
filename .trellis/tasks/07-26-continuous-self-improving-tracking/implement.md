@@ -309,6 +309,16 @@
   个 121 帧候选中按冻结字典序选出该窗，重复运行字节一致。选择报告明确记录
   `labels_used=false`、`review_opened=false`、`detector_outputs_opened=false`，下一步只能
   先盲跑冻结 gap/continuous detector，再建立独立人工 Gold；不能回到 window 2 调阈值。
+- window 4 已使用 OpenCV JPEG quality 95 的冻结预处理完成 detector 盲跑，121 帧目录
+  SHA256 为 `8983bdca82603d7fa53c4bc5397f56c455e53fd03f2eadb401d2626cd6ea35e7`；
+  gap v1 在 38 个断裂中报 3 个候选，continuous v1 扫描 838 个连续切点并在抑制后报
+  10 个候选，两者均无缺图，独立重复运行逐字节一致。当前仍只有 prediction，未打开
+  Gold，不能报告 TP/FP/recall；
+- 简化盲审器已增加显式 candidate-only 输入模式，可直接消费冻结 gap `events` 与
+  continuous `candidates`，同时拒绝缺少 marker 的通用 event ledger。Window 4 已生成
+  13 题三按钮匿名包，binding 为
+  `d6148bb3dbb730845918fba77a445fc162922f9d43b14ac5f41aaa8fc8e8c86b`；页面 leak scan
+  为空，重复构建字节一致。人工导出前不计算 detector 指标。
 
 ## Stop / Pivot Conditions
 

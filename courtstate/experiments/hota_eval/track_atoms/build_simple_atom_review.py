@@ -5,6 +5,7 @@ same_identity, different_identity, or uncertain.  Source labels, raw track
 keys, frame numbers, detector scores, and first-review evidence remain in a
 private manifest and are never embedded in the page.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -43,12 +44,18 @@ def normalize_event(event: dict, source_ledger: Path) -> dict:
         right_anchor = int(event["right_frame"])
         event_key = f"{kind}|{tracklet_key}|{left_anchor}|{right_anchor}"
     else:
-        raise ValueError(f"boundary event has no supported frame anchors in {source_ledger}")
+        raise ValueError(
+            f"boundary event has no supported frame anchors in {source_ledger}"
+        )
     if right_anchor <= left_anchor:
-        raise ValueError(f"boundary right anchor must follow left anchor in {source_ledger}")
+        raise ValueError(
+            f"boundary right anchor must follow left anchor in {source_ledger}"
+        )
 
     raw_label = event.get("label")
-    first_review_label = None if raw_label is None else SOURCE_LABELS.get(str(raw_label))
+    first_review_label = (
+        None if raw_label is None else SOURCE_LABELS.get(str(raw_label))
+    )
     if raw_label is not None and first_review_label is None:
         raise ValueError(f"unsupported source label {raw_label!r} in {source_ledger}")
     return {
@@ -63,24 +70,42 @@ def normalize_event(event: dict, source_ledger: Path) -> dict:
     }
 
 
-def load_review_events(paths: list[Path]) -> list[dict]:
+def load_review_events(
+    paths: list[Path], *, candidate_only: bool = False
+) -> list[dict]:
     by_key: dict[str, dict] = {}
     for path in paths:
         payload = json.loads(path.read_text(encoding="utf-8"))
-        events = payload.get("events")
+        source_field = "events" if "events" in payload else "candidates"
+        events = payload.get(source_field)
         if not isinstance(events, list):
-            raise ValueError(f"ledger events must be an array: {path}")
+            raise ValueError(f"ledger events/candidates must be an array: {path}")
         for raw_event in events:
+            if candidate_only:
+                marker = raw_event.get("boundary_candidate")
+                if source_field == "events" and marker is None:
+                    raise ValueError(
+                        f"candidate-only events require boundary_candidate markers: {path}"
+                    )
+                if marker is False:
+                    continue
             event = normalize_event(raw_event, path)
             previous = by_key.get(event["event_key"])
             if previous is not None:
                 if previous["first_review_label"] != event["first_review_label"]:
-                    raise ValueError(f"conflicting source labels for {event['event_key']}")
+                    raise ValueError(
+                        f"conflicting source labels for {event['event_key']}"
+                    )
                 continue
             by_key[event["event_key"]] = event
     return sorted(
         by_key.values(),
-        key=lambda row: (row["left_anchor"], row["right_anchor"], row["tracklet_key"], row["event_kind"]),
+        key=lambda row: (
+            row["left_anchor"],
+            row["right_anchor"],
+            row["tracklet_key"],
+            row["event_kind"],
+        ),
     )
 
 
@@ -100,10 +125,14 @@ def group_track_rows(rows: list[dict]) -> dict[str, list[dict]]:
     return grouped
 
 
-def select_context(event: dict, grouped: dict[str, list[dict]], count: int) -> tuple[list[dict], list[dict]]:
+def select_context(
+    event: dict, grouped: dict[str, list[dict]], count: int
+) -> tuple[list[dict], list[dict]]:
     rows = grouped.get(event["tracklet_key"])
     if not rows:
-        raise ValueError(f"review event references missing tracklet {event['tracklet_key']}")
+        raise ValueError(
+            f"review event references missing tracklet {event['tracklet_key']}"
+        )
     left = [row for row in rows if frame_of(row) <= event["left_anchor"]][-count:]
     right = [row for row in rows if frame_of(row) >= event["right_anchor"]][:count]
     if not left or not right:
@@ -111,9 +140,13 @@ def select_context(event: dict, grouped: dict[str, list[dict]], count: int) -> t
     return left, right
 
 
-def required_frame_fingerprint(contexts: list[tuple[list[dict], list[dict]]], frames_dir: Path) -> str:
+def required_frame_fingerprint(
+    contexts: list[tuple[list[dict], list[dict]]], frames_dir: Path
+) -> str:
     digest = hashlib.sha256()
-    frame_indices = sorted({frame_of(row) for pair in contexts for side in pair for row in side})
+    frame_indices = sorted(
+        {frame_of(row) for pair in contexts for side in pair for row in side}
+    )
     for frame_idx in frame_indices:
         path = resolve_frame(frames_dir, frame_idx)
         if path is None:
@@ -141,7 +174,9 @@ def binding_sha256(
     ).hexdigest()
 
 
-def write_evidence_crop(image_path: Path, row: dict, output: Path, side: str, order: int) -> None:
+def write_evidence_crop(
+    image_path: Path, row: dict, output: Path, side: str, order: int
+) -> None:
     image = cv2.imread(str(image_path))
     if image is None:
         raise RuntimeError(f"cannot decode review frame {image_path}")
@@ -207,22 +242,30 @@ def build_package(
     frames_dir: Path,
     output: Path,
     context_frames: int,
+    candidate_only: bool = False,
 ) -> dict:
     if context_frames < 1:
         raise ValueError("context_frames must be positive")
-    events = load_review_events(ledger_paths)
+    events = load_review_events(ledger_paths, candidate_only=candidate_only)
     grouped = group_track_rows(load_rows(tracklets_path))
     contexts = [select_context(event, grouped, context_frames) for event in events]
     frames_fingerprint = required_frame_fingerprint(contexts, frames_dir)
-    binding = binding_sha256(tracklets_path, ledger_paths, frames_fingerprint, context_frames)
+    binding = binding_sha256(
+        tracklets_path, ledger_paths, frames_fingerprint, context_frames
+    )
     output.mkdir(parents=True, exist_ok=True)
 
     review_items = []
     private_rows = []
-    for review_order, (event, (left_rows, right_rows)) in enumerate(zip(events, contexts), 1):
-        review_id = "atom-" + hashlib.sha256(
-            f"{binding}\x1f{event['event_key']}".encode()
-        ).hexdigest()[:16]
+    for review_order, (event, (left_rows, right_rows)) in enumerate(
+        zip(events, contexts), 1
+    ):
+        review_id = (
+            "atom-"
+            + hashlib.sha256(f"{binding}\x1f{event['event_key']}".encode()).hexdigest()[
+                :16
+            ]
+        )
         public_evidence = []
         private_evidence = []
         for side, rows in (("left", left_rows), ("right", right_rows)):
@@ -230,28 +273,38 @@ def build_package(
                 relative = Path("crops") / review_id / f"{side}_{order:02d}.jpg"
                 frame_path = resolve_frame(frames_dir, frame_of(row))
                 if frame_path is None:
-                    raise FileNotFoundError(f"no frame image for {frame_of(row)} in {frames_dir}")
+                    raise FileNotFoundError(
+                        f"no frame image for {frame_of(row)} in {frames_dir}"
+                    )
                 write_evidence_crop(frame_path, row, output / relative, side, order)
-                public_evidence.append({"side": side, "order": order, "path": relative.as_posix()})
-                private_evidence.append({
-                    "side": side,
-                    "order": order,
-                    "source_frame_idx": frame_of(row),
-                    "source_box_key": row.get("box_key"),
-                    "path": relative.as_posix(),
-                    "sha256": sha256_file(output / relative),
-                })
-        review_items.append({
-            "review_id": review_id,
-            "review_order": review_order,
-            "evidence": public_evidence,
-        })
-        private_rows.append({
-            **event,
-            "review_id": review_id,
-            "review_order": review_order,
-            "evidence": private_evidence,
-        })
+                public_evidence.append(
+                    {"side": side, "order": order, "path": relative.as_posix()}
+                )
+                private_evidence.append(
+                    {
+                        "side": side,
+                        "order": order,
+                        "source_frame_idx": frame_of(row),
+                        "source_box_key": row.get("box_key"),
+                        "path": relative.as_posix(),
+                        "sha256": sha256_file(output / relative),
+                    }
+                )
+        review_items.append(
+            {
+                "review_id": review_id,
+                "review_order": review_order,
+                "evidence": public_evidence,
+            }
+        )
+        private_rows.append(
+            {
+                **event,
+                "review_id": review_id,
+                "review_order": review_order,
+                "evidence": private_evidence,
+            }
+        )
 
     review_items_path = output / "review_items.json"
     review_items_path.write_text(
@@ -260,7 +313,10 @@ def build_package(
     )
     private_path = output / "private_manifest.jsonl"
     private_path.write_text(
-        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in private_rows),
+        "".join(
+            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
+            for row in private_rows
+        ),
         encoding="utf-8",
     )
     html_path = output / "index.html"
@@ -268,15 +324,20 @@ def build_package(
     manifest = {
         "schema_version": 1,
         "advisory_only": True,
-        "purpose": "blind second review of track-atom identity boundaries",
+        "purpose": "blind review of track-atom identity boundaries",
         "labels": ["same_identity", "different_identity", "uncertain"],
         "binding_sha256": binding,
         "context_frames_per_side": context_frames,
+        "candidate_only": candidate_only,
         "review_cases": len(review_items),
         "inputs": {
-            "tracklets": {"path": str(tracklets_path), "sha256": sha256_file(tracklets_path)},
+            "tracklets": {
+                "path": str(tracklets_path),
+                "sha256": sha256_file(tracklets_path),
+            },
             "ledgers": [
-                {"path": str(path), "sha256": sha256_file(path)} for path in ledger_paths
+                {"path": str(path), "sha256": sha256_file(path)}
+                for path in ledger_paths
             ],
             "frames_dir": str(frames_dir),
             "required_frames_sha256": frames_fingerprint,
@@ -301,6 +362,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--frames-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--context-frames", type=int, default=4)
+    parser.add_argument(
+        "--candidate-only",
+        action="store_true",
+        help="include only detector candidates and require event candidate markers",
+    )
     return parser.parse_args()
 
 
@@ -312,6 +378,7 @@ def main() -> int:
         args.frames_dir,
         args.output,
         args.context_frames,
+        args.candidate_only,
     )
     print(
         f"wrote {manifest['review_cases']} blind three-button cases to {args.output}",
