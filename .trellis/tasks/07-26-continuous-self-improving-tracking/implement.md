@@ -278,6 +278,10 @@
 - window 2 的 14 个 gap 边界和 8 个 continuous 边界已合并为 22 个第二审案例。公开页
   不含 raw track/frame ID、分数、首审标签和备注，私有 manifest 以 `review_id` 对账；
   整包由 tracklets、两份 ledger、所需原帧和上下文长度的内容 checksum 绑定；
+- 用户已完成 22/22 第二审：16 `same_identity`、4 `different_identity`、2 `uncertain`，
+  输入 binding、题目 ID 和顺序全部通过校验；与首审 18 项一致、4 项分歧。分歧暂按
+  `uncertain` 断开且禁止进入 Gold，另生成只含 4 项的盲审裁决包；保守 ledger 将
+  window 2 从 22 个 atom 更新为 25 个 atom，仍有 6 行 unknown transition；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 

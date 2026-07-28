@@ -21,6 +21,9 @@
   不得塞回默认复核流程。
 - 双审公开包不得暴露 raw track/frame ID、detector/model score、首审标签或备注；公开
   `review_id` 与私有 manifest 一一映射，导出结果通过输入内容 checksum 绑定后再合并。
+- 双审导入必须验证题目全集、唯一 `review_id`、顺序、规范标签和内容 binding，并原样
+  归档用户提交；一致且非 `uncertain` 的结论才可标记 Gold-eligible。分歧不得由脚本
+  猜测胜负，保守 ledger 一律解析为 `uncertain` 并断开，另生成盲审裁决队列。
 
 ## 当前证据范围
 
@@ -53,5 +56,6 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
+- 双审对账必须输出输入/输出 checksum、逐题 provenance 和可重放 disagreement queue；
 - atom builder 必须移除活动全局身份、拒绝冲突 ledger，并在相同输入上字节一致；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。
