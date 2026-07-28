@@ -319,6 +319,17 @@
   13 题三按钮匿名包，binding 为
   `d6148bb3dbb730845918fba77a445fc162922f9d43b14ac5f41aaa8fc8e8c86b`；页面 leak scan
   为空，重复构建字节一致。人工导出前不计算 detector 指标。
+- 用户已完成 Window 4 的 13/13 单轮盲审：12 `same_identity`、0
+  `different_identity`、1 `uncertain`，提交 SHA256 为
+  `062fd18551b39f6a3a41c5dfcd567c15c9290fff056d3970c8e569bc57d7e59d`。确定性导入后
+  gap 为 0 TP / 3 FP，continuous 为 0 TP / 9 FP / 1 excluded uncertain，合计可判
+  candidate precision 0%。该结果只证明冻结规则在本窗的候选全部未获确认；由于
+  non-candidate 未审，recall 仍未定义，单轮结果不冒充 Gold、不改变生产默认；
+- Window 4 误报根因集中在不可靠的 observed-team/颜色变化：continuous 的 8 个
+  team-flip 候选中 7 FP + 1 uncertain，6 个颜色候选中 5 FP + 1 uncertain；raw track
+  `0:60` 单独贡献 5 个连续 FP，说明当前规则把同一球员在遮挡/光照/框串扰中的属性
+  抖动反复当成换人。gap/continuous 颜色规则停止扩张，等待 GPU temporal endpoint
+  feature 审计或改用完整轨迹完整性 Gold，不在 Window 4 回调阈值。
 
 ## Stop / Pivot Conditions
 

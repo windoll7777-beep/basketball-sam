@@ -71,6 +71,8 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
   team、gap 和 track churn 确定；selection report 明确 `labels_used=false` 并绑定输入；
 - held-out 盲审直接消费冻结 detector report 时必须显式启用 candidate-only，并拒绝缺少
   `boundary_candidate` 标记的通用 `events`，避免把 non-candidate 静默混入人工队列；
+- 单轮 candidate-only 盲审只能报告 provisional candidate precision；未审 non-candidate
+  时 recall 必须为 `null`，且不得将结果标为 Gold 或据此改变生产默认；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
