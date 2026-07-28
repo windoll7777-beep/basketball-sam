@@ -55,6 +55,7 @@ def index_unique(rows: list[dict], name: str) -> dict[str, dict]:
 def validate_inputs(
     package: Path,
     decisions_path: Path,
+    require_first_labels: bool = True,
 ) -> tuple[dict, list[dict], list[dict], list[dict]]:
     manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
     review_items = json.loads((package / "review_items.json").read_text(encoding="utf-8"))
@@ -111,7 +112,7 @@ def validate_inputs(
         if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 1:
             raise ValueError(f"decision {review_id} has invalid review_seconds")
     for private in private_rows:
-        if private.get("first_review_label") not in LABELS:
+        if require_first_labels and private.get("first_review_label") not in LABELS:
             raise ValueError(f"private row {private['review_id']} lacks a canonical first label")
         if private["review_order"] != public_by_id[private["review_id"]]["review_order"]:
             raise ValueError(f"private row {private['review_id']} has wrong review_order")

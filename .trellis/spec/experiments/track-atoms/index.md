@@ -24,6 +24,9 @@
 - 双审导入必须验证题目全集、唯一 `review_id`、顺序、规范标签和内容 binding，并原样
   归档用户提交；一致且非 `uncertain` 的结论才可标记 Gold-eligible。分歧不得由脚本
   猜测胜负，保守 ledger 一律解析为 `uncertain` 并断开，另生成盲审裁决队列。
+- 裁决导入必须精确覆盖上一轮全部 disagreement，校验裁决包与上一轮派生产物 checksum，
+  并原样归档提交。明确的裁决可成为 final label；裁决仍为 `uncertain` 时继续断开且
+  `gold_eligible=false`，不得为了达到一致率门槛强制改成同人或异人。
 
 ## 当前证据范围
 

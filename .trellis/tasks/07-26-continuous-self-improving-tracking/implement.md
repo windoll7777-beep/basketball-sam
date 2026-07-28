@@ -282,6 +282,9 @@
   输入 binding、题目 ID 和顺序全部通过校验；与首审 18 项一致、4 项分歧。分歧暂按
   `uncertain` 断开且禁止进入 Gold，另生成只含 4 项的盲审裁决包；保守 ledger 将
   window 2 从 22 个 atom 更新为 25 个 atom，仍有 6 行 unknown transition；
+- 四项盲审裁决已完成：3 项明确为 `different_identity`，1 项仍为 `uncertain`。最终
+  22 项中 16 same、5 different、1 uncertain，21 项可作为边界 Gold，最后一项继续
+  安全断开但不得进入训练；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 

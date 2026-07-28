@@ -28,3 +28,15 @@
 
 四题盲审裁决包位于 `atom-safe/disagreement-review-v1/`，binding SHA256 为
 `153b7063707d97c6d7a8e0843c7a81cb0f6fbe92dfd201b1abe46c62fa69d857`。
+
+## 分歧裁决结果
+
+- 提交 SHA256：`b0fa2e2b509449e63cbb4a1416f37dd86942975bfd550fd21c8458b79864e324`；
+- 4/4 题、ID/顺序/binding 完整；
+- 原题 5、8、13 裁决为 `different_identity`；
+- 原题 18 仍为 `uncertain`；
+- 最终分布：16 same、5 different、1 uncertain；
+- 21 项 `gold_eligible=true`，最后一项继续 split 且禁止进入训练。
+
+裁决不会改变保守 atomization 的切点数：最终仍为 6 个边界、25 个 atom 和 6 行
+unknown transition；它只把其中 3 个分歧从临时 uncertain 提升为明确 different。
