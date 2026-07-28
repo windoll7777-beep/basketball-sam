@@ -16,6 +16,11 @@
   输出 `track_atom_id=null` / `unknown_transition`，不得分给左右任一 atom；
 - 审核网页使用的数值 gid 只是确定性的临时 UI handle，身份名必须显示 `atom ...`，
   不得冒充最终 global ID；人工确认后才能由 correction/replay 建立身份假设。
+- 边界双审的默认入口必须是盲审的一题一页，只提供 `same_identity`、
+  `different_identity`、`uncertain` 三种结论；改框、属性和整段改身份留在高级工具，
+  不得塞回默认复核流程。
+- 双审公开包不得暴露 raw track/frame ID、detector/model score、首审标签或备注；公开
+  `review_id` 与私有 manifest 一一映射，导出结果通过输入内容 checksum 绑定后再合并。
 
 ## 当前证据范围
 
@@ -46,5 +51,7 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 - 真实窗口只报告 smoke/held-out 范围内的结论，不外推整场；
 - 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
 - 输出可重放且不含时间戳等非确定字段；
+- 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
+- 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
 - atom builder 必须移除活动全局身份、拒绝冲突 ledger，并在相同输入上字节一致；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

@@ -272,6 +272,12 @@
   identities 数据指纹隔离 localStorage，旧页面 corrections 不会污染新身份审核；
 - atom-safe 页面支持一次选择展开为整段逐框 relabel；若任一帧会造成同 gid 双占则
   整段拒绝，且批量改身份不会冒充逐帧 `reviewed`，避免把复核重新变成重复肉身工；
+- 用户实测确认上述 Box-GT/atom-safe 页面作为日常边界复核入口仍然过于复杂。默认入口
+  已收敛为盲审的一题一页：每侧最多 4 张放大连续 crop，只回答同人、不同人或看不清，
+  支持键盘 1/2/3、自动续题、撤销上次和 JSONL 导出；高级页面仅保留给改框和工程排错；
+- window 2 的 14 个 gap 边界和 8 个 continuous 边界已合并为 22 个第二审案例。公开页
+  不含 raw track/frame ID、分数、首审标签和备注，私有 manifest 以 `review_id` 对账；
+  整包由 tracklets、两份 ledger、所需原帧和上下文长度的内容 checksum 绑定；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 
