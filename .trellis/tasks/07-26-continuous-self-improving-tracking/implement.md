@@ -304,6 +304,11 @@
 - 无标签 samples、pose tracks、manifest、pose/KPR 脚本已同步到 bb198 隔离 staging，5 个
   文件逐一 SHA256 对账；私有 cases ledger 未上传。远端已存在同 checksum 的 121 帧，
   无需重复传图。GPU Gate 仍未通过，所以 pose/KPR 命令只冻结未执行。
+- window 4 已在打开 detector 输出或人工答案前盲选冻结为 f740–860。选择器只使用
+  observation bbox、observed team、raw-track gap 和 start/end churn；在 f551–912 的 242
+  个 121 帧候选中按冻结字典序选出该窗，重复运行字节一致。选择报告明确记录
+  `labels_used=false`、`review_opened=false`、`detector_outputs_opened=false`，下一步只能
+  先盲跑冻结 gap/continuous detector，再建立独立人工 Gold；不能回到 window 2 调阈值。
 
 ## Stop / Pivot Conditions
 

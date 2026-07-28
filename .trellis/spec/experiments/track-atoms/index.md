@@ -67,6 +67,8 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
 - KPR 只在本地与私有 ledger 对账；window 2 允许提出一个待冻结阈值的前提是 5 个
   confirmed different 与 16 个 same 完全分离、无特征缺失且 endpoint prompt 全覆盖，
   随后只能去 window 4 盲测；
+- 新 held-out 窗口必须在 detector/review 之前仅按冻结 observation geometry、observed
+  team、gap 和 track churn 确定；selection report 明确 `labels_used=false` 并绑定输入；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
