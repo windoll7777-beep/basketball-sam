@@ -34,12 +34,14 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 保护带提出相邻帧 change-point 候选。球衣颜色、观察队伍、脚点运动残差和框尺度变化
 都只是证据，不是身份真值。同队同制服交叉、长出画恢复和精确身份归属仍未覆盖。
 
-当前阈值在 window 2 冒烟后冻结。window 3 必须作为留出窗口先运行 detector，再打开
-人工标签；禁止看到留出标签后反复调阈值并回报同一窗口成绩。
+gap 阈值在 window 2 冒烟后冻结，window 3 已按先盲跑 detector、再打开人工标签的
+顺序完成 gap held-out。continuous v1 仍只有 window 2 开发集候选审计；后续配置必须
+在 window 4 前冻结，禁止看到留出标签后反复调阈值并回报同一窗口成绩。
 
-连续 detector 的 window 2 开发集 smoke 为 1 TP / 7 FP，只能证明稳定窗召回了一个
-此前漏掉的连续换人边界，不能晋升或自动切轨。后续特征/阈值变更必须在新窗口冻结后
-评估，不得继续用 window 2 报泛化成绩。
+最终裁决修正了早期乐观结论：continuous detector 的 window 2 候选审计为 0 个已确认
+TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 TP。gap detector 在
+14 个已复核 gap 上为 2 TP / 0 FP / 3 FN / 9 TN，已知正例 recall 40%，但未复核的
+21 个 gap 仍可能含漏报，因此不得外推整窗完整 recall。两者都不能晋升或自动切轨。
 
 ## 晋升条件
 
@@ -56,6 +58,8 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 - 最小合成测试覆盖：明显换人、同人缺口、连续无缺口；
 - 真实窗口只报告 smoke/held-out 范围内的结论，不外推整场；
 - 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
+- detector 评估必须区分“已复核 gap 子集 recall”和“continuous candidate-only
+  precision”；未复核 non-candidate 不得被当作 TN，`uncertain` 不得被算作 TP；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；

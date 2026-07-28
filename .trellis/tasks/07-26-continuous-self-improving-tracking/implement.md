@@ -285,6 +285,10 @@
 - 四项盲审裁决已完成：3 项明确为 `different_identity`，1 项仍为 `uncertain`。最终
   22 项中 16 same、5 different、1 uncertain，21 项可作为边界 Gold，最后一项继续
   安全断开但不得进入训练；
+- 最终 Gold 对冻结 detector 的复算推翻旧 continuous `1 TP / 7 FP`：该候选现为
+  uncertain，不能算 TP，因此 continuous v1 为 0 confirmed TP / 7 FP / 1 uncertain；
+  gap v1 在 14 个已复核事件中为 2 TP / 0 FP / 3 FN / 9 TN，已知正例 recall 40%。
+  两个 detector 均保持 advisory-only，不进入生产，也不在 window 2 继续调阈值；
 - 第 10 项已累计超过 20 个已审 gap/continuous 难事件，但 atom purity Gate 未通过；
   下一步是 GPU endpoint feature audit、新 window 4 盲测和身份层 supersede，不启动自训练。
 
