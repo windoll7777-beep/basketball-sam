@@ -447,6 +447,11 @@
   这 5 个观察生成 1 题的新语义冲突裁决包，不重复询问其余 uncertain 连接。binding 为
   `0ca652e93afd446a77cf07d56b0e951ae9aff8f5062b508833ae53eb35e7a628`，HTML template
   SHA256 已参与绑定，独立重复构建逐字节一致，公开页 leak scan 通过。
+- owner 实测上述单题 v1 默认 8 帧/秒过快、看不清。whole-track 模板已改为默认 1 帧/秒，
+  可主动切换 1/2/4 帧/秒，并显式提示暂停、逐帧按钮、空格和左右方向键。由于 template
+  SHA256 参与 package binding，旧 v1 自动 supersede；慢速 v2 binding 为
+  `a137e286a515045f3fb7670ad441041638941cc2cd534681d608095e8fc9dea5`，独立重复构建
+  逐字节一致且公开页 leak scan 通过。
 
 ## Stop / Pivot Conditions
 

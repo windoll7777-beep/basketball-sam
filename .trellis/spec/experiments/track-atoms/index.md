@@ -32,6 +32,8 @@
 - whole-track 公开页只能展示完整按时序排列的绿框观察和无时长的断帧提示，不得泄露
   raw track/frame ID、team、detector 输出、分数或旧标签。默认问题只有整段纯净、
   中途换人、看不清；`uncertain` 不得折算为纯净。
+- whole-track 播放默认不得快于 1 帧/秒，必须提供暂停、上一帧、下一帧和时间轴拖动；
+  更快速度只能由 reviewer 主动切换，不能用快速循环迫使人工凭瞬时印象判断。
 - whole-track 单审只能建立 provisional impure 定位队列，不能直接成为 boundary Gold、
   计算 detector recall 或进入训练；impure 轨迹必须二分定位边界并做独立复核。
 - impure 定位若按 owner whole-track 标签筛选，必须显式记录
@@ -196,6 +198,8 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - whole-track 普查包必须绑定完整 tracklets、所需原帧和全部派生 crop 的内容 checksum；
   导入时重新校验 evidence tree、题目全集、唯一 ID、顺序、标签和 binding，任何 crop
   被替换都必须失败关闭；
+- whole-track 页面测试必须断言默认 1 帧/秒、慢速档位和逐帧控件存在；模板速度或交互
+  变化后重新生成 binding，旧页面和旧 localStorage 不得继续作为审核入口；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 盲审 package binding 必须包含实际 HTML template 的 SHA256；模板提示、按钮语义或

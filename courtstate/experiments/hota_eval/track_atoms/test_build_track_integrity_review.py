@@ -72,6 +72,9 @@ def test_package_is_blind_complete_and_deterministic() -> None:
         assert "tracklet_key" not in page and "source_frame_idx" not in page
         assert "目标明确换人" in page
         assert "框同时罩住多人" in page
+        assert "默认每秒 1 帧" in page
+        assert "const SPEEDS = [1,2,4]" in page
+        assert "playing = true, speedIndex = 0" in page
         assert '"team"' not in page and '"team"' not in public
         assert "0:4" in private and "0:7" in private
         assert "pure_track" in page and "impure_track" in page

@@ -48,7 +48,7 @@
     <button id="export">导出结果</button>
   </header>
   <main>
-    <p class="instruction">只判断绿框试图追踪的目标身份是否变化，不要求框内只有一个人。目标明确换人才选 2；框同时罩住多人、无法确认属于前面还是后面的人时选 3，不要猜。橙色“断帧”表示中间没看到。</p>
+    <p class="instruction">只判断绿框试图追踪的目标身份是否变化，不要求框内只有一个人。目标明确换人才选 2；框同时罩住多人、无法确认属于前面还是后面的人时选 3，不要猜。默认每秒 1 帧；可点暂停和逐帧按钮，或用空格、左右方向键慢慢看。橙色“断帧”表示中间没看到。</p>
     <div id="case" class="viewer">
       <img id="frame" alt="逐帧轨迹证据">
       <div id="gap" class="gap"></div>
@@ -60,7 +60,7 @@
       <div class="meta">
         <button id="play">暂停</button>
         <span id="frameCount"></span>
-        <button id="speed">速度 8 帧/秒</button>
+        <button id="speed">速度 1 帧/秒</button>
       </div>
       <p id="status"></p>
       <div class="nav"><button id="prev">← 上一条</button><button id="next">下一条 →</button></div>
@@ -78,12 +78,12 @@
     const BINDING = __BINDING_JSON__;
     const NS = 'track-integrity-review:v1:' + __NAMESPACE_JSON__ + ':';
     const LABEL_TEXT = {pure_track:'始终同一个人',impure_track:'目标明确换人',uncertain:'框归属不清 / 看不清'};
-    const SPEEDS = [4,8,12];
+    const SPEEDS = [1,2,4];
     let labels = {};
     try { labels = JSON.parse(localStorage.getItem(NS + 'labels') || '{}'); }
     catch (_) { localStorage.removeItem(NS + 'labels'); }
     let cursor = Math.min(Math.max(Number(localStorage.getItem(NS + 'cursor') || 0),0),Math.max(0,CASES.length-1));
-    let evidenceCursor = 0, playing = true, speedIndex = 1, timer = null, shownAt = Date.now();
+    let evidenceCursor = 0, playing = true, speedIndex = 0, timer = null, shownAt = Date.now();
     const history = [];
     function save() { localStorage.setItem(NS+'labels',JSON.stringify(labels)); localStorage.setItem(NS+'cursor',String(cursor)); }
     function reviewedCount() { return CASES.filter(row => labels[row.review_id]).length; }
