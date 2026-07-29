@@ -394,6 +394,16 @@
   为 `c0af52c44ba4ce3fcab0a46d1fadda72fcfc938c5e046ac440112912b2d759c1`，二分产物和审核包
   均已独立重复构建并逐字节一致。下一步只复核这 4 个更短 child；若仍 impure 则继续
   二分，若 child 纯净也仍需单独判断相邻 child 是否同一身份，不能把中点自动当换人边界。
+- 第一轮 purity-guided child 复验已完成 4/4；两次连续下载的导出文件 SHA256 相同，按
+  同一份提交处理。结果为 2 `pure_track`、2 `impure_track`、0 uncertain：raw `0:46`
+  的 f740–744 已纯净、f745–749 仍混人，raw `0:71` 的 f829+f833–840 已纯净、
+  f841–850 仍混人。污染稳定地集中到两个右半段，说明粗到细方向有效，但 purity Gate
+  仍未通过，不能把当前中点当身份边界。
+- 第二轮无损二分只处理上述两个 impure 右半段：5 观察拆为 2+3，10 观察拆为 5+5，
+  共 4 个 child、15 个观察、`dropped_observations=0`，上一轮两条 pure child 不再重复
+  审核，也没有 unresolved short parent。新 whole-segment 复验包 binding 为
+  `bbd2d65a43896b5e4721049272d01faceac3e7f416712659cf4405479cdda3ae`；二分产物与审核包
+  均已独立重复构建并逐字节一致，下一步等待这 4 条更短片段的 owner 复验。
 
 ## Stop / Pivot Conditions
 
