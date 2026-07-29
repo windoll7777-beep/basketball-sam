@@ -1,0 +1,486 @@
+"""Build a game-separated, label-isolated temporal identity benchmark seed.
+
+The public ledgers describe image observations and 4--8 frame sequences only.
+Human identity labels, pair membership, and hard-negative annotations remain in
+the private ledger.  Current development audits are deliberately ineligible for
+training; this adapter freezes their shape without promoting them to Gold.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+from bisect_impure_track_atoms import load_json
+from detect_contiguous_track_drift import load_rows
+from detect_track_atom_boundaries import sha256_file
+
+LABELS = {"same_identity", "different_identity", "uncertain"}
+ALLOWED_SPLITS = {"development_audit", "train", "tune", "test"}
+PUBLIC_FORBIDDEN_KEYS = {
+    "case_id",
+    "different_identity",
+    "eligible",
+    "gold_eligible",
+    "hard_negative",
+    "identity_component_id",
+    "label",
+    "pair_id",
+    "provisional_metric_eligible",
+    "review_id",
+    "same_identity",
+    "uncertain",
+}
+
+
+def write_json(path: Path, payload: object) -> None:
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+
+
+def _stable_id(prefix: str, *parts: object) -> str:
+    token = "\x1f".join(str(part) for part in parts)
+    digest = hashlib.sha256(token.encode()).hexdigest()[:20]
+    return f"{prefix}-{digest}"
+
+
+def _bound_file(path: Path, expected_sha: object, description: str) -> None:
+    if not path.is_file() or sha256_file(path) != expected_sha:
+        raise ValueError(f"{description} checksum mismatch")
+
+
+def _validate_public_row(row: dict, description: str) -> None:
+    leaked = PUBLIC_FORBIDDEN_KEYS.intersection(row)
+    if leaked:
+        raise ValueError(f"{description} leaks private keys: {sorted(leaked)}")
+
+
+def _source_files(source: dict) -> tuple[Path, Path, Path, Path, dict, dict]:
+    package = Path(str(source.get("package", "")))
+    manifest_path = package / "manifest.json"
+    samples_path = package / "samples.jsonl"
+    private_cases_path = package / "private_cases.jsonl"
+    evaluation_path = Path(str(source.get("evaluation", "")))
+    if not all(
+        path.is_file() for path in (manifest_path, samples_path, private_cases_path)
+    ):
+        raise ValueError("source package is incomplete")
+    if not evaluation_path.is_file():
+        raise ValueError("source evaluation is missing")
+    manifest = load_json(manifest_path)
+    evaluation = load_json(evaluation_path)
+    outputs = manifest.get("outputs")
+    if not isinstance(outputs, dict):
+        raise ValueError("source manifest has no output bindings")
+    _bound_file(samples_path, outputs.get("samples.jsonl"), "source samples")
+    _bound_file(
+        private_cases_path,
+        outputs.get("private_cases.jsonl"),
+        "source private cases",
+    )
+    inputs = evaluation.get("inputs")
+    if not isinstance(inputs, dict):
+        raise ValueError("source evaluation has no input bindings")
+    for name, path in (
+        ("samples", samples_path),
+        ("private_cases", private_cases_path),
+    ):
+        binding = inputs.get(name)
+        if not isinstance(binding, dict) or binding.get("sha256") != sha256_file(path):
+            raise ValueError(f"evaluation {name} binding mismatch")
+    return (
+        manifest_path,
+        samples_path,
+        private_cases_path,
+        evaluation_path,
+        manifest,
+        evaluation,
+    )
+
+
+def _case_distance(case_id: str, evaluation: dict) -> float:
+    matches = [
+        case for case in evaluation.get("cases", []) if case.get("case_id") == case_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("eligible case must have exactly one evaluation row")
+    row = matches[0]
+    value = row.get("temporal_pool_distance", row.get("identity_change_distance"))
+    if not isinstance(value, (int, float)):
+        raise ValueError("eligible case evaluation has no generic KPR distance")
+    return float(value)
+
+
+def _case_eligible(case: dict) -> bool:
+    if "provisional_metric_eligible" in case:
+        return case.get("provisional_metric_eligible") is True
+    return case.get("gold_eligible") is True
+
+
+def _source_review_tier(manifest: dict) -> str:
+    if manifest.get("provisional_single_review") is True:
+        return "provisional_single_review"
+    return "owner_adjudicated_development"
+
+
+def _normalize_sample(game_id: str, package: Path, row: dict) -> dict:
+    _validate_public_row(row, "source sample")
+    sample_id = row.get("sample_id")
+    frame_idx = row.get("frame_idx")
+    bbox = row.get("bbox")
+    frame_path = row.get("frame_path")
+    if (
+        not isinstance(sample_id, str)
+        or not isinstance(frame_idx, int)
+        or not isinstance(bbox, list)
+        or len(bbox) != 4
+        or not isinstance(frame_path, str)
+    ):
+        raise ValueError("source sample has an invalid observation contract")
+    resolved_frame = package / frame_path
+    _bound_file(resolved_frame, row.get("frame_sha256"), "source frame")
+    return {
+        "bbox": bbox,
+        "dataset_sample_id": f"{game_id}::{sample_id}",
+        "detection_score": row.get("detection_score"),
+        "frame_idx": frame_idx,
+        "frame_sha256": row.get("frame_sha256"),
+        "frame_size": row.get("frame_size"),
+        "game_id": game_id,
+        "source_frame_path": str(resolved_frame),
+        "source_sample_id": sample_id,
+    }
+
+
+def _trim_sequence(
+    sample_ids: list[str], sample_lookup: dict[str, dict], side: str
+) -> list[str]:
+    if len(sample_ids) < 4:
+        return []
+    ordered = sorted(
+        sample_ids,
+        key=lambda sample_id: (sample_lookup[sample_id]["frame_idx"], sample_id),
+    )
+    return ordered[-8:] if side == "left" else ordered[:8]
+
+
+def _sequence_row(
+    game_id: str,
+    split: str,
+    source_case_id: str,
+    side: str,
+    sample_ids: list[str],
+) -> dict:
+    dataset_ids = [f"{game_id}::{sample_id}" for sample_id in sample_ids]
+    sequence_id = _stable_id("sequence", game_id, source_case_id, side, *dataset_ids)
+    return {
+        "frame_count": len(dataset_ids),
+        "game_id": game_id,
+        "sample_ids": dataset_ids,
+        "sequence_id": sequence_id,
+        "split": split,
+    }
+
+
+def _same_distance_max(evaluation: dict) -> float | None:
+    values = []
+    for row in evaluation.get("cases", []):
+        if row.get("label") != "same_identity":
+            continue
+        value = row.get("temporal_pool_distance", row.get("identity_change_distance"))
+        if isinstance(value, (int, float)):
+            values.append(float(value))
+    return max(values) if values else None
+
+
+def build_benchmark(config_path: Path, output: Path) -> dict:
+    config = load_json(config_path)
+    sources = config.get("sources")
+    if (
+        config.get("schema_version") != 1
+        or not isinstance(sources, list)
+        or not sources
+    ):
+        raise ValueError("config must contain schema_version=1 and non-empty sources")
+    if output.exists():
+        raise FileExistsError(f"output already exists: {output}")
+
+    public_samples: dict[str, dict] = {}
+    sequences: dict[str, dict] = {}
+    private_pairs: list[dict] = []
+    private_exclusions: list[dict] = []
+    input_bindings = []
+    source_summaries = []
+    game_splits: dict[str, str] = {}
+    source_fingerprints: set[tuple[str, str]] = set()
+    exclusion_reasons: Counter[str] = Counter()
+    labels: Counter[str] = Counter()
+    hard_negatives = 0
+    hard_negative_candidates = 0
+
+    for source in sources:
+        game_id = source.get("game_id")
+        split = source.get("split")
+        if not isinstance(game_id, str) or not game_id or split not in ALLOWED_SPLITS:
+            raise ValueError("every source needs a game_id and valid split")
+        if game_id in game_splits:
+            raise ValueError("a game may appear only once in the benchmark")
+        game_splits[game_id] = split
+        package = Path(str(source.get("package", "")))
+        (
+            manifest_path,
+            samples_path,
+            private_cases_path,
+            evaluation_path,
+            manifest,
+            evaluation,
+        ) = _source_files(source)
+        fingerprint = (sha256_file(samples_path), sha256_file(private_cases_path))
+        if fingerprint in source_fingerprints:
+            raise ValueError("the same source ledgers cannot be assigned twice")
+        source_fingerprints.add(fingerprint)
+        if (
+            manifest.get("production_change_allowed") is not False
+            or manifest.get("training_allowed") is not False
+            or evaluation.get("production_change_allowed") is not False
+            or evaluation.get("training_allowed") is not False
+        ):
+            raise ValueError("development source has unsafe flags")
+        if split != "development_audit":
+            raise ValueError("non-Gold sources may only use development_audit split")
+
+        source_samples = load_rows(samples_path)
+        source_cases = load_rows(private_cases_path)
+        sample_lookup = {row.get("sample_id"): row for row in source_samples}
+        if len(sample_lookup) != len(source_samples) or None in sample_lookup:
+            raise ValueError("source sample IDs must be unique and non-null")
+        source_same_max = _same_distance_max(evaluation)
+        source_pairs = 0
+        source_eligible = 0
+        source_short = 0
+        for case in source_cases:
+            case_id = case.get("case_id")
+            label = case.get("label")
+            if not isinstance(case_id, str) or label not in LABELS:
+                raise ValueError("source private case has invalid ID/label")
+            if not _case_eligible(case) or label == "uncertain":
+                reason = str(case.get("exclusion_reason") or "not_metric_eligible")
+                exclusion_reasons[reason] += 1
+                private_exclusions.append(
+                    {
+                        "game_id": game_id,
+                        "label": label,
+                        "reason": reason,
+                        "source_case_id": case_id,
+                        "split": split,
+                    }
+                )
+                continue
+            source_eligible += 1
+            left_ids = case.get("left_sample_ids")
+            right_ids = case.get("right_sample_ids")
+            if not isinstance(left_ids, list) or not isinstance(right_ids, list):
+                raise ValueError("eligible case has no sequence sample IDs")
+            if any(
+                sample_id not in sample_lookup for sample_id in left_ids + right_ids
+            ):
+                raise ValueError("eligible case references an unknown sample")
+            distance = _case_distance(case_id, evaluation)
+            hard_negative = bool(
+                label == "different_identity"
+                and source_same_max is not None
+                and distance <= source_same_max
+            )
+            hard_negative_candidates += int(hard_negative)
+            left_count = len(left_ids)
+            right_count = len(right_ids)
+            left_ids = _trim_sequence(left_ids, sample_lookup, "left")
+            right_ids = _trim_sequence(right_ids, sample_lookup, "right")
+            if not left_ids or not right_ids:
+                exclusion_reasons["sequence_shorter_than_4"] += 1
+                source_short += 1
+                private_exclusions.append(
+                    {
+                        "game_id": game_id,
+                        "generic_kpr_distance": distance,
+                        "hard_negative": hard_negative,
+                        "label": label,
+                        "left_frame_count": left_count,
+                        "reason": "sequence_shorter_than_4",
+                        "required_minimum_per_side": 4,
+                        "right_frame_count": right_count,
+                        "source_case_id": case_id,
+                        "split": split,
+                    }
+                )
+                continue
+            left = _sequence_row(game_id, split, case_id, "left", left_ids)
+            right = _sequence_row(game_id, split, case_id, "right", right_ids)
+            for sequence in (left, right):
+                existing = sequences.get(sequence["sequence_id"])
+                if existing is not None and existing != sequence:
+                    raise ValueError("sequence ID collision")
+                sequences[sequence["sequence_id"]] = sequence
+            used_ids = set(left_ids + right_ids)
+            for source_sample_id in used_ids:
+                normalized = _normalize_sample(
+                    game_id, package, sample_lookup[source_sample_id]
+                )
+                dataset_sample_id = normalized["dataset_sample_id"]
+                existing = public_samples.get(dataset_sample_id)
+                if existing is not None and existing != normalized:
+                    raise ValueError("dataset sample ID collision")
+                public_samples[dataset_sample_id] = normalized
+
+            hard_negatives += int(hard_negative)
+            labels[label] += 1
+            source_pairs += 1
+            private_pairs.append(
+                {
+                    "game_id": game_id,
+                    "generic_kpr_distance": distance,
+                    "hard_negative": hard_negative,
+                    "hard_negative_reason": (
+                        "generic_kpr_overlap_different" if hard_negative else None
+                    ),
+                    "label": label,
+                    "left_sequence_id": left["sequence_id"],
+                    "pair_id": _stable_id("pair", game_id, case_id),
+                    "review_tier": _source_review_tier(manifest),
+                    "right_sequence_id": right["sequence_id"],
+                    "source_case_id": case_id,
+                    "split": split,
+                    "training_allowed": False,
+                }
+            )
+        source_summaries.append(
+            {
+                "eligible_before_length_gate": source_eligible,
+                "excluded_by_length": source_short,
+                "game_id": game_id,
+                "pairs": source_pairs,
+                "split": split,
+            }
+        )
+        input_bindings.append(
+            {
+                "evaluation": {
+                    "path": str(evaluation_path),
+                    "sha256": sha256_file(evaluation_path),
+                },
+                "game_id": game_id,
+                "manifest": {
+                    "path": str(manifest_path),
+                    "sha256": sha256_file(manifest_path),
+                },
+                "private_cases": {
+                    "path": str(private_cases_path),
+                    "sha256": sha256_file(private_cases_path),
+                },
+                "samples": {
+                    "path": str(samples_path),
+                    "sha256": sha256_file(samples_path),
+                },
+                "split": split,
+            }
+        )
+
+    public_rows = sorted(
+        public_samples.values(), key=lambda row: row["dataset_sample_id"]
+    )
+    sequence_rows = sorted(sequences.values(), key=lambda row: row["sequence_id"])
+    private_pairs.sort(key=lambda row: row["pair_id"])
+    private_exclusions.sort(
+        key=lambda row: (row["game_id"], row["source_case_id"], row["reason"])
+    )
+    for row in public_rows + sequence_rows:
+        _validate_public_row(row, "benchmark public ledger")
+
+    output.mkdir(parents=True)
+    samples_output = output / "samples.jsonl"
+    sequences_output = output / "sequences.jsonl"
+    pairs_output = output / "private_pairs.jsonl"
+    exclusions_output = output / "private_exclusions.jsonl"
+    write_jsonl(samples_output, public_rows)
+    write_jsonl(sequences_output, sequence_rows)
+    write_jsonl(pairs_output, private_pairs)
+    write_jsonl(exclusions_output, private_exclusions)
+    manifest = {
+        "advisory_only": True,
+        "dataset_mode": "cross_game_temporal_identity_benchmark_seed",
+        "gold_eligible": False,
+        "inputs": {
+            "config": {"path": str(config_path), "sha256": sha256_file(config_path)},
+            "sources": sorted(input_bindings, key=lambda row: row["game_id"]),
+        },
+        "outputs": {
+            "private_pairs.jsonl": sha256_file(pairs_output),
+            "private_exclusions.jsonl": sha256_file(exclusions_output),
+            "samples.jsonl": sha256_file(samples_output),
+            "sequences.jsonl": sha256_file(sequences_output),
+        },
+        "policy": {
+            "game_separation": "one game_id may appear in exactly one split",
+            "labels": "private_pairs only; never exposed in public GPU ledgers",
+            "sequence_length": "4-8 observations per side; 8-16 per pair",
+            "training_gate": "current development audits cannot enter training",
+            "unknown_uncertain": "excluded without relabeling",
+        },
+        "production_change_allowed": False,
+        "schema_version": 1,
+        "summary": {
+            "exclusion_reasons": dict(sorted(exclusion_reasons.items())),
+            "games": len(game_splits),
+            "hard_negative_pairs": hard_negatives,
+            "hard_negative_candidates_before_length_gate": hard_negative_candidates,
+            "labels": dict(sorted(labels.items())),
+            "pairs": len(private_pairs),
+            "samples": len(public_rows),
+            "sequences": len(sequence_rows),
+            "sources": sorted(source_summaries, key=lambda row: row["game_id"]),
+            "splits": dict(sorted(Counter(game_splits.values()).items())),
+        },
+        "training_allowed": False,
+    }
+    write_json(output / "manifest.json", manifest)
+    return manifest
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        manifest = build_benchmark(args.config, args.output)
+    except (
+        FileNotFoundError,
+        FileExistsError,
+        ValueError,
+        json.JSONDecodeError,
+    ) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(manifest["summary"], sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -636,6 +636,19 @@
 - 本检查点完整 direct suite 为 28 个 `track_atoms/test_*.py` 脚本、101 项声明检查；全部
   新增 Python 的 Ruff、`py_compile`、Trellis task validate、`git diff --check`、真实 package
   双构建、两份本机评估双跑与跨比赛报告双跑均通过。
+- 已新增 `build_temporal_identity_benchmark.py`，把 Window 2 与 CBA3 的冻结端点/component
+  审计转换成 game-separated、label-isolated 的篮球时序 benchmark seed。公开账本只保留
+  220 个 checksum-bound observation 和 38 个 sequence，19 个 private pair 为 17 same +
+  2 different；两场都保持 `development_audit`，训练/生产/Gold 权限全部关闭。
+- 适配器没有用 padding 或重复帧凑长度：42 条 metric-eligible relation 中 23 条因任一侧
+  少于 4 帧被排除。Window 2 最关键的 0.134876/0.141956 两条 hard different 都只有
+  3+3 帧，因此 hard-negative candidates 为 2、实际可用为 0；已精确写入私有补采 ledger，
+  当前 GPU 训练 Gate 不通过。manifest SHA256 为
+  `fe4fb9667513c25669f5a0828ea86d2b1eb9b0e3fae2637ed8dd29a18109e54d`，整目录独立双构建
+  一致，公开字段泄漏扫描通过。
+- 新增后完整 direct suite 为 29 个 `track_atoms/test_*.py` 脚本、105 项声明检查；全部通过。
+  新增 Python 的 Ruff、`py_compile`、Trellis task validate、diff check 和真实 artifact 双构建
+  也通过。
 
 ## Stop / Pivot Conditions
 

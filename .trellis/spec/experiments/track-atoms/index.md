@@ -377,6 +377,71 @@ Wrong:  CBA3 same/different 完全分离 -> 取中点阈值并自动连接全赛
 Correct: 与 Window 2 合并并做阈值迁移；出现 2/5 different FN -> threshold=null，generic KPR 仅作弱证据
 ```
 
+## 篮球时序身份基准种子合同
+
+### 1. Scope / Trigger
+
+- generic KPR 已被跨比赛审计降级为 weak evidence，需要把多场端点/component 上下文转换为
+  篮球专用时序 encoder 可消费的确定性数据合同，但现有答案尚未达到训练 Gold 时触发。
+- 首版只建立 `benchmark_seed`，不启动训练、不产生伪标签，也不把 boundary context 冒充
+  identity-pure component。
+
+### 2. Signatures
+
+```text
+build_temporal_identity_benchmark.py --config PATH --output DIR
+```
+
+config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与 KPR evaluation；同一
+`game_id` 只能出现一次。
+
+### 3. Contracts
+
+- 公开 `samples.jsonl` 只含 checksum-bound frame/bbox/score，公开 `sequences.jsonl` 只含
+  game/split/sample IDs；label、case/review ID、pair membership、hard-negative 标志只写
+  `private_pairs.jsonl` 或 `private_exclusions.jsonl`。
+- 当前 V1 seed 每侧要求 4–8 个按时间排序的观察，左侧保留最靠近边界的末 8 帧，右侧保留
+  最靠近边界的前 8 帧。目标 attention encoder 仍是每侧 8–16 帧；未补足前不得宣称 V4
+  数据就绪。
+- uncertain、非 metric-eligible、任一侧少于 4 帧的 case 不得进入 pair；不改标签，必须在
+  私有 exclusion ledger 记录原因和原始帧数。
+- confirmed different 的 generic KPR distance 落入同场 same 分布时标为 hard negative；
+  若它被长度门槛挡住，必须计入 `hard_negative_candidates_before_length_gate`，不得让最终
+  hard-negative 数量为 0 掩盖数据缺口。
+- 源 manifest/evaluation 必须保持 training/production false 并完整绑定 samples/private
+  cases checksum。当前非 Gold source 只能进入 `development_audit`，整个 seed 固定
+  `gold_eligible=false`、`training_allowed=false`。
+- split 以比赛为最小单位；禁止同一比赛或相邻帧跨 train/tune/test。未来开放训练前还要
+  另建独立双审 Gold 与冻结 test，不能复用已经看过指标的 development audit 当 test。
+
+### 4. Validation & Error Matrix
+
+- source output/evaluation checksum 不符、sample ID 重复、case 引用未知 sample -> 拒绝。
+- eligible case 缺少唯一 evaluation row 或 KPR distance -> 拒绝，不静默写 null。
+- 公开 ledger 出现 label/eligibility/component/pair/review 字段 -> 拒绝。
+- 同一 game 重复、非 Gold source 请求 train/tune/test、任一安全标志打开 -> 拒绝。
+- 输出目录已存在 -> 拒绝覆盖，保证旧 benchmark 可追溯。
+
+### 5. Good / Base / Bad Cases
+
+- Good：两场 42 条 metric-eligible relation 经长度门槛只形成 19 pairs，并显式报告 23 条
+  short exclusion；2 条最关键 hard different 都在补采清单，而不是被遗忘。
+- Base：可用 pair 类别不平衡或 hard-negative=0 -> 只说明 adapter 可运行，不启动 GPU 训练。
+- Bad：把每侧 3 帧 padding 成 4 帧、复制同一帧凑长度，或把 provisional component 开放训练。
+- Bad：按 pair 随机切 split，导致同一比赛相邻画面同时进入训练和测试。
+
+### 6. Tests Required
+
+- 覆盖两场确定性构建、公开字段隔离、hard-negative overlap、uncertain/短序列 exclusion、
+  duplicate-game、checksum tamper、CLI 和独立双构建逐字节一致。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  已有 42 个 same/different -> 随机拆 train/test，立即训练 temporal encoder
+Correct: 先按 game 冻结 benchmark seed；关键 hard negative 每侧仅 3 帧 -> 私有补采，不训练
+```
+
 ## 整体污染与相邻同人冲突的失败关闭合同
 
 ### 1. Scope / Trigger
