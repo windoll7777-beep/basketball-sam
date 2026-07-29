@@ -87,6 +87,7 @@ def _load_shots(
 
 def freeze_audit(
     *,
+    competition: str,
     game_id: str,
     video_path: Path,
     tracklets_path: Path,
@@ -97,6 +98,8 @@ def freeze_audit(
     exposure_tier: str,
     top_k: int,
 ) -> dict:
+    if competition != "CBA":
+        raise ValueError("competition must be CBA for this project")
     if not game_id or exposure_tier not in EXPOSURE_TIERS:
         raise ValueError("game_id and a supported exposure_tier are required")
     for path in (video_path, tracklets_path, shots_path):
@@ -123,6 +126,7 @@ def freeze_audit(
         "evaluation_scope": exposure["evaluation_scope"],
         "exposure_tier": exposure_tier,
         "final_test_eligible": exposure["final_test_eligible"],
+        "competition": competition,
         "game_id": game_id,
         "identity_labels_opened": False,
         "labels_used": False,
@@ -148,6 +152,7 @@ def freeze_audit(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--competition", choices=("CBA",), required=True)
     parser.add_argument("--game-id", required=True)
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--tracklets", required=True, type=Path)
@@ -168,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         report = freeze_audit(
+            competition=args.competition,
             game_id=args.game_id,
             video_path=args.video,
             tracklets_path=args.tracklets,

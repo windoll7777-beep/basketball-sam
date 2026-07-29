@@ -73,6 +73,7 @@ def test_freeze_binds_inputs_excludes_nonlive_and_marks_exposure() -> None:
         root = Path(directory)
         video, shots, tracklets = fixture(root)
         report = freeze_audit(
+            competition="CBA",
             game_id="game",
             video_path=video,
             tracklets_path=tracklets,
@@ -101,6 +102,7 @@ def test_noncontiguous_shots_fail_closed() -> None:
         write_jsonl(shots, rows)
         try:
             freeze_audit(
+                competition="CBA",
                 game_id="game",
                 video_path=video,
                 tracklets_path=tracklets,
@@ -123,9 +125,33 @@ def test_frame_samples_cover_only_the_frozen_window() -> None:
     assert all(set(row) == {"frame_idx", "frame_path", "sample_id"} for row in rows)
 
 
+def test_non_cba_competition_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        video, shots, tracklets = fixture(root)
+        try:
+            freeze_audit(
+                competition="FIBA",
+                game_id="game",
+                video_path=video,
+                tracklets_path=tracklets,
+                shots_path=shots,
+                video_frames=30,
+                fps=10.0,
+                reference_fps=10.0,
+                exposure_tier="unseen",
+                top_k=5,
+            )
+        except ValueError as error:
+            assert "competition must be CBA" in str(error)
+        else:
+            raise AssertionError("non-CBA input was accepted")
+
+
 if __name__ == "__main__":
     test_50fps_contract_preserves_reference_time()
     test_freeze_binds_inputs_excludes_nonlive_and_marks_exposure()
     test_noncontiguous_shots_fail_closed()
     test_frame_samples_cover_only_the_frozen_window()
-    print("OK: 4 FPS-aware track-atom audit tests passed")
+    test_non_cba_competition_fails_closed()
+    print("OK: 5 FPS-aware track-atom audit tests passed")

@@ -682,7 +682,7 @@ Correct: 只做匿名无损 2-way partition；复验 child purity，再定位和
 
 ```text
 freeze_fps_aware_track_atom_audit.py
-  --game-id ID --video PATH --tracklets PATH --shots PATH
+  --competition CBA --game-id ID --video PATH --tracklets PATH --shots PATH
   --video-frames N --fps FLOAT --exposure-tier TIER
   [--reference-fps FLOAT] [--top-k N] [--frame-samples PATH]
   --output PATH
@@ -700,6 +700,8 @@ validate_fps_aware_detector_bundle.py
 - `time_contract` 的参考 FPS 默认为 `25.019607843137255`。frame span 按
   `target/reference` 做 half-up；每侧 sample count 按 `N-1` 个时间间隔缩放后再加 1，
   不能直接把 N 乘比例。score/appearance threshold 不随 FPS 改动。
+- 本项目入口固定要求 `competition=CBA`，并把该字段写入 selection；非 CBA 素材必须在
+  冻结前失败关闭，不能因技术上可解码就进入审核、训练或项目进度统计。
 - selection 只能读取 video/shots/tracklet geometry、observed team、gap/churn；必须先输出
   `detector_outputs_opened=false`、`identity_labels_opened=false`、`labels_used=false` 的
   checksum-bound 冻结报告，再生成帧或运行 detector。nonlive shot 必须排除。
@@ -715,6 +717,7 @@ validate_fps_aware_detector_bundle.py
 
 - shots 未唯一、连续覆盖 `[0, video_frames-1]`，或没有 live shot -> 冻结失败。
 - FPS、视频帧数、exposure tier 非法，或任一输入不存在 -> 冻结失败。
+- `competition` 缺失或不是 `CBA` -> 冻结和 bundle 校验均失败。
 - selection 在 detector/review 之前没有四个安全 flag，或历史 predictions 被声明 unseen ->
   拒绝作为有效 bundle。
 - materialized frame 缺失、区间不精确或任一 checksum 改变 -> bundle 失败。
@@ -738,6 +741,7 @@ validate_fps_aware_detector_bundle.py
 - 断言 50 FPS 的 selection/gap/continuous 目标参数和 `N-1` sample-count 公式。
 - shots 有重叠、缺口、越界或 coverage 不全时必须失败关闭；frame sample 只覆盖冻结区间。
 - bundle 覆盖正确输入、参数漂移、帧内容被修改、错误 frame dir、缺图/描述子不可用。
+- 冻结器与 bundle validator 都必须覆盖非 CBA 输入的 fail-closed 回归。
 - 正式 artifact 重复运行报告逐字节一致，并断言公开 review 只含 candidate、没有 label/score。
 
 ### 7. Wrong vs Correct

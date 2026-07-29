@@ -173,6 +173,10 @@ def validate_bundle(
     ):
         _require(selection.get(key) is False, f"frozen selection must keep {key}=false")
     _require(
+        selection.get("competition") == "CBA",
+        "frozen selection competition must be CBA",
+    )
+    _require(
         selection.get("detector_outputs_opened") is False,
         "window was not frozen before detector outputs were opened",
     )

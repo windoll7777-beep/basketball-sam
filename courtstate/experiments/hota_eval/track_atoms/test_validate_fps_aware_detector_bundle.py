@@ -27,6 +27,7 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
     write_json(
         selection,
         {
+            "competition": "CBA",
             "detector_outputs_opened": False,
             "evaluation_scope": "parameter_frozen_cross_domain_audit",
             "exposure_tier": "unreviewed_predictions_only",
@@ -193,8 +194,28 @@ def test_frame_mutation_fails_closed() -> None:
             raise AssertionError("mutated materialized frame was accepted")
 
 
+def test_non_cba_selection_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        paths = fixture(Path(directory))
+        selection = json.loads(paths[0].read_text(encoding="utf-8"))
+        selection["competition"] = "FIBA"
+        write_json(paths[0], selection)
+        try:
+            validate_bundle(
+                selection_path=paths[0],
+                materialization_path=paths[1],
+                gap_path=paths[2],
+                continuous_path=paths[3],
+            )
+        except ValueError as error:
+            assert "competition must be CBA" in str(error)
+        else:
+            raise AssertionError("non-CBA bundle was accepted")
+
+
 if __name__ == "__main__":
     test_valid_bundle_is_bound_and_label_blind()
     test_parameter_drift_fails_closed()
     test_frame_mutation_fails_closed()
-    print("OK: 3 FPS-aware detector bundle tests passed")
+    test_non_cba_selection_fails_closed()
+    print("OK: 4 FPS-aware detector bundle tests passed")
