@@ -66,5 +66,49 @@ track/frame/team/score/candidate/detector 字段。
 `imwrite` 失败。仅删除这两个无 manifest 的可重建半成品后，空间恢复到约 19 GiB；视频、
 tracklets、冻结选择和 detector 报告均未受损。随后改为顺序构建并通过完整性核验。
 
-当前停在 owner whole-track 复核之前。导出未回收前不打开指标；如果存在 impure track，
-再独立定位精确边界；uncertain 始终保留 unknown。
+## Owner 回收与跨比赛失败证据
+
+owner 导出 SHA256 为
+`e9ce182e8466eac4e18e522c1069c682354ebccf10e7af5492846a8d67b0f421`，21/21 题、顺序
+1–21 与 binding 全部通过：
+
+- 11 `pure_track`；
+- 6 `impure_track`；
+- 4 `uncertain`；
+- 17 条可判轨迹 provisional purity 为 64.71%；
+- 正式 integrity audit SHA256：
+  `dd889d80b70e0a0683a9da2119ecafdd54ba0e92f8f631fea7b4eab66dfd4e83`；
+- 主导入与独立重复导入逐字节一致。
+
+整轨/detector coverage 证明两个冻结 gap candidate 中，1 个落在 pure track，记为
+provisional false positive；1 个落在 uncertain，排除。6 条 impure track 全部没有 gap 或
+continuous candidate，track-level coverage 为 0%。coverage report SHA256：
+`3d339f79b1e1005e221db31d9e2a5000c98e0713ae982e72c64e69f95bdd44f4`，独立双跑一致。
+boundary precision/recall 仍为 null，不事后调阈值。
+
+## 无候选 impure 的首轮无损二分
+
+label-informed localization selection 明确输出 6 impure、0 selected candidate、6 unresolved，
+SHA256 `63c8fddb3726913b9137b7efc6e7323e36b37aa01a25d27b08100be017f5f8be`，双跑一致。
+
+新增首轮 raw-track 入口只物化这 6 条 unresolved impure：活动 `team/gid` 移为 source
+provenance，产生 6 个匿名、identity-ineligible root。480 个观察无损拆为 12 个 child：
+
+- child observations：480；
+- dropped observations：0；
+- unresolved short impure：0；
+- detector boundary recall：null；
+- 初始二分 manifest SHA256：
+  `b7ad1eca0789d034b077ae4910d54f7d7a5cf0b1f8327b78cd120891d33b0bf7`；
+- child tracklets SHA256：
+  `c8fad5499a2b30ceeea42af8c63043910fced5f2706ee7b3a7e54f10c3a97cb9`；
+- 独立重复构建逐字节一致。
+
+12 条 child 的 whole-segment purity 包覆盖全部 480 个观察，无短轨排除；binding 为
+`feaa84b9d1f249746dad8321c5bdf4acc83b6f7010853e0274a934907ae04abe`，manifest SHA256
+`398caa391a6e432900dd7c2431df28066d4c19d3063937736124d2109d7b625f`。主包/重复包整目录
+逐字节一致，公开字段 leak scan 通过。机械中点不算 boundary；等待 owner 判断 12 个 child
+是否各自 pure，impure child 再递归二分，uncertain 继续保持 unknown。
+
+提交前完整执行 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、`py_compile`、
+Trellis task validate、`git diff --check` 和最终真实 artifact 双跑全部通过。

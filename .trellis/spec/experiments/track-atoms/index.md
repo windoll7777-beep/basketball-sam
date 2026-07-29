@@ -270,6 +270,84 @@ Wrong:  whole-track=impure + detector has candidate -> candidate TP / boundary r
 Correct: 只标 requires_boundary_localization；边界独立复核前 precision/recall 均为 null
 ```
 
+## 未覆盖混轨的首轮匿名二分合同
+
+### 1. Scope / Trigger
+
+- whole-track 普查确认 raw track 为 `impure_track`，且冻结 detector 没有在该 raw track
+  上提出任何 candidate 时触发。
+- 这是 label-informed 的粗定位入口，不是 detector 评估，也不把机械中点解释成身份边界。
+
+### 2. Signatures
+
+```text
+bisect_unresolved_impure_raw_tracks.py
+  --tracklets PATH
+  --integrity-result DIR
+  --localization-selection PATH
+  --output DIR
+  [--min-child-observations 2]
+```
+
+### 3. Contracts
+
+- integrity result 必须通过 manifest、归档 decisions、audit、whole-track package 与 raw
+  tracklets checksum 链；只读取 package 冻结 `frame_window` 内的观察。
+- localization selection 必须为 `label_informed_selection=true`、
+  `held_out_evaluation=false`，且 candidate-covered 与 unresolved 两组不重叠并完整覆盖
+  audit 中全部 impure raw track；本入口只处理 unresolved 组。
+- 每条目标 raw track 先匿名化为 root atom：活动 `gid/team` 改为
+  `source_gid/source_team`，保留 `source_tracklet_key`，并固定
+  `identity_eligible=false` / `training_allowed=false`。
+- 至少可分为两个各含 2 个观察的 root 才做 1 次无损中点二分；child 使用新的匿名 key，
+  但中点不是 boundary，所有 child 都必须重新做 whole-segment purity review。
+- 太短的 impure root 不强拆：观察原样写入 unknown 输出，活动 `tracklet_key` 与
+  `track_atom_id` 为 null，之后进入穷举相邻对定位。
+- manifest 同时绑定匿名 root 与初始 child，使 lineage follow-up 可把本 manifest 既作为
+  root source 又作为第一轮 bisection；`atoms` 列出全部匿名 root，`parents/children`
+  列出首轮拆分，后续递归继续复用通用 purity bisection。
+- `detector_boundary_recall` 始终为 null；目标观察必须满足
+  `child_observations + unresolved_short_observations = root_observations`，且
+  `dropped_observations=0`。
+
+### 4. Validation & Error Matrix
+
+- integrity result 任一 checksum、binding 或训练/生产安全标志不符 -> 拒绝。
+- raw tracklets checksum 不等于 whole-track package 输入 -> 拒绝。
+- package 的 frame window、review case、short-track 数或 audit 覆盖与实际观察不一致 ->
+  拒绝。
+- audit 的 observation/gap count 与冻结窗口实际观察不一致 -> 拒绝。
+- selection 引用的 integrity/gap/continuous artifact 被修改 -> 拒绝。
+- selection 漏掉 impure key、包含非 impure key、unresolved 与 candidate-covered 重叠或
+  summary 不一致 -> 拒绝。
+- selection 没有 unresolved impure track -> 拒绝，不生成空 root/bisection lineage。
+- 匿名化后二分与 unknown 输出观察数不守恒 -> 拒绝，不写可用 manifest。
+
+### 5. Good / Base / Bad Cases
+
+- Good：6 条无 candidate 的 impure raw track、480 个观察 -> 6 个匿名 root、12 个 child、
+  480 个 child observation、0 dropped；等待 12 段 purity 复验。
+- Base：3 个观察的 impure root 无法保证 2+2 -> 3 个观察全部进入 unknown，不机械切半。
+- Base：某 impure track 已有 frozen candidate -> 留给候选聚焦裁决，不重复进入本入口。
+- Bad：按 owner 的 impure 标签直接把中点记为 `different_identity`。
+- Bad：只输出左右 child，却没有保存 root/parent lineage，导致后续 sibling join 无法复核。
+
+### 6. Tests Required
+
+- 合成 pure/impure/uncertain/unreviewed scope，断言只物化 unresolved impure root。
+- 断言活动 team/gid 已移除、source provenance 保留、child 禁止身份/训练、短 root 为
+  null-key unknown。
+- 断言 root/child/unresolved 观察守恒、重复构建所有输出逐字节一致。
+- 覆盖 selection scope 缺失、selection 输入被修改、raw tracklets 被修改的 fail-closed
+  分支。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  whole=impure, detector=miss -> 在中点自动写 different 并生成左右身份
+Correct: 只做匿名无损 2-way partition；复验 child purity，再定位和复核所有 sibling joins
+```
+
 ## 当前证据范围
 
 gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两侧稳定窗口和遮挡
@@ -281,6 +359,12 @@ detector、最后打开独立人工 Gold 的顺序执行。window 4 已完成该
 并回收 whole-track 单审：14 pure、0 impure、2 uncertain。8 个 continuous candidate 中
 7 个落在 pure track、1 个落在 uncertain track，因此只确认 7 个 provisional FP；没有
 正例且 uncertain 不可强判，window 5 precision/recall 仍为 null，也不得回调阈值。
+
+跨比赛 CBA3 f323–443 的 whole-track 普查为 11 pure、6 impure、4 uncertain；冻结 detector
+的 2 个 gap candidate 分别落在 pure 与 uncertain track，6 条 impure 全部无 candidate，
+track-level impure coverage 为 0%。这证明当前 gap/continuous 规则没有跨比赛泛化，不能
+靠 Window 5 无正例结果晋升。6 条漏检混轨的 480 个观察已无损拆成 12 个匿名 child，
+当前等待 child purity 复验；中点仍不是边界，precision/recall 与训练资格保持关闭。
 
 最终裁决修正了早期乐观结论：continuous detector 的 window 2 候选审计为 0 个已确认
 TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 TP。gap detector 在

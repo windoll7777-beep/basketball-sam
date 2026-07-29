@@ -129,7 +129,7 @@ def _validate_boundaries(boundaries: list[Boundary]) -> None:
             previous_end = max(interval_start, interval_end)
 
 
-def _provenance_row(row: dict) -> dict:
+def identity_unassigned_row(row: dict) -> dict:
     output = dict(row)
     if "gid" in output:
         output["source_gid"] = output.pop("gid")
@@ -159,7 +159,7 @@ def build_atoms(tracklets: list[dict], boundaries: list[Boundary]) -> tuple[list
             raise ValueError(f"duplicate raw-track frame: {tracklet_key} frame {frame_idx}")
         seen_frames.add(key)
 
-        row = _provenance_row(source_row)
+        row = identity_unassigned_row(source_row)
         row["raw_tracklet_key"] = tracklet_key
         matching = boundaries_by_tracklet.get(tracklet_key, [])
         unknown_boundary = next(

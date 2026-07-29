@@ -502,6 +502,21 @@
   `82bc788a9649344ee484f59d775929168c214977cc5ccfc9a342f02e7d328a9f`，1,088 张证据图、公开
   字段 leak scan 与整目录重复构建均通过。当前等待 owner 导出，尚无 TP/FP、precision、
   recall 或训练资格。50 fps FIBA 素材需先补 fps-aware 时间合同，不能直接套 25 fps 帧数参数。
+- CBA3 owner 导出 SHA256
+  `e9ce182e8466eac4e18e522c1069c682354ebccf10e7af5492846a8d67b0f421` 已通过 21/21 题、
+  顺序和 binding 校验：11 pure、6 impure、4 uncertain，可判轨迹 provisional purity
+  64.71%。coverage 对账显示 2 个冻结 gap candidate 中 1 个落在 pure、1 个落在 uncertain，
+  6 条 impure 全部无 candidate，track-level coverage 为 0%；报告 SHA256
+  `3d339f79b1e1005e221db31d9e2a5000c98e0713ae982e72c64e69f95bdd44f4`，双跑一致。
+- 6 条 detector-uncovered impure raw track 已进入新的首轮匿名无损二分：480 个观察物化为
+  6 个 identity-ineligible root，并完整拆成 12 个 child，`dropped_observations=0`、无过短
+  unresolved；manifest SHA256
+  `b7ad1eca0789d034b077ae4910d54f7d7a5cf0b1f8327b78cd120891d33b0bf7`，重复构建逐字节一致。
+  12 段 whole-segment purity 包 binding 为
+  `feaa84b9d1f249746dad8321c5bdf4acc83b6f7010853e0274a934907ae04abe`，公开字段 leak scan
+  与重复构建均通过；中点不是 identity boundary，当前等待 owner 复验后再递归定位。
+- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、
+  `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 
 ## Stop / Pivot Conditions
 
