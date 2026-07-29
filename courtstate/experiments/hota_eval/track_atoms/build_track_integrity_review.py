@@ -82,6 +82,7 @@ def package_binding(
         "min_observations": min_observations,
         "canvas": [CANVAS_WIDTH, CANVAS_HEIGHT],
         "jpeg_quality": JPEG_QUALITY,
+        "template_sha256": sha256_file(TEMPLATE_PATH),
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
@@ -339,6 +340,10 @@ def build_package(
             },
             "frames_dir": str(frames_dir),
             "required_frames_sha256": frames_fingerprint,
+            "review_template": {
+                "path": str(TEMPLATE_PATH),
+                "sha256": sha256_file(TEMPLATE_PATH),
+            },
         },
         "render": {
             "canvas": [CANVAS_WIDTH, CANVAS_HEIGHT],

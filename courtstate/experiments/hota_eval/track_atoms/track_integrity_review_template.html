@@ -48,7 +48,7 @@
     <button id="export">导出结果</button>
   </header>
   <main>
-    <p class="instruction">播放或拖动看完整段：绿框是否始终跟着同一个人？橙色“断帧”表示中间没看到，无法确认就选 3，不要猜。</p>
+    <p class="instruction">只判断绿框试图追踪的目标身份是否变化，不要求框内只有一个人。目标明确换人才选 2；框同时罩住多人、无法确认属于前面还是后面的人时选 3，不要猜。橙色“断帧”表示中间没看到。</p>
     <div id="case" class="viewer">
       <img id="frame" alt="逐帧轨迹证据">
       <div id="gap" class="gap"></div>
@@ -69,15 +69,15 @@
   </main>
   <div class="actions">
     <button class="pure" data-label="pure_track">1　始终同一个人</button>
-    <button class="impure" data-label="impure_track">2　中途换过人</button>
-    <button class="uncertain" data-label="uncertain">3　看不清</button>
+    <button class="impure" data-label="impure_track">2　目标明确换人</button>
+    <button class="uncertain" data-label="uncertain">3　框归属不清 / 看不清</button>
   </div>
   <script>
     'use strict';
     const CASES = __REVIEW_ITEMS_JSON__;
     const BINDING = __BINDING_JSON__;
     const NS = 'track-integrity-review:v1:' + __NAMESPACE_JSON__ + ':';
-    const LABEL_TEXT = {pure_track:'始终同一个人',impure_track:'中途换过人',uncertain:'看不清'};
+    const LABEL_TEXT = {pure_track:'始终同一个人',impure_track:'目标明确换人',uncertain:'框归属不清 / 看不清'};
     const SPEEDS = [4,8,12];
     let labels = {};
     try { labels = JSON.parse(localStorage.getItem(NS + 'labels') || '{}'); }

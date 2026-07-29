@@ -55,6 +55,90 @@
   人工定位事件必须标记 `boundary_pair=true` / `source_detector=exhaustive_adjacent`，不得
   冒充 `boundary_candidate` 或 detector 输出；pure child 不重复入队，uncertain child
   继续保持 unknown。穷举结果只能定位已观察变化，detector recall 仍必须为 `null`。
+- 无损二分的 sibling child 之间仍有一个未审连接边界，不能因两侧 child 各自 pure 就
+  默认相连；最终合成前必须逐一复核所有 cross-leaf join。若同一观察两侧的相邻对都为
+  `uncertain` 且 owner 明确说明框归属不清，可把该观察登记为 ambiguous，并直接比较其
+  前后稳定观察；这个 bridge 仍是 `boundary_pair`，不能把中间坏框分给任一身份。
+- 审核问题必须区分“目标身份换人”和“框同时罩多人/前后归属不清”：只有目标明确从一人
+  换到另一人才标 `impure_track` / `different_identity`，后者必须标 `uncertain`。owner
+  的框归属原因可作为 append-only quality note，但只能绑定到同一 package/decisions
+  checksum 下的 uncertain review ID，不得事后覆盖原始提交。
+
+## Lineage follow-up 与审核绑定合同
+
+### 1. Scope / Trigger
+
+- 无损二分产生多个最终 leaf，需要关闭 leaf 之间尚未复核的连接边界时，运行 lineage
+  follow-up；相邻复核共享同一个 uncertain 观察时，可额外生成跨该观察的 bridge。
+- 审核 HTML 的提示、按钮语义或交互发生变化时，必须重新生成 package binding。
+- owner 对 uncertain 结果补充“框不唯一贴人”等原因时，只能追加 quality note。
+
+### 2. Signatures
+
+```text
+build_track_atom_lineage_followup.py
+  --root-tracklets PATH
+  --root-manifest PATH
+  --bisection-manifest PATH  # 按父子顺序重复传入
+  --adjacent-audit PATH
+  --output PATH
+
+evaluate_impure_track_boundary_review.py
+  --review-package PATH
+  --decisions PATH
+  --output PATH
+  [--quality-notes PATH]
+```
+
+### 3. Contracts
+
+- lineage selection 固定输出 `review_mode=track_atom_lineage_boundary_followup`、
+  `boundary_pair=true`、`source_detector=human_followup`，且不得出现
+  `boundary_candidate=true`。
+- cross-leaf 事件使用 `localization_reason=unreviewed_sibling_partition_boundary`；
+  bridge 使用 `bridge_over_owner_marked_ambiguous_observation`，并携带
+  `ambiguous_frame_indices` 与 `source_review_ids`。
+- review manifest 的 `inputs.review_template.sha256` 必须参与 `binding_sha256`；页面
+  localStorage namespace 必须由该 binding 隔离。
+- quality notes 是 schema-v1 JSON object，顶层绑定 `source_binding_sha256` 与
+  `submitted_decisions_sha256`；每条 note 只能引用同一提交内 label 为 `uncertain` 的
+  `review_id`，并包含非空 `reason_codes` 和 `comment_zh`。
+
+### 4. Validation & Error Matrix
+
+- root tracklets checksum 不在 root manifest outputs 中 -> 拒绝构建。
+- bisection parent 不是当前 leaf、child 不为两个或观察数不守恒 -> 拒绝构建。
+- uncertain audit 引用的 atom 不是最终 leaf -> 拒绝构建。
+- lineage boundary pair 重复 -> 拒绝构建。
+- package binding、decisions checksum 或 uncertain label 与 quality note 不一致 ->
+  拒绝导入，不降级为无绑定备注。
+- reason code 不在白名单、review ID 重复或 comment 为空 -> 拒绝导入。
+
+### 5. Good / Base / Bad Cases
+
+- Good：两个 sibling leaf 各自 pure，但连接边界未审，生成一题 cross-leaf pair。
+- Good：A-B 与 B-C 都 uncertain 且 B 的框归属不清，登记 B 为 ambiguous，生成 A-C
+  bridge；B 仍不分给任一身份。
+- Base：只有一条 isolated uncertain edge，不生成 bridge，继续保持 unknown。
+- Bad：把人工 follow-up 写成 detector candidate，或因左右 leaf pure 就默认连接。
+- Bad：模板文案已改变但 binding 不变，导致浏览器载入旧 localStorage 答案。
+
+### 6. Tests Required
+
+- 合成 lineage 覆盖嵌套二分、全部 sibling joins、共享 uncertain 中心的 bridge、零丢观察
+  和重复构建字节一致；断言事件中没有 `boundary_candidate`。
+- review builder 断言 template SHA 出现在 manifest、影响 binding，且新页面包含归属不清
+  的提示语。
+- quality-note importer 断言只有 uncertain decision 可绑定，并覆盖 binding/checksum、
+  reason code、重复 review ID 和空 comment 的 fail-closed 分支。
+- audit 断言人工事件只报告 boundary-pair 计数，`detector_boundary_recall` 保持 null。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  child-left=pure + child-right=pure -> 自动合并，并把 f844 分给最近的人
+Correct: 复核 child join；f844 归属不清则保留 unknown，再单独复核 f843 -> f845 bridge
+```
 
 ## 当前证据范围
 
@@ -114,6 +198,8 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
   被替换都必须失败关闭；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
+- 盲审 package binding 必须包含实际 HTML template 的 SHA256；模板提示、按钮语义或
+  交互变化后必须产生新 binding/localStorage namespace，禁止复用旧暂存答案；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
 - 双审对账必须输出输入/输出 checksum、逐题 provenance 和可重放 disagreement queue；
 - atom builder 必须移除活动全局身份、拒绝冲突 ledger，并在相同输入上字节一致；
@@ -123,4 +209,7 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - 终端相邻对定位必须 checksum 绑定 source manifest 和完整 purity audit；每个含 N 个
   观察的 impure child 必须恰好生成 N-1 对，连续对与断帧对使用正确 anchor，公开页不
   泄露 atom/frame 标识，且 `boundary_pair` 与 detector `boundary_candidate` 语义不得混用；
+- lineage follow-up 必须 checksum 绑定 root atom、全部有序 bisection manifest 和相邻对
+  audit；输出必须覆盖每个 sibling leaf join，并只在连续 uncertain edge 共享中间观察时
+  生成 stable-endpoint bridge，同时列出被绕过的 ambiguous observation provenance；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

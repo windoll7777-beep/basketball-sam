@@ -7,7 +7,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from build_simple_atom_review import build_package, load_review_events, select_context
+from build_simple_atom_review import (
+    TEMPLATE_PATH,
+    build_package,
+    load_review_events,
+    select_context,
+)
+from detect_track_atom_boundaries import sha256_file
 
 
 def write_fixture(root: Path) -> tuple[Path, list[Path], Path]:
@@ -92,6 +98,9 @@ def test_package_is_blind_and_deterministic() -> None:
         second_manifest = build_package(tracklets, ledgers, frames, second, 2)
         assert first_manifest["review_cases"] == 2
         assert first_manifest["binding_sha256"] == second_manifest["binding_sha256"]
+        assert first_manifest["inputs"]["review_template"]["sha256"] == sha256_file(
+            TEMPLATE_PATH
+        )
         for name in (
             "index.html",
             "review_items.json",
@@ -119,6 +128,8 @@ def test_package_is_blind_and_deterministic() -> None:
         assert "__REVIEW_ITEMS_JSON__" not in page
         assert "撤销上次" in page
         assert "function undoLast()" in page
+        assert "框同时罩住多人" in page
+        assert "框归属不清 / 看不清" in page
 
 
 def test_conflicting_duplicate_source_labels_fail_closed() -> None:

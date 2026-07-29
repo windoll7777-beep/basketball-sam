@@ -415,6 +415,27 @@
   `held_out_evaluation=false` 且 detector recall 为 null。v2 binding 为
   `e3282fd585aab2dc8de84233514cef77a83ec6ee6db1b29879106c2fddf50536`，selection 和审核包
   均已独立重复构建逐字节一致，公开页 leak scan 未发现 atom、raw track 或帧号。
+- 10/10 相邻对复验已导入：7 same、1 different、2 uncertain。raw `0:46` 的 f747→748
+  为 same、f748→749 为明确 different，首次把该 3 观察 child 的变化定位到精确相邻边；
+  raw `0:71` 的 f841→843 连续 same，f843→844 与 f844→845 均 uncertain，f846→850
+  四对均 same。后者与先前 whole-segment `impure_track` 构成整体/局部判断冲突，不能
+  直接翻成 pure，仍需独立冲突裁决。
+- owner 明确说明两条 uncertain 的原因是绿色框没有唯一贴住人物，可能属于前面或后面，
+  无法准确判断。两条原因以 append-only quality note 绑定原始 decisions SHA256；视觉
+  核对也显示 f844 同时覆盖前景黑衣与后景白衣。两条 uncertain 共享 f844，因此把 f844
+  登记为 ambiguous observation，但不凭推断把它分给任何身份；报告字段已从 candidate
+  更正为 boundary pair，detector recall 继续为 null。
+- 二分 lineage 合成前又发现 4 个 sibling child join 尚未复核：f744→745、f746→747、
+  f840→841、f845→846。已与绕过 ambiguous f844 的 f843→845 stable-endpoint bridge
+  合并成 5 题 follow-up 包；selection checksum 绑定 root atom、两轮 bisection manifest
+  和相邻对 audit，自动证明 4 join + 1 bridge 无遗漏。审核提示已明确“框罩多人/前后归属
+  不清选 uncertain”，并将 HTML template SHA256 纳入 binding，避免模板变更复用旧缓存。
+  首个未绑定模板的 follow-up v1 未交付并 supersede；可用 v2 binding 为
+  `5329a826a8fbbb34ab1895405061c61420a6adca9356170673e5879ed276de90`，重复构建逐字节一致，
+  公开页 leak scan 通过。
+- 本轮提交前完整执行 `track_atoms/test_*.py`：19 个脚本、66 项检查全部通过；变更 Python
+  文件 Ruff、`py_compile`、Trellis task validate 与 `git diff --check` 均通过。未启动
+  远端 GPU/SAM 任务，也没有增加 bb198 CPU 负载。
 
 ## Stop / Pivot Conditions
 

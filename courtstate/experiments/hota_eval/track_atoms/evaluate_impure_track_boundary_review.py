@@ -11,6 +11,11 @@ from pathlib import Path
 from detect_track_atom_boundaries import sha256_file
 from reconcile_simple_atom_review import index_unique, validate_inputs
 
+QUALITY_REASON_CODES = {
+    "box_not_attached_to_single_person",
+    "front_back_ownership_ambiguous",
+}
+
 
 def load_selection_scope(package_manifest: dict, private_rows: list[dict]) -> dict:
     ledgers = package_manifest.get("inputs", {}).get("ledgers")
@@ -26,6 +31,7 @@ def load_selection_scope(package_manifest: dict, private_rows: list[dict]) -> di
     supported_modes = {
         "impure_track_candidate_boundary_localization",
         "impure_track_adjacent_boundary_localization",
+        "track_atom_lineage_boundary_followup",
     }
     if (
         review_mode not in supported_modes
@@ -48,10 +54,22 @@ def load_selection_scope(package_manifest: dict, private_rows: list[dict]) -> di
             == "exhaustive_adjacent_pair_on_owner_marked_impure_track"
             and event.get("source_detector") == "exhaustive_adjacent"
         )
+        is_followup = (
+            event.get("localization_reason")
+            in {
+                "unreviewed_sibling_partition_boundary",
+                "bridge_over_owner_marked_ambiguous_observation",
+            }
+            and event.get("source_detector") == "human_followup"
+        )
         is_expected_mode = (
             is_candidate
             if review_mode == "impure_track_candidate_boundary_localization"
-            else is_adjacent
+            else (
+                is_adjacent
+                if review_mode == "impure_track_adjacent_boundary_localization"
+                else is_followup
+            )
         )
         marker_is_valid = (
             event.get("boundary_candidate") is True
@@ -155,7 +173,83 @@ def evaluate(private_rows: list[dict], decisions: list[dict]) -> dict:
     }
 
 
-def build_audit(package: Path, decisions_path: Path, output: Path) -> dict:
+def relabel_boundary_pair_units(report: dict) -> None:
+    summary = report["summary"]
+    summary["reviewed_boundary_pairs"] = summary.pop("reviewed_candidates")
+    summary["different_boundary_pairs"] = summary.pop("different_candidates")
+    summary["same_boundary_pairs"] = summary.pop("same_candidates")
+    summary["uncertain_boundary_pairs"] = summary.pop("uncertain_candidates")
+    summary["tracks_with_localized_boundary_pair"] = summary.pop(
+        "tracks_with_localized_candidate_boundary"
+    )
+    for track in report["tracks"]:
+        track["boundary_pairs"] = track.pop("candidate_cases")
+        track["confirmed_different_pairs"] = track.pop(
+            "confirmed_different_candidates"
+        )
+        track["same_pairs"] = track.pop("same_candidates")
+        track["uncertain_pairs"] = track.pop("uncertain_candidates")
+        if track["status"] == "candidate_boundary_localized":
+            track["status"] = "boundary_pair_localized"
+        elif track["status"] == "impure_track_still_unlocalized":
+            track["status"] = "boundary_pairs_do_not_resolve_impure_track"
+    report["policy"] = (
+        "exhaustive adjacent pairs are label-informed human localization, not "
+        "detector candidates; uncertain remains unknown; detector recall is null"
+    )
+
+
+def load_quality_notes(
+    path: Path,
+    decisions: list[dict],
+    binding_sha256: str,
+    decisions_sha256: str,
+) -> dict[str, dict]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise ValueError("quality notes must be a schema-v1 JSON object")
+    if payload.get("source_binding_sha256") != binding_sha256:
+        raise ValueError("quality notes binding mismatch")
+    if payload.get("submitted_decisions_sha256") != decisions_sha256:
+        raise ValueError("quality notes decisions checksum mismatch")
+    notes = payload.get("notes")
+    if not isinstance(notes, list):
+        raise ValueError("quality notes must contain a notes array")
+    decisions_by_id = index_unique(decisions, "decision")
+    indexed: dict[str, dict] = {}
+    for note in notes:
+        review_id = str(note.get("review_id", ""))
+        if not review_id or review_id in indexed:
+            raise ValueError(f"invalid or duplicate quality-note review_id: {review_id}")
+        decision = decisions_by_id.get(review_id)
+        if decision is None or decision.get("label") != "uncertain":
+            raise ValueError(
+                f"quality note must reference an uncertain decision: {review_id}"
+            )
+        reasons = note.get("reason_codes")
+        if (
+            not isinstance(reasons, list)
+            or not reasons
+            or any(reason not in QUALITY_REASON_CODES for reason in reasons)
+        ):
+            raise ValueError(f"quality note has invalid reason codes: {review_id}")
+        comment = note.get("comment_zh")
+        if not isinstance(comment, str) or not comment.strip():
+            raise ValueError(f"quality note has no comment: {review_id}")
+        indexed[review_id] = {
+            "reason_codes": list(dict.fromkeys(reasons)),
+            "comment_zh": comment.strip(),
+            "source": str(note.get("source", "owner_post_review_comment")),
+        }
+    return indexed
+
+
+def build_audit(
+    package: Path,
+    decisions_path: Path,
+    output: Path,
+    quality_notes_path: Path | None = None,
+) -> dict:
     package_manifest, _, private_rows, decisions = validate_inputs(
         package, decisions_path, require_first_labels=False
     )
@@ -165,6 +259,17 @@ def build_audit(package: Path, decisions_path: Path, output: Path) -> dict:
     report = evaluate(private_rows, decisions)
     report["selection_scope"] = scope
     report["localization_method"] = scope["review_mode"]
+    if scope["review_mode"] in {
+        "impure_track_adjacent_boundary_localization",
+        "track_atom_lineage_boundary_followup",
+    }:
+        relabel_boundary_pair_units(report)
+    if scope["review_mode"] == "track_atom_lineage_boundary_followup":
+        report["policy"] = (
+            "lineage follow-up pairs close unreviewed child joins or bridge over "
+            "ambiguous observations; they are not detector candidates; uncertain "
+            "remains unknown and detector recall is null"
+        )
     report["summary"]["impure_tracks_selected_scope"] = len(
         scope["impure_track_keys"]
     )
@@ -173,6 +278,18 @@ def build_audit(package: Path, decisions_path: Path, output: Path) -> dict:
     )
     if scope["unresolved_impure_track_keys"]:
         report["summary"]["status"] = "coarse_localization_required"
+    if quality_notes_path is not None:
+        notes = load_quality_notes(
+            quality_notes_path,
+            decisions,
+            package_manifest["binding_sha256"],
+            sha256_file(decisions_path),
+        )
+        for case in report["cases"]:
+            note = notes.get(case["review_id"])
+            if note is not None:
+                case["observation_quality_note"] = note
+        report["summary"]["observation_quality_notes"] = len(notes)
     output.mkdir(parents=True, exist_ok=True)
     submitted = output / "submitted_decisions.jsonl"
     submitted.write_bytes(decisions_path.read_bytes())
@@ -187,6 +304,11 @@ def build_audit(package: Path, decisions_path: Path, output: Path) -> dict:
             "sha256": sha256_file(decisions_path),
         },
     }
+    if quality_notes_path is not None:
+        report["inputs"]["quality_notes"] = {
+            "path": str(quality_notes_path),
+            "sha256": sha256_file(quality_notes_path),
+        }
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -213,12 +335,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--review-package", required=True, type=Path)
     parser.add_argument("--decisions", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--quality-notes", type=Path)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    manifest = build_audit(args.review_package, args.decisions, args.output)
+    manifest = build_audit(
+        args.review_package,
+        args.decisions,
+        args.output,
+        args.quality_notes,
+    )
     print(json.dumps(manifest["summary"], sort_keys=True), flush=True)
     return 0
 

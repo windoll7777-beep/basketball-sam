@@ -168,6 +168,7 @@ def binding_sha256(
         "ledger_sha256": sorted(sha256_file(path) for path in ledger_paths),
         "frames_sha256": frames_fingerprint,
         "context_frames": context_frames,
+        "template_sha256": sha256_file(TEMPLATE_PATH),
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
@@ -341,6 +342,10 @@ def build_package(
             ],
             "frames_dir": str(frames_dir),
             "required_frames_sha256": frames_fingerprint,
+            "review_template": {
+                "path": str(TEMPLATE_PATH),
+                "sha256": sha256_file(TEMPLATE_PATH),
+            },
         },
         "outputs": {
             "index.html": sha256_file(html_path),

@@ -7,7 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from build_track_integrity_review import build_package, group_window_rows
+from build_track_integrity_review import TEMPLATE_PATH, build_package, group_window_rows
+from detect_track_atom_boundaries import sha256_file
 from evaluate_track_integrity_review import build_audit
 
 
@@ -47,6 +48,9 @@ def test_package_is_blind_complete_and_deterministic() -> None:
         first_manifest = build_package(tracklets, frames, first, 10, 15)
         second_manifest = build_package(tracklets, frames, second, 10, 15)
         assert first_manifest["review_cases"] == 2
+        assert first_manifest["inputs"]["review_template"]["sha256"] == sha256_file(
+            TEMPLATE_PATH
+        )
         assert first_manifest["raw_tracks_in_window"] == 2
         assert first_manifest["binding_sha256"] == second_manifest["binding_sha256"]
         for name in ("index.html", "review_items.json", "private_manifest.jsonl", "manifest.json"):
@@ -66,6 +70,8 @@ def test_package_is_blind_complete_and_deterministic() -> None:
         private = (first / "private_manifest.jsonl").read_text(encoding="utf-8")
         assert "0:4" not in page and "0:7" not in page
         assert "tracklet_key" not in page and "source_frame_idx" not in page
+        assert "目标明确换人" in page
+        assert "框同时罩住多人" in page
         assert '"team"' not in page and '"team"' not in public
         assert "0:4" in private and "0:7" in private
         assert "pure_track" in page and "impure_track" in page

@@ -6,7 +6,12 @@ from pathlib import Path
 
 from build_impure_track_boundary_review import select_candidates
 from detect_track_atom_boundaries import sha256_file
-from evaluate_impure_track_boundary_review import evaluate, load_selection_scope
+from evaluate_impure_track_boundary_review import (
+    evaluate,
+    load_quality_notes,
+    load_selection_scope,
+    relabel_boundary_pair_units,
+)
 
 
 def integrity_report() -> dict:
@@ -211,10 +216,74 @@ def test_adjacent_selection_scope_is_distinct_from_detector_candidates() -> None
         assert scope["impure_track_keys"] == ["atom-short"]
 
 
+def test_adjacent_report_units_do_not_claim_detector_candidates() -> None:
+    report = evaluate(
+        [
+            {
+                "review_id": "a",
+                "review_order": 1,
+                "tracklet_key": "atom-short",
+                "event_kind": "contiguous_boundary",
+                "left_anchor": 4,
+                "right_anchor": 5,
+                "source_event": {
+                    "split_after_frame": 4,
+                    "source_detector": "exhaustive_adjacent",
+                },
+            }
+        ],
+        [{"review_id": "a", "label": "different_identity", "review_seconds": 2}],
+    )
+    relabel_boundary_pair_units(report)
+    assert report["summary"]["reviewed_boundary_pairs"] == 1
+    assert report["summary"]["different_boundary_pairs"] == 1
+    assert "reviewed_candidates" not in report["summary"]
+    assert report["tracks"][0]["status"] == "boundary_pair_localized"
+    assert report["summary"]["detector_boundary_recall"] is None
+
+
+def test_quality_notes_only_bind_to_uncertain_decisions() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        path = root / "notes.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "source_binding_sha256": "binding",
+                    "submitted_decisions_sha256": "decisions",
+                    "notes": [
+                        {
+                            "review_id": "a",
+                            "reason_codes": [
+                                "box_not_attached_to_single_person",
+                                "front_back_ownership_ambiguous",
+                            ],
+                            "comment_zh": "框内前后人物归属不清。",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        notes = load_quality_notes(
+            path,
+            [{"review_id": "a", "label": "uncertain"}],
+            "binding",
+            "decisions",
+        )
+        assert notes["a"]["reason_codes"] == [
+            "box_not_attached_to_single_person",
+            "front_back_ownership_ambiguous",
+        ]
+
+
 if __name__ == "__main__":
     test_selection_is_label_informed_and_preserves_unresolved()
     test_selection_combines_gap_and_continuous_candidates()
     test_evaluation_stays_provisional_after_localization()
     test_selection_scope_is_bound_and_label_informed()
     test_adjacent_selection_scope_is_distinct_from_detector_candidates()
-    print("OK: 5 impure-track boundary localization tests passed")
+    test_adjacent_report_units_do_not_claim_detector_candidates()
+    test_quality_notes_only_bind_to_uncertain_decisions()
+    print("OK: 7 impure-track boundary localization tests passed")

@@ -50,7 +50,7 @@
     <button id="export">导出结果</button>
   </header>
   <main>
-    <p class="instruction">只判断：左边和右边绿框里的是不是同一个人。看不清就选第三个，不要猜。</p>
+    <p class="instruction">只判断左、右绿框试图追踪的目标是不是同一个人。框同时罩住多人、无法确认属于前面还是后面的人时选第三个，不要猜。</p>
     <div id="case">
       <div class="pair">
         <section class="side"><h2>前一段</h2><div id="left" class="strip"></div></section>
@@ -64,14 +64,14 @@
   <div class="actions">
     <button class="same" data-label="same_identity">1　同一个人</button>
     <button class="different" data-label="different_identity">2　不是同一个人</button>
-    <button class="uncertain" data-label="uncertain">3　看不清</button>
+    <button class="uncertain" data-label="uncertain">3　框归属不清 / 看不清</button>
   </div>
   <script>
     'use strict';
     const CASES = __REVIEW_ITEMS_JSON__;
     const BINDING = __BINDING_JSON__;
     const NS = 'atom-simple-review:v1:' + __NAMESPACE_JSON__ + ':';
-    const LABEL_TEXT = {same_identity:'同一个人', different_identity:'不是同一个人', uncertain:'看不清'};
+    const LABEL_TEXT = {same_identity:'同一个人', different_identity:'不是同一个人', uncertain:'框归属不清 / 看不清'};
     let labels = {};
     try { labels = JSON.parse(localStorage.getItem(NS + 'labels') || '{}'); }
     catch (_) { localStorage.removeItem(NS + 'labels'); }
