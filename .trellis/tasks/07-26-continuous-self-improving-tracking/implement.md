@@ -595,7 +595,14 @@
   `55adbc37f5b675885bd9320eec30d687ae4149bd799332857ecfbae8ff40ddb1`。29 题盲审包 binding
   为 `b23a639d274a0875e31f1e3c5996e7c03c263cc21e899515be12b2f663d866d3`，58 个 crop 校验、
   leak scan 与整目录双跑通过；等待 owner 复核，尚未自动合并 leaf 或开放训练。
-- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、82 项检查；变更文件 Ruff、
+- 29 个 join 已回收为 22 same / 1 different / 6 uncertain，正式 audit SHA256
+  `bf3c8b3a7d9fc8db72833f7829fb77b8bb05ef9a5fe8e82b96b0083fef7fbd61`，双导入一致。
+  新增保守 component replay，沿完整 checksum 链读取 purity/terminal/lineage 证据，只应用
+  两端安全的 17 条 same，另 5 条 same 因 uncertain leaf 被拦截；最终 6 root、35 leaf
+  重放为 15 个 provisional component，480 个观察中 445 assigned、35 unknown、0 dropped。
+  manifest SHA256 为 `4460659c05ebaa9a74f5de2061e783e14dacd122f0b7d187c9facf3475bd775c`，
+  整目录独立双跑一致；关闭本窗口追加人工题，identity/training 仍不开放。
+- 本轮完整 direct suite 为 23 个 `track_atoms/test_*.py` 脚本、86 项检查；变更文件 Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 
 ## Stop / Pivot Conditions

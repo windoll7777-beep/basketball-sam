@@ -217,6 +217,76 @@ Wrong:  只传最后一份终端 audit，遗漏此前已复核边界；或左右
 Correct: 有序绑定全部终端 audit，复核每个 child join；归属不清的观察继续保留 unknown
 ```
 
+## 谱系证据到保守身份组件的重放合同
+
+### 1. Scope / Trigger
+
+- 全部 final leaf 已有 whole-segment purity，terminal impure leaf 已有穷举相邻对，所有
+  cross-leaf join 已完成复核后触发。
+- 该步骤只关闭当前 Gold-0 窗口的人工证据图，不产生生产 global ID，也不把单审结果直接
+  开放给训练。
+
+### 2. Signatures
+
+```text
+replay_track_atom_lineage_components.py
+  --selection PATH
+  --lineage-audit PATH
+  --output DIR
+```
+
+### 3. Contracts
+
+- selection 必须 checksum 绑定 root tracklets、root manifest、全部有序 bisection manifests
+  和全部 terminal adjacent audits；后续 bisection manifest 必须形成 source-manifest 链，并
+  各自 checksum 绑定上一代 purity audit。
+- 每个 final leaf 必须恰好有一个 `pure_track`、`impure_track` 或 `uncertain` 结论；root 的
+  全部观察必须恰好落入一个 final leaf，不能重叠或丢失。
+- `pure_track` leaf 内部可形成 provisional component；`uncertain` leaf 的全部观察保持
+  `unknown_transition`。terminal `impure_track` 只有在穷举相邻对完整覆盖 N-1 且至少有一条
+  `different_identity`、没有 uncertain 时，才按 same/different 精确拆成 provisional component；
+  否则整 leaf 保持 unknown。
+- lineage audit 必须通过 result manifest、package private manifest、归档 decisions 和
+  selection checksum 链。只对两端均已进入安全组件的 `same_identity` join 做 union；
+  `different_identity` / `uncertain` 一律断开，触及 unknown leaf 的 same 也不得传播。
+- 输出 `component_tracklets.jsonl` 与 `identity_components.json`；所有行继续固定
+  `identity_eligible=false`、`training_allowed=false`、`provisional_single_review=true`，
+  不写 `global_person_id`。summary 必须证明 `assigned + unknown = total`、dropped 为 0，
+  并固定 `additional_manual_review_scheduled=false` 关闭同窗口重复逼审。
+
+### 4. Validation & Error Matrix
+
+- 任一 selection/manifest/audit/package/private/decisions checksum 断链 -> 拒绝重放。
+- bisection source 顺序错误、final leaf 缺 purity、purity summary 与 tracks 不一致 -> 拒绝。
+- final leaf observation count 不符、观察重叠或没有覆盖全部 root observation -> 拒绝。
+- terminal impure leaf 没有精确 N-1 相邻覆盖，或 adjacent audit 额外引用非 impure leaf -> 拒绝。
+- lineage audit case 与 private source event、decision label、review ID 或 summary 不一致 -> 拒绝。
+- same union 后与不同人/不确定边形成传递冲突，或 component 跨越 root scope -> 拒绝。
+
+### 5. Good / Base / Bad Cases
+
+- Good：两个 pure leaf 的 join 为 same -> 合成一个 component，仍禁止训练和生产使用。
+- Good：3 观察 impure leaf 的 adjacent 为 `[different, same]` -> 拆成 1 观察与 2 观察两个
+  component，零丢观察。
+- Base：pure leaf 之间 join 为 different/uncertain -> 两个 component 保持断开，观察本身不丢。
+- Base：join 为 same，但一侧 whole leaf 为 uncertain -> same 不应用，不确定 leaf 全部 unknown。
+- Bad：把 22 个 same 直接全量 union，跨过 5 个 whole-segment uncertain leaf。
+- Bad：把 provisional component 当 global ID 或训练样本，掩盖单审与 unknown 风险。
+
+### 6. Tests Required
+
+- 覆盖 pure+same 的确定性合并和独立重复构建逐字节一致。
+- 覆盖 same 触及 uncertain leaf 时不传播，断言 unknown 行活动 atom key 为 null。
+- 覆盖 terminal impure 的 exact adjacent different/same 拆分，断言 N 观察守恒。
+- 篡改任一 bound purity audit 必须失败关闭；生产真实 artifact 需独立双跑整目录一致。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  多数 join=left/right same -> 无条件把全部 leaf 连成身份，并开放训练
+Correct: 只 union 两端都安全的 same；different/uncertain/非纯 leaf 断开，不可观测观察留 unknown
+```
+
 ## 整体污染与相邻同人冲突的失败关闭合同
 
 ### 1. Scope / Trigger
@@ -438,8 +508,10 @@ detector、最后打开独立人工 Gold 的顺序执行。window 4 已完成该
 跨比赛 CBA3 f323–443 的 whole-track 普查为 11 pure、6 impure、4 uncertain；冻结 detector
 的 2 个 gap candidate 分别落在 pure 与 uncertain track，6 条 impure 全部无 candidate，
 track-level impure coverage 为 0%。这证明当前 gap/continuous 规则没有跨比赛泛化，不能
-靠 Window 5 无正例结果晋升。6 条漏检混轨的 480 个观察已无损拆成 12 个匿名 child，
-当前等待 child purity 复验；中点仍不是边界，precision/recall 与训练资格保持关闭。
+靠 Window 5 无正例结果晋升。6 条漏检混轨的 480 个观察已完成多轮无损二分、终端相邻对
+和 29 个 cross-leaf join 复核；保守重放只应用 17 条两端均安全的 same join，得到 15 个
+provisional component、445 个已分组观察，另外 35 个观察保持 unknown，零 dropped。该结果
+仍是单审、identity/training 关闭的 Gold-0 诊断，不是生产 global ID 或可直接训练的数据。
 
 最终裁决修正了早期乐观结论：continuous detector 的 window 2 候选审计为 0 个已确认
 TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 TP。gap detector 在
@@ -509,4 +581,7 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - lineage follow-up 必须 checksum 绑定 root atom、全部有序 bisection manifest 和相邻对
   audit；输出必须覆盖每个 sibling leaf join，并只在连续 uncertain edge 共享中间观察时
   生成 stable-endpoint bridge，同时列出被绕过的 ambiguous observation provenance；
+- lineage component replay 必须验证 selection 到 purity/terminal/lineage decisions 的完整
+  checksum 链，只传播安全两端的 same，并证明 component/unknown 观察守恒、零 dropped、
+  identity/training 继续关闭且独立重复构建逐字节一致；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

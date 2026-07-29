@@ -343,3 +343,43 @@ leaf、review ID 与相邻边界对唯一性。uncertain edge 也会先跨 audit
 `b4ea9108923b0f64a96a34b186fc8d3e73a4b628100a0f9b8e835ebd366f5f35`；58 个 evidence crop
 逐项 checksum 复验、公开字段 leak scan 与整目录独立重复构建均通过。当前等待 owner 复核
 这 29 个 join；完成前不能把 pure leaf 自动合并，也不能开启训练或身份晋升。
+
+## 全谱系回收与保守组件重放
+
+owner 的 29 题导出 SHA256 为
+`466ab6ea187f76f2c5df29d461cf13374776b7ddc98048bebec1112ec4092d4f`，29/29 题、顺序
+1–29、review ID 全集和 binding 均通过；总复核时长 57 秒：
+
+- 22 `same_identity`；
+- 1 `different_identity`；
+- 6 `uncertain`；
+- 正式 lineage localization audit SHA256：
+  `bf3c8b3a7d9fc8db72833f7829fb77b8bb05ef9a5fe8e82b96b0083fef7fbd61`；
+- audit manifest SHA256：
+  `2d02e4a6678d746e6e2da4f52f1b0c2002e5b5ada6376070dbcda0e14d711662`；
+- 主导入与独立重复导入逐字节一致，detector recall 仍为 null。
+
+导入器的 `coarse_localization_required` 是通用 impure-localization 状态，不能直接回答
+“35 个 final leaf 最终怎样连接”。因此新增确定性 lineage component replay，沿 selection
+绑定链读取 root、6 轮 bisection、5 份 purity audit、2 份 terminal adjacent audit、lineage
+package/private decisions 和正式 audit。所有 checksum、summary、final-leaf 覆盖与 N-1
+terminal coverage 均失败关闭；只 union 两端都已进入安全组件的 same，different/uncertain
+断开，whole-segment uncertain leaf 全部保持 unknown。
+
+真实 CBA3 重放结果：
+
+- 6 个 root、35 个 final leaf，其中 28 pure、5 uncertain、2 个 terminal impure 已由穷举
+  adjacent 精确拆开，0 个 terminal unresolved；
+- 22 条 same join 中 17 条应用，另外 5 条因触及 whole-segment uncertain leaf 被安全拦截；
+- 最终形成 15 个 provisional identity component；
+- 480 个观察中 445 个进入组件、35 个保持 unknown、0 dropped；
+- component 大小从 1 到 109 个观察；所有行仍为
+  `identity_eligible=false` / `training_allowed=false`，没有 `gid` 或 `global_person_id`；
+- 固定 `additional_manual_review_scheduled=false`，本 CBA3 窗口不再开启同类人工细分题。
+
+component manifest、report、tracklets SHA256 分别为
+`4460659c05ebaa9a74f5de2061e783e14dacd122f0b7d187c9facf3475bd775c`、
+`7f31a9befca5c2eacb5dd26af29199b3ee81f69ec58c4511fdc59c598aa1d31e`、
+`a865a7918ebf39e49a3fef6aa78d36522818770d054609f02f5b305dc174a6d2`；独立重复重放整目录
+逐字节一致。该结果完成“人工证据闭环到安全节点”的工程步骤，但仍是单审 provisional
+Gold-0，不能据此宣称已实现自动精确追踪或启动自训练。
