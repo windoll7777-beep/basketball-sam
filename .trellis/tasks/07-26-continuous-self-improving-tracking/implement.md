@@ -436,6 +436,17 @@
 - 本轮提交前完整执行 `track_atoms/test_*.py`：19 个脚本、66 项检查全部通过；变更 Python
   文件 Ruff、`py_compile`、Trellis task validate 与 `git diff --check` 均通过。未启动
   远端 GPU/SAM 任务，也没有增加 bb198 CPU 负载。
+- lineage follow-up 的 5/5 结果已导入，提交 SHA256 为
+  `28e083b7679163ffc0e4cbcb19baac7a467654ceaffd5919530a1e6ec7e5d8e3`：f744→745 与
+  f746→747 为 same；f840→841、绕过 ambiguous f844 的 f843→845、f845→846 均为
+  uncertain。raw `0:46` 因此已把 f740–748 的全部内部连接闭合，并在 f748→749 保留
+  明确 different 边界；raw `0:71` 的三条连接继续断开为 unknown，不因 lineage 合成
+  强行连人。该人工 follow-up 仍不是 detector，recall 保持 null。
+- 唯一剩余的整体/局部直接冲突是 f846–850：旧 whole-segment 结论为 impure，但四条
+  相邻对全部为 same。旧整段页面尚未明确区分“目标换人”和“框同时罩多人”，因此只对
+  这 5 个观察生成 1 题的新语义冲突裁决包，不重复询问其余 uncertain 连接。binding 为
+  `0ca652e93afd446a77cf07d56b0e951ae9aff8f5062b508833ae53eb35e7a628`，HTML template
+  SHA256 已参与绑定，独立重复构建逐字节一致，公开页 leak scan 通过。
 
 ## Stop / Pivot Conditions
 
