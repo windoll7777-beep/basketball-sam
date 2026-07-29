@@ -351,6 +351,17 @@
   candidates，还要抽审/覆盖 non-candidate 边界，先得到真实漏检率、within-track drift
   recall 和错误首次发生层。只有这些 Gold 足以支撑训练/校准后，才进入篮球多帧时序身份
   模型；现阶段不能用伪标签放大未知错误。
+- raw-track 完整性审核已先实现为两阶段流程，避免让人工逐一查看 Window 4 的 838 个
+  连续 split：第一阶段对窗口内每条可判断 raw track 播放完整逐帧绿框序列，只回答
+  `pure_track`、`impure_track` 或 `uncertain`；第二阶段只对 impure 轨迹二分定位具体换人
+  边界并独立复核。第一阶段不读取 detector、score、team 或旧标签，因此能发现
+  non-candidate 漏检，但单审 track 结论不能直接冒充 boundary Gold 或 recall。
+- Window 4 完整性普查包已冻结：23 条活跃 raw track 中 19 条至少有 2 个观察并全部入包，
+  4 条只有单帧、无法判断，保持 unknown；19 条覆盖 1133 个逐帧观察和 38 次可见断帧。
+  公开页不含 track/frame ID、球队、detector 输出或分数，支持播放、暂停、拖动、逐帧和
+  4/8/12 fps。binding 为
+  `ec8f7a786c1f03db075cb43d07bfb516ef5f953d9b37eed689edcd9d795b2ebc`，两次独立构建
+  整目录逐字节一致；下一步等待 owner 完成 19 条三按钮复核后确定 impure 定位队列。
 
 ## Stop / Pivot Conditions
 

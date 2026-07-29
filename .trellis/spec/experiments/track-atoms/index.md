@@ -27,6 +27,13 @@
 - 裁决导入必须精确覆盖上一轮全部 disagreement，校验裁决包与上一轮派生产物 checksum，
   并原样归档提交。明确的裁决可成为 final label；裁决仍为 `uncertain` 时继续断开且
   `gold_eligible=false`，不得为了达到一致率门槛强制改成同人或异人。
+- whole-track 完整性普查必须纳入冻结窗口内全部至少有 2 个观察的 raw track，不得按
+  detector、颜色、team 或 feature score 选题；单帧轨迹无法判断，必须保留 unknown。
+- whole-track 公开页只能展示完整按时序排列的绿框观察和无时长的断帧提示，不得泄露
+  raw track/frame ID、team、detector 输出、分数或旧标签。默认问题只有整段纯净、
+  中途换人、看不清；`uncertain` 不得折算为纯净。
+- whole-track 单审只能建立 provisional impure 定位队列，不能直接成为 boundary Gold、
+  计算 detector recall 或进入训练；impure 轨迹必须二分定位边界并做独立复核。
 
 ## 当前证据范围
 
@@ -81,6 +88,9 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
   `boundary_candidate` 标记的通用 `events`，避免把 non-candidate 静默混入人工队列；
 - 单轮 candidate-only 盲审只能报告 provisional candidate precision；未审 non-candidate
   时 recall 必须为 `null`，且不得将结果标为 Gold 或据此改变生产默认；
+- whole-track 普查包必须绑定完整 tracklets、所需原帧和全部派生 crop 的内容 checksum；
+  导入时重新校验 evidence tree、题目全集、唯一 ID、顺序、标签和 binding，任何 crop
+  被替换都必须失败关闭；
 - 输出可重放且不含时间戳等非确定字段；
 - 盲审包相同输入必须字节一致，公开页不得含首审答案或可反推出答案的原始标识；
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>整段轨迹完整性复核</title>
+  <style>
+    :root { color-scheme:dark; --bg:#0b0c0f; --panel:#16181d; --muted:#a9adb7; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:#f5f5f7; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+    header { position:sticky; top:0; z-index:4; display:flex; align-items:center; gap:14px; padding:12px 18px; background:rgba(18,20,25,.97); border-bottom:1px solid #30343d; }
+    header strong { font-size:20px; }
+    #progress { color:#7dd3fc; font-weight:700; }
+    header .spacer { flex:1; }
+    button { border:0; border-radius:12px; color:#fff; font-weight:750; cursor:pointer; }
+    header button { padding:10px 15px; background:#353a45; font-size:15px; }
+    main { max-width:1100px; margin:0 auto; padding:14px 18px 150px; }
+    .instruction { margin:0 0 10px; text-align:center; color:var(--muted); font-size:18px; line-height:1.55; }
+    .viewer { padding:12px; background:var(--panel); border:1px solid #30343d; border-radius:16px; }
+    #frame { display:block; width:min(100%,960px); max-height:64vh; margin:0 auto; object-fit:contain; background:#050506; border-radius:12px; }
+    .gap { min-height:28px; margin:8px 0 0; text-align:center; color:#fb923c; font-weight:800; }
+    .timeline { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; margin-top:8px; }
+    .timeline button { padding:9px 14px; background:#30343d; font-size:16px; }
+    input[type=range] { width:100%; }
+    .meta { display:flex; justify-content:center; gap:14px; margin-top:9px; color:#cbd5e1; }
+    .meta button { padding:8px 13px; background:#30343d; }
+    #status { min-height:26px; margin:9px 0 0; text-align:center; color:#facc15; font-weight:700; }
+    .nav { display:flex; justify-content:center; gap:10px; margin-top:10px; }
+    .nav button { padding:9px 14px; background:#30343d; }
+    .actions { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:14px max(18px,calc((100vw - 1120px)/2)); background:rgba(11,12,15,.97); border-top:1px solid #30343d; }
+    .actions button { min-height:76px; font-size:21px; }
+    .pure { background:#16863b; } .impure { background:#c43b3b; } .uncertain { background:#626875; }
+    .actions button.chosen { outline:4px solid #fff; outline-offset:-5px; }
+    .done { padding:70px 20px; text-align:center; font-size:26px; color:#86efac; }
+    @media (max-width:760px) {
+      header { gap:7px; padding:9px; } header strong { font-size:16px; } header button { padding:8px; }
+      main { padding:9px 9px 135px; } .instruction { font-size:16px; }
+      .actions { gap:7px; padding:9px; } .actions button { min-height:68px; font-size:16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>整段轨迹复核</strong>
+    <span id="progress"></span>
+    <span class="spacer"></span>
+    <button id="undo">撤销上次</button>
+    <button id="export">导出结果</button>
+  </header>
+  <main>
+    <p class="instruction">播放或拖动看完整段：绿框是否始终跟着同一个人？橙色“断帧”表示中间没看到，无法确认就选 3，不要猜。</p>
+    <div id="case" class="viewer">
+      <img id="frame" alt="逐帧轨迹证据">
+      <div id="gap" class="gap"></div>
+      <div class="timeline">
+        <button id="stepBack">← 一帧</button>
+        <input id="slider" type="range" min="0" max="0" value="0">
+        <button id="stepNext">一帧 →</button>
+      </div>
+      <div class="meta">
+        <button id="play">暂停</button>
+        <span id="frameCount"></span>
+        <button id="speed">速度 8 帧/秒</button>
+      </div>
+      <p id="status"></p>
+      <div class="nav"><button id="prev">← 上一条</button><button id="next">下一条 →</button></div>
+    </div>
+    <div id="done" class="done" hidden>全部判断完成。点击右上角“导出结果”即可。</div>
+  </main>
+  <div class="actions">
+    <button class="pure" data-label="pure_track">1　始终同一个人</button>
+    <button class="impure" data-label="impure_track">2　中途换过人</button>
+    <button class="uncertain" data-label="uncertain">3　看不清</button>
+  </div>
+  <script>
+    'use strict';
+    const CASES = __REVIEW_ITEMS_JSON__;
+    const BINDING = __BINDING_JSON__;
+    const NS = 'track-integrity-review:v1:' + __NAMESPACE_JSON__ + ':';
+    const LABEL_TEXT = {pure_track:'始终同一个人',impure_track:'中途换过人',uncertain:'看不清'};
+    const SPEEDS = [4,8,12];
+    let labels = {};
+    try { labels = JSON.parse(localStorage.getItem(NS + 'labels') || '{}'); }
+    catch (_) { localStorage.removeItem(NS + 'labels'); }
+    let cursor = Math.min(Math.max(Number(localStorage.getItem(NS + 'cursor') || 0),0),Math.max(0,CASES.length-1));
+    let evidenceCursor = 0, playing = true, speedIndex = 1, timer = null, shownAt = Date.now();
+    const history = [];
+    function save() { localStorage.setItem(NS+'labels',JSON.stringify(labels)); localStorage.setItem(NS+'cursor',String(cursor)); }
+    function reviewedCount() { return CASES.filter(row => labels[row.review_id]).length; }
+    function firstUnreviewed(after) { for(let offset=1;offset<=CASES.length;offset++){const index=(after+offset)%CASES.length;if(!labels[CASES[index].review_id])return index;}return after; }
+    function currentEvidence() { return CASES[cursor] ? CASES[cursor].evidence : []; }
+    function renderEvidence() {
+      const evidence=currentEvidence();
+      evidenceCursor=Math.min(Math.max(evidenceCursor,0),Math.max(0,evidence.length-1));
+      const item=evidence[evidenceCursor];
+      if(item) document.getElementById('frame').src=item.path;
+      document.getElementById('slider').max=String(Math.max(0,evidence.length-1));
+      document.getElementById('slider').value=String(evidenceCursor);
+      document.getElementById('frameCount').textContent=evidence.length ? `观察 ${evidenceCursor+1} / ${evidence.length}` : '无观察';
+      document.getElementById('gap').textContent=item && item.gap_before ? '⚠ 中间有断帧：只能按可见证据判断' : '';
+    }
+    function restartTimer() { if(timer)window.clearInterval(timer); timer=null; if(playing&&currentEvidence().length>1){timer=window.setInterval(()=>{evidenceCursor=(evidenceCursor+1)%currentEvidence().length;renderEvidence();},1000/SPEEDS[speedIndex]);} document.getElementById('play').textContent=playing?'暂停':'播放'; }
+    function render() {
+      const total=CASES.length,reviewed=reviewedCount();
+      document.getElementById('progress').textContent=total?`${reviewed}/${total} · 第 ${cursor+1} 条`:'0/0';
+      if(!total){document.getElementById('case').hidden=true;document.getElementById('done').hidden=false;document.querySelector('.actions').hidden=true;return;}
+      const row=CASES[cursor],selected=labels[row.review_id];
+      document.getElementById('status').textContent=selected?`已选：${LABEL_TEXT[selected.label]}`:'尚未判断 · 可直接按键盘 1 / 2 / 3';
+      document.querySelectorAll('[data-label]').forEach(button=>button.classList.toggle('chosen',!!selected&&selected.label===button.dataset.label));
+      document.getElementById('done').hidden=reviewed!==total;
+      evidenceCursor=0; shownAt=Date.now(); renderEvidence(); restartTimer(); save();
+    }
+    function mark(label) { if(!CASES.length)return;const row=CASES[cursor];history.push({cursor,previous:labels[row.review_id]||null});labels[row.review_id]={schema_version:1,review_id:row.review_id,review_order:row.review_order,label,reviewer:'owner_track_integrity_review',review_seconds:Math.max(1,Math.round((Date.now()-shownAt)/1000)),source_binding_sha256:BINDING};cursor=firstUnreviewed(cursor);render(); }
+    function move(delta){if(!CASES.length)return;cursor=Math.min(Math.max(cursor+delta,0),CASES.length-1);render();}
+    function step(delta){playing=false;evidenceCursor+=delta;renderEvidence();restartTimer();}
+    function undoLast(){const action=history.pop();if(!action){document.getElementById('status').textContent='当前没有可撤销的操作';return;}cursor=action.cursor;const row=CASES[cursor];if(action.previous)labels[row.review_id]=action.previous;else delete labels[row.review_id];render();}
+    document.querySelectorAll('[data-label]').forEach(button=>button.addEventListener('click',()=>mark(button.dataset.label)));
+    document.getElementById('prev').addEventListener('click',()=>move(-1)); document.getElementById('next').addEventListener('click',()=>move(1));
+    document.getElementById('stepBack').addEventListener('click',()=>step(-1)); document.getElementById('stepNext').addEventListener('click',()=>step(1));
+    document.getElementById('slider').addEventListener('input',event=>{playing=false;evidenceCursor=Number(event.target.value);renderEvidence();restartTimer();});
+    document.getElementById('play').addEventListener('click',()=>{playing=!playing;restartTimer();});
+    document.getElementById('speed').addEventListener('click',()=>{speedIndex=(speedIndex+1)%SPEEDS.length;document.getElementById('speed').textContent=`速度 ${SPEEDS[speedIndex]} 帧/秒`;restartTimer();});
+    document.getElementById('undo').addEventListener('click',undoLast);
+    document.getElementById('export').addEventListener('click',()=>{const rows=CASES.map(row=>labels[row.review_id]).filter(Boolean);const text=rows.map(row=>JSON.stringify(row)).join('\n')+(rows.length?'\n':'');const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'application/jsonl'}));link.download='track_integrity_review.jsonl';link.click();window.setTimeout(()=>URL.revokeObjectURL(link.href),1000);});
+    document.addEventListener('keydown',event=>{if(event.key==='1')mark('pure_track');else if(event.key==='2')mark('impure_track');else if(event.key==='3')mark('uncertain');else if(event.key==='ArrowLeft')step(-1);else if(event.key==='ArrowRight')step(1);else if(event.key===' '){event.preventDefault();playing=!playing;restartTimer();}});
+    render();
+  </script>
+</body>
+</html>
