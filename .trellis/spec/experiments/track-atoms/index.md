@@ -45,6 +45,11 @@
   之间的所有原始观察输出 `track_atom_id=null` / `unknown_transition`，不得分给左右 atom。
   派生 atom 必须使用新的匿名 atom key，保留 `source_tracklet_key` provenance，并在 purity
   复验通过前保持 `identity_eligible=false` / `training_allowed=false`。
+- 派生 atom 的 whole-segment 复验若仍为 `impure_track`，必须进入无损的 purity-guided
+  粗到细二分：只二分 impure parent，中点两侧观察全部保留，不得在尚未确认的中点擅自
+  建保护带或丢帧；已确认 pure 的 parent 只按 provenance 保留，`uncertain` parent 继续
+  保持 unknown。二分 child 仍是匿名、identity-ineligible 的待审片段，不能把二分本身
+  解释成身份边界；短到无法保证每个 child 至少 2 个观察时必须显式输出 unresolved。
 
 ## 当前证据范围
 
@@ -107,4 +112,7 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - 浏览器暂存必须按内容 checksum 隔离，导出使用规范标签且保留 `uncertain`；
 - 双审对账必须输出输入/输出 checksum、逐题 provenance 和可重放 disagreement queue；
 - atom builder 必须移除活动全局身份、拒绝冲突 ledger，并在相同输入上字节一致；
+- purity-guided 二分必须 checksum 绑定 source manifest、完整 purity audit 和对应 review
+  package，精确覆盖 audit 内全部 parent；输出须证明 impure parent 的观察数与所有 child
+  之和一致、`dropped_observations=0`，且重复构建逐字节一致；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

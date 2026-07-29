@@ -383,6 +383,17 @@
   和 review package 各自独立重复构建逐字节一致。只有 4 条都确认 pure，才能说明这两个
   candidate 保护带已阻断已观察到的整段污染；uncertain boundary 仍不能升级成精确身份
   different Gold。
+- owner 已完成上述 4/4 whole-atom 复验，输入 binding、题目全集和顺序均通过：1 条
+  `pure_track`、2 条 `impure_track`、1 条 `uncertain`，可判片段 provisional purity 仅
+  33.33%。因此 purity Gate 明确未通过，不能计算 boundary recall、启动 ReID/伪标签或
+  宣称候选保护带已经解决整段污染；uncertain 的 6 观察片段继续保持 unknown。
+- 两条仍 impure 的 parent 已进入无损 purity-guided 二分，不在未确认的中点建立保护带：
+  10 观察拆为 5+5，19 观察拆为 9+10，共 4 个 identity-ineligible child、29 个观察，
+  `dropped_observations=0`，没有 unresolved short parent；此前 1 条 pure parent 只按
+  provenance 保留，1 条 uncertain parent 不参与二分。child whole-segment 复验包 binding
+  为 `c0af52c44ba4ce3fcab0a46d1fadda72fcfc938c5e046ac440112912b2d759c1`，二分产物和审核包
+  均已独立重复构建并逐字节一致。下一步只复核这 4 个更短 child；若仍 impure 则继续
+  二分，若 child 纯净也仍需单独判断相邻 child 是否同一身份，不能把中点自动当换人边界。
 
 ## Stop / Pivot Conditions
 
