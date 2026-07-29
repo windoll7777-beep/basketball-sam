@@ -218,5 +218,45 @@ SHA256 `1c1b42732fbf1c74706dd94af25fcf2738f3f9ced62bcf585afcc5a96298e8df`。主�
 重复包整目录逐字节一致。下一轮若出现少于 4 个观察的 impure child，将停止机械切半并
 进入终端相邻观察对定位，不会牺牲观察或伪造中点边界。
 
+## 第四轮 child 回收与第五轮分流
+
+虽然导出时浏览器 ambient state 停在上一轮标签页，新文件的实际 binding 为正确的
+`bc4a65ddc531e6df472e0ba8bedf23e04a462d3127e35e25c0040f3a5ee35b9d`，因此不是旧结果重导。
+owner 导出 SHA256 为
+`427b77dd9f22e161d5b593f8ada81cd1fdd4fa45e3b931671872b5ecbe55a7c8`，12/12 题、顺序
+1–12、review ID 全集均通过；总复核时长 72 秒：
+
+- 7 `pure_track`；
+- 5 `impure_track`；
+- 0 `uncertain`；
+- provisional purity 为 58.33%；
+- 正式 integrity audit SHA256：
+  `39f13cf3a425bdd86cf72c59b6147890e47e50afac48bb259b3bed39020a8acf`；
+- audit manifest SHA256：
+  `3ca1baec1c3aea5b7b87ff5a1e405458084e0cdaa36b645dbfa66b2eb1ab71dc`；
+- 主导入与独立重复导入逐字节一致。
+
+第五轮对 5 条 impure 做 lossless gate：4 条仍满足每侧至少 2 个观察，拆成 8 条 child、
+23 个观察；另 1 条只有 3 个观察（f369–375），无法无损二分为 2+2，停止机械切半并登记
+`too_short_for_lossless_bisection`：
+
+- dropped observations：0；
+- bisected impure atoms：4；
+- unresolved short impure atoms：1；
+- 二分 manifest SHA256：
+  `4538c784f4454c71f09e2ed44f938517a4a0a8071b441a02e96d2ecef09ce817`；
+- child tracklets SHA256：
+  `1f332dad4509c0b04b7c579371136d8266304f8b6fbd338c0eb25040e326bdc1`；
+- unresolved ledger SHA256：
+  `7078cee79b2c65b530c31d3d16a029e798c4af75ff4cc6d16ad345d7ae4ef2f3`；
+- 主跑与独立重复跑逐字节一致。
+
+8 条 child 的 whole-segment purity 包覆盖全部 23 个已二分观察，无短轨排除；binding 为
+`17b61a91cced6f90a9390b94f9370c28974d33393852405aeb84422981ae44a1`，manifest SHA256
+`a800c4b66e69856c3688734c51792005dfa51d382bc5acc4c7b7517ac7d4b627`，evidence tree
+SHA256 `48cfdb0deeb37f09cec6408b68817779821ab936ee844fc9256803e6ae389879`。主包与顺序生成的
+重复包整目录逐字节一致。先复核这 8 条 whole-segment child；3 观察 unresolved 将另用
+相邻观察对终端定位，避免在一个页面混合“整段是否纯净”和“相邻是否同人”两种语义。
+
 提交前完整执行 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、`py_compile`、
 Trellis task validate、`git diff --check` 和最终真实 artifact 双跑全部通过。
