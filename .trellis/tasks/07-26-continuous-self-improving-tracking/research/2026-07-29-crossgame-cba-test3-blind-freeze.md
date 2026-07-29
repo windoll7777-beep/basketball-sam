@@ -312,3 +312,34 @@ scan 均通过。完整 direct suite 为 22 个脚本、81 项检查；变更 Py
 `py_compile`、Trellis task validate 与 `git diff --check` 通过。全目录 Ruff 仍报告一个
 本次未改的既有 F841（`test_build_localized_track_atoms.py` 的 `second_manifest`），未借本轮
 顺手修改无关测试。
+
+## 终端相邻对回收与全谱系 join 队列
+
+两个 terminal unresolved 包均已回收并做正式、独立重复导入：
+
+- round 5 的 2 题提交 SHA256
+  `a4195bd41dbc3b9252a050bb826fe480ed6c9a489d8582aad525ea36e4025c15`，结果为
+  1 `different_identity`、1 `same_identity`、0 `uncertain`；正式 localization audit
+  SHA256 `fec5cdaf8c92148440587eb34a0ab1979c8848030df5b2e9a18a36c3457039f0`；
+- round 6 的 1 题提交 SHA256
+  `3457673e54fdef82d17f8ee0c43424d37370756a4b9fb42d66f1a5b2c00bc694`，结果为
+  1 `different_identity`、0 `same_identity`、0 `uncertain`；正式 localization audit
+  SHA256 `4cc1bd1af6165da3f6fb73606976643ed13244215d35b055b3a736b265b2dfb3`；
+- 两份 audit 都是 advisory-only、provisional single review、禁止训练，且
+  `detector_boundary_recall=null`；终端人工穷举只定位 observed change，不冒充 detector
+  召回。
+
+lineage follow-up 原实现只能接一份 `--adjacent-audit`，若直接进入最终 join 复核，会在
+输入 provenance 中漏掉另一轮终端结果。CLI 现支持按证据生成顺序重复传入，并在全部 audit
+范围内统一校验模式、安全标志、summary 题数、规范 label、exhaustive source、anchor、最终
+leaf、review ID 与相邻边界对唯一性。uncertain edge 也会先跨 audit 汇总，允许共享中间观察
+的链形成 stable-endpoint bridge；重复 ID/边界或非最终 leaf 均失败关闭。
+
+真实 CBA3 运行有 6 个匿名 root、35 个最终 leaf，得到 29 个尚未复核的 cross-leaf join、
+0 个 uncertain bridge、共 29 题；selection SHA256
+`55adbc37f5b675885bd9320eec30d687ae4149bd799332857ecfbae8ff40ddb1`，主跑与独立重复跑
+逐字节一致。盲审包使用每侧 1 个放大稳定观察，不自动播放，binding 为
+`b23a639d274a0875e31f1e3c5996e7c03c263cc21e899515be12b2f663d866d3`，manifest SHA256
+`b4ea9108923b0f64a96a34b186fc8d3e73a4b628100a0f9b8e835ebd366f5f35`；58 个 evidence crop
+逐项 checksum 复验、公开字段 leak scan 与整目录独立重复构建均通过。当前等待 owner 复核
+这 29 个 join；完成前不能把 pure leaf 自动合并，也不能开启训练或身份晋升。

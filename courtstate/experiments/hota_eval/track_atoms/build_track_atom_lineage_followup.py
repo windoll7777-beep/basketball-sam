@@ -23,6 +23,7 @@ FOLLOWUP_REASONS = {
     "unreviewed_sibling_partition_boundary",
     "bridge_over_owner_marked_ambiguous_observation",
 }
+ADJACENT_LABELS = {"same_identity", "different_identity", "uncertain"}
 
 
 def _event(
@@ -122,16 +123,66 @@ def _cross_leaf_events(leaves: dict[str, dict]) -> list[dict]:
     return events
 
 
+def _validated_adjacent_cases(
+    adjacent_audits: list[dict], leaves: dict[str, dict]
+) -> list[dict]:
+    if not adjacent_audits:
+        raise ValueError("follow-up requires at least one adjacent audit")
+    validated = []
+    seen_review_ids = set()
+    seen_pairs = set()
+    for adjacent_audit in adjacent_audits:
+        if adjacent_audit.get("localization_method") != (
+            "impure_track_adjacent_boundary_localization"
+        ):
+            raise ValueError("follow-up requires adjacent-boundary localization audits")
+        if adjacent_audit.get("advisory_only") is not True:
+            raise ValueError("adjacent audit must be advisory-only")
+        if adjacent_audit.get("provisional_single_review") is not True:
+            raise ValueError("adjacent audit must be provisional single review")
+        if adjacent_audit.get("training_allowed") is not False:
+            raise ValueError("adjacent audit must forbid training")
+        cases = adjacent_audit.get("cases")
+        if not isinstance(cases, list):
+            raise ValueError("adjacent audit must contain cases")
+        summary = adjacent_audit.get("summary")
+        if not isinstance(summary, dict) or int(
+            summary.get("reviewed_boundary_pairs", -1)
+        ) != len(cases):
+            raise ValueError("adjacent audit case count does not match summary")
+        for case in cases:
+            review_id = str(case.get("review_id", ""))
+            if not review_id or review_id in seen_review_ids:
+                raise ValueError(f"invalid or duplicate adjacent review ID: {review_id}")
+            seen_review_ids.add(review_id)
+            leaf_key = str(case.get("tracklet_key", ""))
+            if leaf_key not in leaves:
+                raise ValueError(f"adjacent edge references a non-leaf atom: {leaf_key}")
+            if case.get("source_detector") != "exhaustive_adjacent":
+                raise ValueError("adjacent case must come from exhaustive adjacent review")
+            if case.get("label") not in ADJACENT_LABELS:
+                raise ValueError(f"invalid adjacent label: {case.get('label')}")
+            left_anchor = case.get("left_anchor")
+            right_anchor = case.get("right_anchor")
+            if (
+                not isinstance(left_anchor, int)
+                or isinstance(left_anchor, bool)
+                or not isinstance(right_anchor, int)
+                or isinstance(right_anchor, bool)
+                or right_anchor <= left_anchor
+            ):
+                raise ValueError(f"invalid adjacent anchors for review: {review_id}")
+            pair = (leaf_key, left_anchor, right_anchor)
+            if pair in seen_pairs:
+                raise ValueError(f"duplicate adjacent boundary pair: {pair}")
+            seen_pairs.add(pair)
+            validated.append(case)
+    return validated
+
+
 def _uncertain_bridge_events(
-    adjacent_audit: dict, leaves: dict[str, dict]
+    cases: list[dict], leaves: dict[str, dict]
 ) -> tuple[list[dict], list[dict]]:
-    if adjacent_audit.get("localization_method") != (
-        "impure_track_adjacent_boundary_localization"
-    ):
-        raise ValueError("follow-up requires an adjacent-boundary localization audit")
-    cases = adjacent_audit.get("cases")
-    if not isinstance(cases, list):
-        raise ValueError("adjacent audit must contain cases")
     by_leaf: dict[str, list[dict]] = defaultdict(list)
     for case in cases:
         if case.get("label") == "uncertain":
@@ -182,7 +233,7 @@ def build_selection(
     root_tracklets_path: Path,
     root_manifest_path: Path,
     bisection_manifest_paths: list[Path],
-    adjacent_audit_path: Path,
+    adjacent_audit_paths: list[Path],
     output: Path,
 ) -> dict:
     root_manifest = load_json(root_manifest_path)
@@ -197,9 +248,10 @@ def build_selection(
 
     bisection_manifests = [load_json(path) for path in bisection_manifest_paths]
     leaves = _root_leaves(root_manifest, bisection_manifests)
-    adjacent_audit = load_json(adjacent_audit_path)
+    adjacent_audits = [load_json(path) for path in adjacent_audit_paths]
+    adjacent_cases = _validated_adjacent_cases(adjacent_audits, leaves)
     cross_events = _cross_leaf_events(leaves)
-    bridge_events, ambiguous = _uncertain_bridge_events(adjacent_audit, leaves)
+    bridge_events, ambiguous = _uncertain_bridge_events(adjacent_cases, leaves)
     events = sorted(
         cross_events + bridge_events,
         key=lambda event: (
@@ -255,10 +307,10 @@ def build_selection(
                 {"path": str(path), "sha256": sha256_file(path)}
                 for path in bisection_manifest_paths
             ],
-            "adjacent_audit": {
-                "path": str(adjacent_audit_path),
-                "sha256": sha256_file(adjacent_audit_path),
-            },
+            "adjacent_audits": [
+                {"path": str(path), "sha256": sha256_file(path)}
+                for path in adjacent_audit_paths
+            ],
         },
     }
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -276,7 +328,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--bisection-manifest", required=True, type=Path, action="append"
     )
-    parser.add_argument("--adjacent-audit", required=True, type=Path)
+    parser.add_argument("--adjacent-audit", required=True, type=Path, action="append")
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 

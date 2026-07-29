@@ -585,7 +585,17 @@
   `6ab7ce64c39f3ac121f544780574a214bb9dd124e8384dc14988e6e4145908ca`。首个 2 题包 binding
   为 `8ffa66c705d233ef25f8e1851a1f177e799ae39f45109defb0e4b266c0d63589`，完成后再交付
   binding `3b8102e40679780f2d0a7e41403ee317f30ce83aa3482319f9799a1671128e37` 的 1 题包。
-- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、81 项检查；变更文件 Ruff、
+- 两个终端包均已正式回收：round 5 为 1 different / 1 same，audit SHA256
+  `fec5cdaf8c92148440587eb34a0ab1979c8848030df5b2e9a18a36c3457039f0`；round 6 为
+  1 different，audit SHA256
+  `4cc1bd1af6165da3f6fb73606976643ed13244215d35b055b3a736b265b2dfb3`；两者都无 uncertain，
+  detector recall 仍为 null。lineage follow-up 改为重复接收并 checksum 绑定全部终端 audit，
+  全局校验 review ID/边界唯一性和最终 leaf，且 uncertain bridge 可跨 audit 聚合。真实 6 root、
+  35 leaf 生成 29 个未审 cross-leaf join、0 bridge，selection SHA256 为
+  `55adbc37f5b675885bd9320eec30d687ae4149bd799332857ecfbae8ff40ddb1`。29 题盲审包 binding
+  为 `b23a639d274a0875e31f1e3c5996e7c03c263cc21e899515be12b2f663d866d3`，58 个 crop 校验、
+  leak scan 与整目录双跑通过；等待 owner 复核，尚未自动合并 leaf 或开放训练。
+- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、82 项检查；变更文件 Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 
 ## Stop / Pivot Conditions

@@ -145,7 +145,7 @@ build_track_atom_lineage_followup.py
   --root-tracklets PATH
   --root-manifest PATH
   --bisection-manifest PATH  # 按父子顺序重复传入
-  --adjacent-audit PATH
+  --adjacent-audit PATH      # 按证据生成顺序重复传入一份或多份
   --output PATH
 
 evaluate_impure_track_boundary_review.py
@@ -163,6 +163,11 @@ evaluate_impure_track_boundary_review.py
 - cross-leaf 事件使用 `localization_reason=unreviewed_sibling_partition_boundary`；
   bridge 使用 `bridge_over_owner_marked_ambiguous_observation`，并携带
   `ambiguous_frame_indices` 与 `source_review_ids`。
+- lineage selection 必须 checksum 绑定每一份 `--adjacent-audit`。所有 audit 都必须是
+  advisory-only、provisional single review、禁止训练的 exhaustive-adjacent 定位结果；
+  review ID 与相邻边界对在全部 audit 范围内唯一，所有 case 必须引用最终 lineage leaf。
+- uncertain edge 先跨全部输入 audit 汇总再按 leaf 和 anchor 排序，因此同一 leaf 上分散在
+  不同终端轮次、但共享中间观察的连续 uncertain edge 仍能生成一个 stable-endpoint bridge。
 - review manifest 的 `inputs.review_template.sha256` 必须参与 `binding_sha256`；页面
   localStorage namespace 必须由该 binding 隔离。
 - quality notes 是 schema-v1 JSON object，顶层绑定 `source_binding_sha256` 与
@@ -173,7 +178,10 @@ evaluate_impure_track_boundary_review.py
 
 - root tracklets checksum 不在 root manifest outputs 中 -> 拒绝构建。
 - bisection parent 不是当前 leaf、child 不为两个或观察数不守恒 -> 拒绝构建。
-- uncertain audit 引用的 atom 不是最终 leaf -> 拒绝构建。
+- 任一 adjacent audit 模式、安全标志、summary 数量、label、source detector 或 anchor
+  非法 -> 拒绝构建。
+- 任一 adjacent case 引用的 atom 不是最终 leaf，或跨 audit 的 review ID / 边界对重复 ->
+  拒绝构建。
 - lineage boundary pair 重复 -> 拒绝构建。
 - package binding、decisions checksum 或 uncertain label 与 quality note 不一致 ->
   拒绝导入，不降级为无绑定备注。
@@ -184,14 +192,18 @@ evaluate_impure_track_boundary_review.py
 - Good：两个 sibling leaf 各自 pure，但连接边界未审，生成一题 cross-leaf pair。
 - Good：A-B 与 B-C 都 uncertain 且 B 的框归属不清，登记 B 为 ambiguous，生成 A-C
   bridge；B 仍不分给任一身份。
+- Good：A-B 与 B-C 来自两份不同终端 audit，但属于同一最终 leaf 且共享 B，仍生成 A-C
+  bridge，并在 inputs 中分别绑定两份 audit checksum。
 - Base：只有一条 isolated uncertain edge，不生成 bridge，继续保持 unknown。
+- Base：多份 audit 都只有 same/different，没有 uncertain；仍全部绑定，bridge 数为 0。
 - Bad：把人工 follow-up 写成 detector candidate，或因左右 leaf pure 就默认连接。
 - Bad：模板文案已改变但 binding 不变，导致浏览器载入旧 localStorage 答案。
 
 ### 6. Tests Required
 
-- 合成 lineage 覆盖嵌套二分、全部 sibling joins、共享 uncertain 中心的 bridge、零丢观察
-  和重复构建字节一致；断言事件中没有 `boundary_candidate`。
+- 合成 lineage 覆盖嵌套二分、全部 sibling joins、两份 audit 共享 uncertain 中心的 bridge、
+  零丢观察和重复构建字节一致；断言事件中没有 `boundary_candidate`。
+- 跨 audit 重复 review ID 或重复相邻边界对必须失败关闭；任一 case 不是最终 leaf 也必须拒绝。
 - review builder 断言 template SHA 出现在 manifest、影响 binding，且新页面包含归属不清
   的提示语。
 - quality-note importer 断言只有 uncertain decision 可绑定，并覆盖 binding/checksum、
@@ -201,8 +213,8 @@ evaluate_impure_track_boundary_review.py
 ### 7. Wrong vs Correct
 
 ```text
-Wrong:  child-left=pure + child-right=pure -> 自动合并，并把 f844 分给最近的人
-Correct: 复核 child join；f844 归属不清则保留 unknown，再单独复核 f843 -> f845 bridge
+Wrong:  只传最后一份终端 audit，遗漏此前已复核边界；或左右 leaf pure 就自动合并
+Correct: 有序绑定全部终端 audit，复核每个 child join；归属不清的观察继续保留 unknown
 ```
 
 ## 整体污染与相邻同人冲突的失败关闭合同
