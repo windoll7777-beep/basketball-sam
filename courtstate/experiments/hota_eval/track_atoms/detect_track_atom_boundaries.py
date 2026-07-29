@@ -4,6 +4,7 @@ The detector is advisory-only.  It combines a gap-local jersey colour change,
 observed-team change, motion residual, and box-scale change.  It never emits a
 cut or identity label; reviewers must compare the event with Gold evidence.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,7 +27,11 @@ def sha256_file(path: Path) -> str:
 
 
 def load_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 def frame_of(row: dict) -> int:
@@ -34,7 +39,9 @@ def frame_of(row: dict) -> int:
 
 
 def tracklet_key_of(row: dict) -> str:
-    return f'{int(row.get("shot_id", 0))}:{int(row.get("tracklet_id", row.get("obj_id")))}'
+    return (
+        f"{int(row.get('shot_id', 0))}:{int(row.get('tracklet_id', row.get('obj_id')))}"
+    )
 
 
 def resolve_frame(frames_dir: Path, frame_idx: int) -> Path | None:
@@ -71,12 +78,16 @@ def jersey_histogram(image: np.ndarray, row: dict) -> np.ndarray | None:
     if torso.size < 64:
         return None
     hsv = cv2.cvtColor(torso, cv2.COLOR_BGR2HSV)
-    histogram = cv2.calcHist([hsv], [0, 1, 2], None, [12, 4, 4], [0, 180, 0, 256, 0, 256])
+    histogram = cv2.calcHist(
+        [hsv], [0, 1, 2], None, [12, 4, 4], [0, 180, 0, 256, 0, 256]
+    )
     histogram = cv2.normalize(histogram, None, alpha=1.0, norm_type=cv2.NORM_L1)
     return histogram.reshape(-1)
 
 
-def mean_descriptor(rows: list[dict], frames_dir: Path) -> tuple[np.ndarray | None, list[int]]:
+def mean_descriptor(
+    rows: list[dict], frames_dir: Path
+) -> tuple[np.ndarray | None, list[int]]:
     descriptors = []
     used_frames = []
     for row in rows:
@@ -96,10 +107,16 @@ def mean_descriptor(rows: list[dict], frames_dir: Path) -> tuple[np.ndarray | No
     return (mean / total if total else mean), used_frames
 
 
-def appearance_distance(left: np.ndarray | None, right: np.ndarray | None) -> float | None:
+def appearance_distance(
+    left: np.ndarray | None, right: np.ndarray | None
+) -> float | None:
     if left is None or right is None:
         return None
-    return float(cv2.compareHist(left.astype(np.float32), right.astype(np.float32), cv2.HISTCMP_BHATTACHARYYA))
+    return float(
+        cv2.compareHist(
+            left.astype(np.float32), right.astype(np.float32), cv2.HISTCMP_BHATTACHARYYA
+        )
+    )
 
 
 def stable_team(rows: list[dict]) -> str | None:
@@ -143,12 +160,18 @@ def risk_score(
     team_flip: bool,
     normalized_motion_residual: float,
     log_scale_change: float,
+    *,
+    gap_saturation_frames: int = 10,
 ) -> float:
-    appearance_term = 0.0 if colour_distance is None else min(1.0, colour_distance / 0.65)
+    if gap_saturation_frames < 1:
+        raise ValueError("gap_saturation_frames must be positive")
+    appearance_term = (
+        0.0 if colour_distance is None else min(1.0, colour_distance / 0.65)
+    )
     score = (
         0.50 * appearance_term
         + 0.25 * float(team_flip)
-        + 0.10 * min(1.0, missing_frames / 10.0)
+        + 0.10 * min(1.0, missing_frames / gap_saturation_frames)
         + 0.10 * min(1.0, normalized_motion_residual / 1.5)
         + 0.05 * min(1.0, log_scale_change / 0.40)
     )
@@ -164,6 +187,7 @@ def detect_events(
     min_missing_frames: int = 1,
     score_threshold: float = 0.55,
     appearance_threshold: float = 0.38,
+    gap_saturation_frames: int = 10,
 ) -> list[dict]:
     grouped: dict[str, list[dict]] = defaultdict(list)
     for row in tracklets:
@@ -181,17 +205,34 @@ def detect_events(
             missing = frame_of(right) - frame_of(left) - 1
             if missing < min_missing_frames:
                 continue
-            left_context = rows[max(0, left_index - context_frames + 1): left_index + 1]
-            right_context = rows[left_index + 1: left_index + 1 + context_frames]
-            left_descriptor, left_descriptor_frames = mean_descriptor(left_context, frames_dir)
-            right_descriptor, right_descriptor_frames = mean_descriptor(right_context, frames_dir)
+            left_context = rows[
+                max(0, left_index - context_frames + 1) : left_index + 1
+            ]
+            right_context = rows[left_index + 1 : left_index + 1 + context_frames]
+            left_descriptor, left_descriptor_frames = mean_descriptor(
+                left_context, frames_dir
+            )
+            right_descriptor, right_descriptor_frames = mean_descriptor(
+                right_context, frames_dir
+            )
             colour_distance = appearance_distance(left_descriptor, right_descriptor)
             left_team = stable_team(left_context)
             right_team = stable_team(right_context)
-            team_flip = left_team is not None and right_team is not None and left_team != right_team
+            team_flip = (
+                left_team is not None
+                and right_team is not None
+                and left_team != right_team
+            )
             residual = motion_residual(left_context, right)
             scale = scale_change(left, right)
-            score = risk_score(missing, colour_distance, team_flip, residual, scale)
+            score = risk_score(
+                missing,
+                colour_distance,
+                team_flip,
+                residual,
+                scale,
+                gap_saturation_frames=gap_saturation_frames,
+            )
             strong_identity_cue = team_flip or (
                 colour_distance is not None and colour_distance >= appearance_threshold
             )
@@ -207,25 +248,29 @@ def detect_events(
                 reasons.append("large_motion_residual")
             if scale >= 0.30:
                 reasons.append("large_scale_change")
-            events.append({
-                "tracklet_key": key,
-                "left_frame": frame_of(left),
-                "right_frame": frame_of(right),
-                "missing_frames": missing,
-                "score": round(score, 6),
-                "boundary_candidate": candidate,
-                "reasons": reasons,
-                "features": {
-                    "jersey_colour_distance": None if colour_distance is None else round(colour_distance, 6),
-                    "left_observed_team": left_team,
-                    "right_observed_team": right_team,
-                    "observed_team_flip": team_flip,
-                    "motion_residual_box_heights": round(residual, 6),
-                    "log_box_height_change": round(scale, 6),
-                    "left_descriptor_frames": left_descriptor_frames,
-                    "right_descriptor_frames": right_descriptor_frames,
-                },
-            })
+            events.append(
+                {
+                    "tracklet_key": key,
+                    "left_frame": frame_of(left),
+                    "right_frame": frame_of(right),
+                    "missing_frames": missing,
+                    "score": round(score, 6),
+                    "boundary_candidate": candidate,
+                    "reasons": reasons,
+                    "features": {
+                        "jersey_colour_distance": None
+                        if colour_distance is None
+                        else round(colour_distance, 6),
+                        "left_observed_team": left_team,
+                        "right_observed_team": right_team,
+                        "observed_team_flip": team_flip,
+                        "motion_residual_box_heights": round(residual, 6),
+                        "log_box_height_change": round(scale, 6),
+                        "left_descriptor_frames": left_descriptor_frames,
+                        "right_descriptor_frames": right_descriptor_frames,
+                    },
+                }
+            )
     return events
 
 
@@ -239,15 +284,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-missing-frames", type=int, default=1)
     parser.add_argument("--score-threshold", type=float, default=0.55)
     parser.add_argument("--appearance-threshold", type=float, default=0.38)
+    parser.add_argument("--gap-saturation-frames", type=int, default=10)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    if args.context_frames < 1:
-        raise ValueError("--context-frames must be positive")
-    if args.frame_start is not None and args.frame_end is not None and args.frame_end < args.frame_start:
+    if args.context_frames < 1 or args.gap_saturation_frames < 1:
+        raise ValueError(
+            "--context-frames and --gap-saturation-frames must be positive"
+        )
+    if (
+        args.frame_start is not None
+        and args.frame_end is not None
+        and args.frame_end < args.frame_start
+    ):
         raise ValueError("--frame-end must be >= --frame-start")
     events = detect_events(
         load_jsonl(args.tracklets),
@@ -258,13 +310,17 @@ def main() -> int:
         args.min_missing_frames,
         args.score_threshold,
         args.appearance_threshold,
+        args.gap_saturation_frames,
     )
     report = {
         "schema_version": 1,
         "advisory_only": True,
         "policy": "boundary candidates require Gold review and never cut tracks automatically",
         "inputs": {
-            "tracklets": {"path": str(args.tracklets), "sha256": sha256_file(args.tracklets)},
+            "tracklets": {
+                "path": str(args.tracklets),
+                "sha256": sha256_file(args.tracklets),
+            },
             "frames_dir": str(args.frames_dir),
             "frame_start": args.frame_start,
             "frame_end": args.frame_end,
@@ -274,6 +330,7 @@ def main() -> int:
             "min_missing_frames": args.min_missing_frames,
             "score_threshold": args.score_threshold,
             "appearance_threshold": args.appearance_threshold,
+            "gap_saturation_frames": args.gap_saturation_frames,
         },
         "summary": {
             "gap_events": len(events),
@@ -285,7 +342,9 @@ def main() -> int:
         "events": events,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(json.dumps(report["summary"], ensure_ascii=False))
     return 0
 

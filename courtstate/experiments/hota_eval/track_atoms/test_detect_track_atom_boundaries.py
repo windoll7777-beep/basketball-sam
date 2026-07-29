@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from detect_track_atom_boundaries import detect_events
+from detect_track_atom_boundaries import detect_events, risk_score
 
 
 def write_frame(path: Path, jersey_bgr: tuple[int, int, int]) -> None:
@@ -64,8 +64,15 @@ def test_contiguous_track_has_no_gap_event() -> None:
         assert detect_events([row(frame, "A") for frame in range(4)], frames) == []
 
 
+def test_gap_risk_is_time_equivalent_across_fps() -> None:
+    reference = risk_score(10, None, False, 0.0, 0.0, gap_saturation_frames=10)
+    target = risk_score(20, None, False, 0.0, 0.0, gap_saturation_frames=20)
+    assert reference == target == 0.1
+
+
 if __name__ == "__main__":
     test_colour_and_team_change_is_ranked()
     test_same_appearance_gap_is_not_boundary()
     test_contiguous_track_has_no_gap_event()
-    print("OK: 3 track-atom boundary tests passed")
+    test_gap_risk_is_time_equivalent_across_fps()
+    print("OK: 4 track-atom boundary tests passed")

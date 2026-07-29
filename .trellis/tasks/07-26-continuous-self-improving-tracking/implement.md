@@ -658,6 +658,24 @@
   通过；6 个变更 Python 文件 Ruff、`py_compile`、Trellis task validate、`git diff --check`
   和三份正式 artifact 的规范路径复跑也全部通过。未启动 GPU/SAM，没有 CPU fallback，
   没有重启 EasyTier。
+- 新增跨 FPS 时间合同与失败关闭 bundle validator，将参考 25.0196 FPS 的 121 帧盲选窗
+  等时缩放为 testing-FIBA 50 FPS 的 241 帧，并把 gap 目标参数缩放为 context/min-missing/
+  saturation=5/2/20、continuous 缩放为 context/guard/min-context/separation=7/4/5/16；
+  score/appearance threshold 保持 0.55/0.38，不因帧率回调。
+- testing-FIBA 历史已有 prediction 但没有人工身份标签，故固定 exposure 为
+  `unreviewed_predictions_only`、parameter-frozen cross-domain audit、最终 test 不合格。
+  label-blind 冻结 f0-240 后，241/241 物化帧逐张 checksum 通过；gap 74 events 中 3 个
+  candidate，continuous 1257 splits 中抑制后 3 个 candidate，全部 appearance 可用且双跑
+  逐字节一致。bundle audit SHA256 为
+  `cd2dc3c9ef3d12a049c88750a85446bdea152601c2ece2e798ce13114b0e37ca`。
+- 已生成仅 6 题的 candidate-only 静态盲审包，每边 7 张放大 crop，binding
+  `3d868ddcda23baa3d01f7b732e74a1cc75453b3fdfcb2d293e19168de0f962ac`。当前等待 owner
+  复核；回收前不扩大 whole-track 标注、不启动 SAM/GPU 训练，candidate precision 与
+  non-candidate recall 严格分离。
+- 本检查点完整 direct suite 为 32 个 `track_atoms/test_*.py` 脚本、114 项声明检查；新增
+  Python 的 Ruff、`py_compile`、Trellis task validate、`git diff --check` 全部通过。
+  真实 selection、materialization、gap、continuous 与 bundle audit 均独立复跑逐字节一致；
+  6 题审核包整目录重复构建一致且公开字段 leak scan 为空。
 
 ## Stop / Pivot Conditions
 

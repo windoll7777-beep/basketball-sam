@@ -669,6 +669,84 @@ Wrong:  whole=impure, detector=miss -> 在中点自动写 different 并生成左
 Correct: 只做匿名无损 2-way partition；复验 child purity，再定位和复核所有 sibling joins
 ```
 
+## 跨帧率盲选与 detector bundle 合同
+
+### 1. Scope / Trigger
+
+- 新比赛的源 FPS 与冻结 detector 的参考 FPS 不同，仍需保持相同真实时间长度的选窗、gap
+  上下文和 continuous 稳定窗口时触发。
+- 只要同一素材历史上已有 prediction，即使没有人工身份标签，也不能称为最终 unseen test；
+  必须按暴露等级降级为 parameter-frozen cross-domain audit。
+
+### 2. Signatures
+
+```text
+freeze_fps_aware_track_atom_audit.py
+  --game-id ID --video PATH --tracklets PATH --shots PATH
+  --video-frames N --fps FLOAT --exposure-tier TIER
+  [--reference-fps FLOAT] [--top-k N] [--frame-samples PATH]
+  --output PATH
+
+detect_track_atom_boundaries.py
+  ... [--gap-saturation-frames N]
+
+validate_fps_aware_detector_bundle.py
+  --selection PATH --materialization PATH
+  --gap PATH --continuous PATH --output PATH
+```
+
+### 3. Contracts
+
+- `time_contract` 的参考 FPS 默认为 `25.019607843137255`。frame span 按
+  `target/reference` 做 half-up；每侧 sample count 按 `N-1` 个时间间隔缩放后再加 1，
+  不能直接把 N 乘比例。score/appearance threshold 不随 FPS 改动。
+- selection 只能读取 video/shots/tracklet geometry、observed team、gap/churn；必须先输出
+  `detector_outputs_opened=false`、`identity_labels_opened=false`、`labels_used=false` 的
+  checksum-bound 冻结报告，再生成帧或运行 detector。nonlive shot 必须排除。
+- exposure tier 只有 `unseen`、`unreviewed_predictions_only`、`reviewed_or_tuned`；只有
+  `unseen` 可得到 `final_test_eligible=true`。后二者分别降级为跨域参数冻结审计和开发审计。
+- materialization 必须精确覆盖选中闭区间，每帧写入 checksum。bundle validator 必须重算
+  每张帧图 checksum，并校验 selection、materialization、tracklets、帧范围、目标 FPS 参数、
+  冻结阈值和 detector 缺图/描述子统计。
+- bundle 和 candidate-only review 始终保持 advisory-only、禁止训练和生产；候选人工结论
+  只能给 provisional precision，未做 whole-track 全覆盖前 recall 继续为 null。
+
+### 4. Validation & Error Matrix
+
+- shots 未唯一、连续覆盖 `[0, video_frames-1]`，或没有 live shot -> 冻结失败。
+- FPS、视频帧数、exposure tier 非法，或任一输入不存在 -> 冻结失败。
+- selection 在 detector/review 之前没有四个安全 flag，或历史 predictions 被声明 unseen ->
+  拒绝作为有效 bundle。
+- materialized frame 缺失、区间不精确或任一 checksum 改变 -> bundle 失败。
+- detector 的 tracklets checksum、frames dir、frame range、FPS-scaled 参数或冻结阈值不符 ->
+  bundle 失败。
+- gap appearance unavailable 非 0，或 continuous 缺图/appearance unavailable 非 0 ->
+  bundle 失败，不把缺证据事件交给 reviewer 猜。
+
+### 5. Good / Base / Bad Cases
+
+- Good：参考 25.0196 FPS 的 121 帧窗口迁移到 50 FPS 后为 241 帧；continuous 的
+  context/guard/min-context/separation 为 7/4/5/16，gap 为 5/2/20。
+- Base：素材从未有 prediction 或 review -> 可作为 frozen-test candidate，但仍需后续 Gold。
+- Base：素材只有旧 prediction、无人审 -> `unreviewed_predictions_only`，可做参数冻结跨域
+  诊断但 `final_test_eligible=false`。
+- Bad：50 FPS 仍用 121 帧、context=4；实际只看一半时长，却把差异解释成跨域泛化。
+- Bad：因为无人标注就把已有 prediction 的素材重新命名为 unseen test。
+
+### 6. Tests Required
+
+- 断言 50 FPS 的 selection/gap/continuous 目标参数和 `N-1` sample-count 公式。
+- shots 有重叠、缺口、越界或 coverage 不全时必须失败关闭；frame sample 只覆盖冻结区间。
+- bundle 覆盖正确输入、参数漂移、帧内容被修改、错误 frame dir、缺图/描述子不可用。
+- 正式 artifact 重复运行报告逐字节一致，并断言公开 review 只含 candidate、没有 label/score。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong: 50 FPS 仍沿用 25 FPS 的帧数参数；已有预测但无人标注 -> 宣称最终 unseen test
+Correct: 按真实时间缩放帧参数、冻结后再开 detector；按 exposure 降级且 final_test=false
+```
+
 ## 当前证据范围
 
 gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两侧稳定窗口和遮挡
@@ -738,6 +816,11 @@ review。跨比赛现统一为精确 endpoint anchor：42 条 case 的 AUC 为 0
 - 新 held-out 窗口必须在 detector/review 之前仅按冻结 observation geometry、observed
   team、gap 和 track churn 确定；selection report 必须绑定输入并明确
   `labels_used=false`、`review_opened=false`、`detector_outputs_opened=false`；
+- 跨 FPS 窗口必须按 `N-1` 时间间隔缩放 sample count、按 half-up 缩放 frame span，且
+  score/appearance threshold 保持冻结；bundle 在交付审核前必须重算每张物化帧 checksum，
+  对账 selection、frame range、frames dir、tracklets 与两个 detector 参数；
+- 只要素材历史上已有 prediction，就不得作为最终 unseen test；即使没有人工身份标签，也
+  必须记录 `unreviewed_predictions_only`、`final_test_eligible=false`，不得用改名洗掉暴露；
 - selection report 的 `freeze_policy` 必须描述“先冻结所选区间，再打开 detector/review”
   的通用顺序，不得硬编码 `Window N`。选择器测试必须断言三个布尔字段均为 false、策略
   文案与窗口编号无关，防止复用选择器时生成名不副实的审计记录；
