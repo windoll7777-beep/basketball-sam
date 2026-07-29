@@ -490,6 +490,18 @@
   `6a19421b412580d360b3857ccd9b42d2878e079acdb5ff8a59f18134c75b67db`，双跑逐字节一致。
   两条 uncertain 的视觉抽查分别显示断帧前后白衣目标难以唯一对应、以及绿框长期同时罩住
   前景黑衣与后方白衣并多次断开；不追加推断性 owner note，不重复逼审，继续保持 unknown。
+- 跨比赛下一窗已在历史 CBA3 素材上按当前 detector 范围重新盲冻结为 f323–443：选择只读
+  geometry/team/gap/churn，报告 SHA256
+  `bfae46522ec730099899f06d50e8b3ced7a1cb13674bbefdcdcb61c4f467a69b`，双跑一致。冻结 gap
+  detector 在 31 个 gap 中报 2 个 candidate；continuous detector 扫描 758 个切点并报 0
+  candidate，两类报告 SHA256 分别为
+  `54ddbafec5420eb67717af3357a9a02c18b932f54de3211d05d2009835bb7348`、
+  `3883c2e63b36a9376baaa84f81ce1a000979b180003dded9e93b5056f4432a9b`，均双跑一致。
+- CBA3 whole-track 匿名普查包覆盖 23 条 raw track 中 21 条至少双观察轨迹，2 条单帧轨迹
+  保持 unknown；binding 为
+  `82bc788a9649344ee484f59d775929168c214977cc5ccfc9a342f02e7d328a9f`，1,088 张证据图、公开
+  字段 leak scan 与整目录重复构建均通过。当前等待 owner 导出，尚无 TP/FP、precision、
+  recall 或训练资格。50 fps FIBA 素材需先补 fps-aware 时间合同，不能直接套 25 fps 帧数参数。
 
 ## Stop / Pivot Conditions
 
