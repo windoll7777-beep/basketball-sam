@@ -34,6 +34,13 @@
   中途换人、看不清；`uncertain` 不得折算为纯净。
 - whole-track 单审只能建立 provisional impure 定位队列，不能直接成为 boundary Gold、
   计算 detector recall 或进入训练；impure 轨迹必须二分定位边界并做独立复核。
+- impure 定位若按 owner whole-track 标签筛选，必须显式记录
+  `label_informed_selection=true`、`held_out_evaluation=false`，不得把聚焦裁决成绩冒充
+  held-out detector 指标。已有冻结 candidate 可先进入放大上下文裁决；无 candidate 的
+  impure track 必须显式列为 unresolved，再进入粗到细定位，不能静默丢弃。
+- 即使 impure 轨迹上的 candidate 被确认 different，也只证明定位到至少一个变化；必须
+  按保护带切分并复验所有派生 atom 的整段纯度，排除同轨多次换人后，才能计算该 reviewed
+  scope 的 boundary recall。
 
 ## 当前证据范围
 

@@ -84,3 +84,73 @@ gold0-cba-test1-w4-f740-860/track-integrity-review-repeat/
 收到 19 条导出后，先生成 impure-only 定位包，用二分/分段证据定位具体边界；随后做独立
 第二审。只有定位后的 same/different/uncertain boundary ledger 才能与冻结 detector
 candidates 对账，给出真实 TP、FP、FN 和 recall。
+
+## Owner 导入结果
+
+owner 导出文件已通过以下校验：
+
+- 19/19 review IDs 精确覆盖；
+- review order 为 1–19 且唯一；
+- binding 与冻结包一致；
+- evidence tree 未被修改；
+- 原始提交按字节归档。
+
+结果：
+
+- `pure_track`：16；
+- `impure_track`：2；
+- `uncertain`：1；
+- eligible tracks：18；
+- provisional track purity：88.89%；
+- boundary recall：仍为 `null`。
+
+归档：
+
+```text
+gold0-cba-test1-w4-f740-860/results/owner-track-integrity-v1/
+```
+
+## Impure candidate 冲突定位
+
+对两条 impure track 与冻结 gap/continuous reports 对账后，两条都各自存在一个 continuous
+candidate；没有“impure but no candidate”的 unresolved track。上一轮 candidate-only
+短帧对审核中，这两个点分别被标成 `uncertain` 和 `same_identity`，因此当前问题是证据
+展示/裁决冲突，而不是直接证明 detector 漏报。
+
+选择器只在 whole-track impure 标签已打开后运行，因此输出明确标记：
+
+```text
+label_informed_selection=true
+held_out_evaluation=false
+```
+
+selection：
+
+```text
+gold0-cba-test1-w4-f740-860/impure-boundary-selection-v1/selected-candidates.json
+```
+
+- impure tracks：2；
+- selected candidates：2；
+- tracks with candidates：2；
+- unresolved impure tracks：0；
+- selection SHA256：
+  `f0bf233ed7d64900c87c3f2947d93c4d7123f07102677532032361cc5918677e`。
+
+聚焦裁决包：
+
+```text
+gold0-cba-test1-w4-f740-860/impure-boundary-review-v1/
+```
+
+- 2 题，每侧 6 张放大连续帧；
+- binding：
+  `27e45de6a1ac40c6b695731036ef6f6a2667fd222030d95e544adfb7fbec3d87`；
+- manifest SHA256：
+  `9fe8e823dd2597e5eda9d5744713c4299c03eeac2d1c0474221f75d488a17a06`；
+- 独立重复构建逐字节一致；
+- 公开页不含 track/frame ID、score、team、detector outcome 或旧审核答案。
+
+该轮若确认 `different_identity`，仍只代表定位到至少一个 candidate boundary。后续必须按
+保护带切分并对左右 atom 重新做 whole-atom purity review；只有所有派生 atom 均为 pure，
+且 uncertain scope 被排除后，才能量化该 reviewed scope 的 boundary recall。

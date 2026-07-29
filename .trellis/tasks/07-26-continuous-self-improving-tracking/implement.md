@@ -362,6 +362,17 @@
   4/8/12 fps。binding 为
   `ec8f7a786c1f03db075cb43d07bfb516ef5f953d9b37eed689edcd9d795b2ebc`，两次独立构建
   整目录逐字节一致；下一步等待 owner 完成 19 条三按钮复核后确定 impure 定位队列。
+- owner 已完成 19/19 whole-track 普查，提交 binding、ID 全集和顺序全部通过校验：16
+  `pure_track`、2 `impure_track`、1 `uncertain`；18 条可判轨迹的 provisional purity 为
+  88.89%。该结果先证明短帧对 candidate-only 审核没有完整表达整段身份变化，仍不直接
+  计算 boundary recall 或进入训练。
+- 两条 impure raw track 都各有一个冻结 continuous candidate，不是“完全无候选”的新
+  漏检：上一轮短帧对分别被标成 `uncertain` 和 `same_identity`。已生成 label-informed
+  定位裁决包，只含这 2 个冲突点、每侧 6 张放大连续帧；selection 明确
+  `held_out_evaluation=false`。两次构建逐字节一致，binding 为
+  `27e45de6a1ac40c6b695731036ef6f6a2667fd222030d95e544adfb7fbec3d87`。裁决后还要把
+  分割出的前后 atom 再做整段 purity 复验，确认没有第二个变化，才能量化 reviewed scope
+  内的 detector recall。
 
 ## Stop / Pivot Conditions
 
