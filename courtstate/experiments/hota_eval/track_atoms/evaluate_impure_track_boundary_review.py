@@ -22,9 +22,13 @@ def load_selection_scope(package_manifest: dict, private_rows: list[dict]) -> di
     if not ledger_path.is_file() or sha256_file(ledger_path) != expected_hash:
         raise ValueError("bound localization selection ledger checksum mismatch")
     selection = json.loads(ledger_path.read_text(encoding="utf-8"))
+    review_mode = selection.get("review_mode")
+    supported_modes = {
+        "impure_track_candidate_boundary_localization",
+        "impure_track_adjacent_boundary_localization",
+    }
     if (
-        selection.get("review_mode")
-        != "impure_track_candidate_boundary_localization"
+        review_mode not in supported_modes
         or selection.get("label_informed_selection") is not True
         or selection.get("held_out_evaluation") is not False
     ):
@@ -34,18 +38,34 @@ def load_selection_scope(package_manifest: dict, private_rows: list[dict]) -> di
         raise ValueError("selection/package case count mismatch")
     for private in private_rows:
         event = private.get("source_event", {})
-        if (
-            event.get("boundary_candidate") is not True
-            or event.get("localization_reason")
-            != "candidate_on_owner_marked_impure_track"
-            or event.get("source_detector") not in {"gap", "continuous"}
-        ):
+        is_candidate = (
+            event.get("localization_reason")
+            == "candidate_on_owner_marked_impure_track"
+            and event.get("source_detector") in {"gap", "continuous"}
+        )
+        is_adjacent = (
+            event.get("localization_reason")
+            == "exhaustive_adjacent_pair_on_owner_marked_impure_track"
+            and event.get("source_detector") == "exhaustive_adjacent"
+        )
+        is_expected_mode = (
+            is_candidate
+            if review_mode == "impure_track_candidate_boundary_localization"
+            else is_adjacent
+        )
+        marker_is_valid = (
+            event.get("boundary_candidate") is True
+            if review_mode == "impure_track_candidate_boundary_localization"
+            else event.get("boundary_pair") is True
+        )
+        if not marker_is_valid or not is_expected_mode:
             raise ValueError("package contains a non-localization boundary event")
     impure = selection.get("impure_track_keys")
     unresolved = selection.get("unresolved_impure_track_keys")
     if not isinstance(impure, list) or not isinstance(unresolved, list):
         raise ValueError("selection ledger has invalid impure-track scope")
     return {
+        "review_mode": review_mode,
         "impure_track_keys": sorted(str(key) for key in impure),
         "unresolved_impure_track_keys": sorted(str(key) for key in unresolved),
     }
@@ -144,6 +164,7 @@ def build_audit(package: Path, decisions_path: Path, output: Path) -> dict:
     scope = load_selection_scope(package_manifest, private_rows)
     report = evaluate(private_rows, decisions)
     report["selection_scope"] = scope
+    report["localization_method"] = scope["review_mode"]
     report["summary"]["impure_tracks_selected_scope"] = len(
         scope["impure_track_keys"]
     )

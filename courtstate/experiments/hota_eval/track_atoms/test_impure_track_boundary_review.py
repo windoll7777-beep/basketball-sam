@@ -167,8 +167,48 @@ def test_selection_scope_is_bound_and_label_informed() -> None:
         }
         private_rows = [{"source_event": selection["events"][0]}]
         scope = load_selection_scope(manifest, private_rows)
+        assert scope["review_mode"] == "impure_track_candidate_boundary_localization"
         assert scope["impure_track_keys"] == ["0:1", "0:2"]
         assert scope["unresolved_impure_track_keys"] == ["0:2"]
+
+
+def test_adjacent_selection_scope_is_distinct_from_detector_candidates() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        selection_path = root / "selection.json"
+        event = {
+            "tracklet_key": "atom-short",
+            "split_after_frame": 4,
+            "left_stable_frame": 4,
+            "right_stable_frame": 5,
+            "boundary_pair": True,
+            "localization_reason": (
+                "exhaustive_adjacent_pair_on_owner_marked_impure_track"
+            ),
+            "source_detector": "exhaustive_adjacent",
+        }
+        selection = {
+            "review_mode": "impure_track_adjacent_boundary_localization",
+            "label_informed_selection": True,
+            "held_out_evaluation": False,
+            "impure_track_keys": ["atom-short"],
+            "unresolved_impure_track_keys": [],
+            "events": [event],
+        }
+        selection_path.write_text(json.dumps(selection), encoding="utf-8")
+        manifest = {
+            "inputs": {
+                "ledgers": [
+                    {
+                        "path": str(selection_path),
+                        "sha256": sha256_file(selection_path),
+                    }
+                ]
+            }
+        }
+        scope = load_selection_scope(manifest, [{"source_event": event}])
+        assert scope["review_mode"] == "impure_track_adjacent_boundary_localization"
+        assert scope["impure_track_keys"] == ["atom-short"]
 
 
 if __name__ == "__main__":
@@ -176,4 +216,5 @@ if __name__ == "__main__":
     test_selection_combines_gap_and_continuous_candidates()
     test_evaluation_stays_provisional_after_localization()
     test_selection_scope_is_bound_and_label_informed()
-    print("OK: 4 impure-track boundary localization tests passed")
+    test_adjacent_selection_scope_is_distinct_from_detector_candidates()
+    print("OK: 5 impure-track boundary localization tests passed")

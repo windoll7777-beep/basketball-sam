@@ -404,6 +404,17 @@
   审核，也没有 unresolved short parent。新 whole-segment 复验包 binding 为
   `bbd2d65a43896b5e4721049272d01faceac3e7f416712659cf4405479cdda3ae`；二分产物与审核包
   均已独立重复构建并逐字节一致，下一步等待这 4 条更短片段的 owner 复验。
+- 第二轮 child 复验已完成 4/4：只有 raw `0:46` 的 f745–746 两观察 child 为 pure；
+  f747–749、f841–845、f846–850 三个极短 child 仍为 impure，分别含 3、5、5 个观察。
+  其中 3 观察 child 已无法在保证两侧至少 2 个观察的前提下继续无损二分，因此停止机械
+  切半，转入终端的穷举相邻观察对定位；purity Gate 继续保持失败。
+- 终端定位对上述 3 个 impure child 穷举全部 10 个相邻观察对（2+4+4），每题只显示精确
+  左右各 1 个观察，不读取 detector 分数或旧边界答案。初始 v1 自检发现复用了
+  `boundary_candidate` 会混淆人工穷举与 detector 语义，因此未作为审核入口并被 v2
+  supersede；v2 使用 `boundary_pair=true`、`source_detector=exhaustive_adjacent`，明确
+  `held_out_evaluation=false` 且 detector recall 为 null。v2 binding 为
+  `e3282fd585aab2dc8de84233514cef77a83ec6ee6db1b29879106c2fddf50536`，selection 和审核包
+  均已独立重复构建逐字节一致，公开页 leak scan 未发现 atom、raw track 或帧号。
 
 ## Stop / Pivot Conditions
 

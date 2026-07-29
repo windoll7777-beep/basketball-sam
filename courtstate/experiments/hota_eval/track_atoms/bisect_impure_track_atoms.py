@@ -45,7 +45,7 @@ def group_rows(rows: list[dict]) -> dict[str, list[dict]]:
     return dict(grouped)
 
 
-def _validate_source_manifest(manifest_path: Path, tracklets_path: Path) -> dict:
+def validate_source_manifest(manifest_path: Path, tracklets_path: Path) -> dict:
     manifest = load_json(manifest_path)
     if manifest.get("identity_eligible") is not False:
         raise ValueError("source manifest must keep atoms identity-ineligible")
@@ -58,7 +58,7 @@ def _validate_source_manifest(manifest_path: Path, tracklets_path: Path) -> dict
     return manifest
 
 
-def _audit_labels(
+def audit_labels(
     audit_path: Path, tracklets_path: Path, grouped: dict[str, list[dict]]
 ) -> tuple[dict, dict[str, dict], dict]:
     audit = load_json(audit_path)
@@ -146,9 +146,9 @@ def build_bisection(
 ) -> dict:
     if min_child_observations < 2:
         raise ValueError("min_child_observations must be at least 2")
-    _validate_source_manifest(source_manifest_path, tracklets_path)
+    validate_source_manifest(source_manifest_path, tracklets_path)
     grouped = group_rows(load_rows(tracklets_path))
-    audit, labels, package_manifest = _audit_labels(
+    audit, labels, package_manifest = audit_labels(
         purity_audit_path, tracklets_path, grouped
     )
     source_sha256 = sha256_file(tracklets_path)

@@ -50,6 +50,11 @@
   建保护带或丢帧；已确认 pure 的 parent 只按 provenance 保留，`uncertain` parent 继续
   保持 unknown。二分 child 仍是匿名、identity-ineligible 的待审片段，不能把二分本身
   解释成身份边界；短到无法保证每个 child 至少 2 个观察时必须显式输出 unresolved。
+- impure child 短到无法继续无损二分时，终端定位必须穷举该 child 内全部相邻观察对，
+  每对只问 `same_identity`、`different_identity` 或 `uncertain`。这种 label-informed
+  人工定位事件必须标记 `boundary_pair=true` / `source_detector=exhaustive_adjacent`，不得
+  冒充 `boundary_candidate` 或 detector 输出；pure child 不重复入队，uncertain child
+  继续保持 unknown。穷举结果只能定位已观察变化，detector recall 仍必须为 `null`。
 
 ## 当前证据范围
 
@@ -115,4 +120,7 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - purity-guided 二分必须 checksum 绑定 source manifest、完整 purity audit 和对应 review
   package，精确覆盖 audit 内全部 parent；输出须证明 impure parent 的观察数与所有 child
   之和一致、`dropped_observations=0`，且重复构建逐字节一致；
+- 终端相邻对定位必须 checksum 绑定 source manifest 和完整 purity audit；每个含 N 个
+  观察的 impure child 必须恰好生成 N-1 对，连续对与断帧对使用正确 anchor，公开页不
+  泄露 atom/frame 标识，且 `boundary_pair` 与 detector `boundary_candidate` 语义不得混用；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。
