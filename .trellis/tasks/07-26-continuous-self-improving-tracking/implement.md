@@ -529,6 +529,20 @@
   全部 269 个观察，binding 为
   `16676019bf229b19424b9be3d9b205d62e39cdec6ecb7adb70fcd1ebe8656d7b`；二分和复验包均
   独立双跑逐字节一致，下一步等待 owner 只复核这 14 条。
+- 第二轮 14 条 child 的 owner 导出 SHA256 为
+  `d1aee44971f36a77f198787eef9a3dc9a01581e132c33af7d262011fddd8fbfa`，全集、顺序与
+  binding 均通过：7 pure、6 impure、1 uncertain，可判 child provisional purity 为
+  53.85%。正式 audit SHA256 为
+  `4e1099f0c234690940432992d7862c0f66bf597ae210e9d28a1f6d5890ee2028`，双导入逐字节一致；
+  uncertain 不参与后续切分并保持 unknown。
+- 第三轮只拆分 6 条 impure child，得到 12 条更短 child、121 个观察，
+  `dropped_observations=0`、无 unresolved short；7 条 pure 停止递归，1 条 uncertain
+  fail-closed 保留。二分 manifest SHA256 为
+  `86e5afb086d1b8a30de3ee757be5d90cb0d80f88112f6adf3e2daaf7f3f58b3f`，tracklets SHA256
+  为 `8af56a24a2b63c47abb4b0cd00843d20f685d08a074a1c453a3ea59c57884f99`。12 题复验包覆盖
+  全部 121 个观察，binding 为
+  `a3f1246935ba498481ec5ac4edb8d4e0f37171d5f4351811b70f319241bca784`；二分和复验包均
+  双跑逐字节一致，下一步等待 owner 复核这 12 条。
 - 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 
