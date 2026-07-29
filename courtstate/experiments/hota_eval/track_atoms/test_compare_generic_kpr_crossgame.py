@@ -9,29 +9,31 @@ def reports() -> tuple[dict, dict]:
             "case_id": "w-same",
             "label": "same_identity",
             "gold_eligible": True,
-            "identity_change_distance": 0.30,
+            "anchor_distance": 0.30,
         },
         {
             "case_id": "w-diff-hard",
             "label": "different_identity",
             "gold_eligible": True,
-            "identity_change_distance": 0.15,
+            "anchor_distance": 0.15,
         },
         {
             "case_id": "w-diff-easy",
             "label": "different_identity",
             "gold_eligible": True,
-            "identity_change_distance": 0.50,
+            "anchor_distance": 0.50,
         },
         {
             "case_id": "w-uncertain",
             "label": "uncertain",
             "gold_eligible": False,
-            "identity_change_distance": 0.20,
+            "anchor_distance": 0.20,
         },
     ]
     window2 = {
         "advisory_only": True,
+        "anchor_only": True,
+        "pooling_contamination_excluded": True,
         "production_change_allowed": False,
         "training_allowed": False,
         "summary": {"eligible_cases": 3},
@@ -41,12 +43,12 @@ def reports() -> tuple[dict, dict]:
         {
             "case_id": "c-same",
             "label": "same_identity",
-            "temporal_pool_distance": 0.20,
+            "single_anchor_distance": 0.20,
         },
         {
             "case_id": "c-diff",
             "label": "different_identity",
-            "temporal_pool_distance": 0.40,
+            "single_anchor_distance": 0.40,
         },
     ]
     cba3 = {
@@ -64,15 +66,9 @@ def reports() -> tuple[dict, dict]:
 def test_crossgame_overlap_rejects_standalone_threshold() -> None:
     window2, cba3 = reports()
     summary = compare(window2, cba3)["summary"]
-    assert summary["metrics"]["cba3"][
-        "complete_same_different_separation"
-    ] is True
-    assert summary["metrics"]["window2"][
-        "complete_same_different_separation"
-    ] is False
-    assert summary["metrics"]["combined"][
-        "complete_same_different_separation"
-    ] is False
+    assert summary["metrics"]["cba3"]["complete_same_different_separation"] is True
+    assert summary["metrics"]["window2"]["complete_same_different_separation"] is False
+    assert summary["metrics"]["combined"]["complete_same_different_separation"] is False
     transfer = summary["cba3_threshold_transferred_to_window2"]
     assert transfer["diagnostic_threshold"] == 0.3
     assert transfer["false_negative"] == 1
@@ -91,6 +87,14 @@ def test_unsafe_or_count_mismatched_report_fails_closed() -> None:
         assert "unsafe flags" in str(error)
     else:
         raise AssertionError("training-allowed input was accepted")
+    window2, cba3 = reports()
+    window2["anchor_only"] = False
+    try:
+        compare(window2, cba3)
+    except ValueError as error:
+        assert "exact anchors" in str(error)
+    else:
+        raise AssertionError("mixed-pool Window 2 input was accepted")
     window2, cba3 = reports()
     cba3["summary"]["eligible_relations"] = 99
     try:

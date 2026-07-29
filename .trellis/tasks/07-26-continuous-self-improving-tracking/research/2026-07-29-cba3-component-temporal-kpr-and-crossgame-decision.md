@@ -2,9 +2,14 @@
 
 ## 结论
 
-CBA3 的保守 component 局部关系对通用 KPR 是可分的，但该结果不能跨比赛泛化。CBA3
-单帧和质量加权多帧 AUC 都是 1.0，多帧没有新增排序收益；与 Window 2 合并后分布仍然
-重叠。用 CBA3 的分离区间中点回测 Window 2 会漏掉 2/5 个 confirmed different。
+CBA3 的保守 component 局部关系对通用 KPR 是可分的，但仍不能产生跨比赛生产阈值。
+CBA3 单帧和质量加权多帧 AUC 都是 1.0，多帧没有新增排序收益。后续 final identity-atom
+对账发现，最初用于 Window 2 的 raw-track 多帧池在三条 case 上跨过已裁决的 different
+边界，因此旧 pooled 跨比赛结论已被精确 endpoint-anchor v2 取代。
+
+v2 中 Window 2 AUC 为 0.9875，跨比赛合并 AUC 为 0.988971；分布仍重叠。用 CBA3
+单 anchor 分离区间中点回测 Window 2，5 个 confirmed different 全部检出，但会误切
+2 个 same。漏检变成误切并不意味着可用于生产。
 
 因此：不产生生产阈值，不自动连接身份，不开放训练；standalone generic KPR 阈值路线
 正式冻结。KPR 只保留为后续篮球专用时序身份 encoder 的一项 weak evidence。
@@ -105,26 +110,48 @@ CBA3 报告 SHA256：
 
 多帧没有产生排序增益，且仍只有 3 个 provisional different；报告固定 threshold null。
 
-## 跨比赛泛化
+## 跨比赛泛化（精确 anchor v2，当前有效）
 
-泛化报告 SHA256：
-`96e8a422838ed0163bdccfcb623749e3aa09d7506711401b3d7cf8551ad9d03d`。
+Window 2 exact-anchor 报告 SHA256：
+`b338968af5a6af4c8c76b4beb0ad0361070a228743ea0be74db1b79f733730fb`。
 
-- Window 2：16 same + 5 different，AUC 0.725，不完全分离；
-- CBA3：18 same + 3 different，质量加权多帧 AUC 1.0，局部完全分离；
-- combined：34 same + 8 different，使用两场一致的质量加权多帧距离，AUC 0.863971；
-- combined same max 0.292828，different min 0.134876，仍重叠；
-- CBA3 多帧 midpoint 0.302068 回测 Window 2：3 TP / 0 FP / 2 FN，precision 1.0，
-  different recall 0.6；
+跨比赛 v2 报告 SHA256：
+`cb9ace7f0f8cb4ec7674d04364e1ff2abcccb71ccb10a041f6f7de06de8be555`。
+
+- Window 2：16 same + 5 different，exact-anchor AUC 0.9875，不完全分离；
+- CBA3：18 same + 3 different，single-anchor AUC 1.0，局部完全分离；
+- combined：34 same + 8 different，统一使用 `exact_single_anchor_endpoint`，AUC 0.988971；
+- combined same max 0.393923，different min 0.346475，仍重叠；
+- CBA3 single-anchor midpoint 0.306265 回测 Window 2：5 TP / 2 FP / 0 FN，precision
+  0.714286，different recall 1.0；
 - proposed production threshold：null；
 - final role：`weak_evidence_only`。
 
+历史 `crossgame-generalization.json` 的 SHA256
+`96e8a422838ed0163bdccfcb623749e3aa09d7506711401b3d7cf8551ad9d03d` 保留作 provenance，
+其中 pooled AUC 0.863971、Window 2 2 FN 和 0.134876/0.141956 两个 hard-negative 判断均
+已 supersede，不能再引用为当前模型证据。
+
+## 污染根因
+
+Window 2 raw track `0:13` 的最终 atom 为：a00 f150–170、a01 f174、a02 f178–179、
+a03 f202 起。170→174、174→178、179→202 三条 transition 都已双审为
+`different_identity`。旧 endpoint pool 却让 `boundary-009/010/011` 的至少一侧同时包含
+两个 atom；质量加权后看似很小的距离实际上混合了不同人。
+
+新 evaluator 对 gap 只取冻结的 `left_frame/right_frame`，对 continuous 只取 split 两侧
+最近的有效 observation，并在报告中固定 `anchor_only=true`、
+`pooling_contamination_excluded=true`。它复用已有 GPU embeddings，没有新跑 GPU、SAM
+或 CPU fallback；正式结果与独立复跑逐字节一致。
+
 ## 下一工程方向
 
-1. 不再为 generic KPR 换 threshold、换 pooling 或追加同窗口微标；
+1. 不再为 generic KPR 换 threshold，且不再把未经 final atom scope 验证的 raw-track pool
+   当身份序列；
 2. 把当前 component sequence、可见性/质量、pose、球队/角色和运动上下文设计为篮球专用
    8–16 帧 encoder 的输入合同；
 3. 在双审/冻结 split 完成前只建立 dataset adapter 和 benchmark，不训练、不伪标签；
-4. hard negatives 必须优先覆盖 Window 2 中 generic KPR 距离 0.134876/0.141956 的两条
-   confirmed different，以及同队交叉、背面、低清和遮挡恢复；
+4. hard negatives 必须来自 identity-pure 的 4–8 帧序列；Window 2 的 a01 只有 f174
+   单观察，不能靠复制帧或跨 atom 补齐，优先从新冻结比赛收集同队交叉、背面、低清和
+   遮挡恢复；
 5. 后续晋升仍看跨比赛错误合并率、IDF1/AssA 和 unknown 安全性，不看单场演示。

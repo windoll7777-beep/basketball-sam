@@ -68,6 +68,7 @@ def make_source(
         "advisory_only": True,
         "production_change_allowed": False,
         "provisional_single_review": provisional,
+        "sequence_purity_validated": not provisional,
         "training_allowed": False,
         "outputs": {
             "private_cases.jsonl": sha256_file(cases_path),
@@ -291,17 +292,114 @@ def test_cli_entrypoint(root: Path) -> None:
     assert (output / "manifest.json").is_file()
 
 
+def test_identity_atom_scope_excludes_mixed_sequence(root: Path) -> None:
+    cases = [case("mixed", "different_identity", "mix", eligible_key="gold_eligible")]
+    package, evaluation = make_source(root, "source", cases, provisional=False)
+    manifest_path = package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest.pop("sequence_purity_validated")
+    write_json(manifest_path, manifest)
+    samples = read_jsonl(package / "samples.jsonl")
+    scope_rows = []
+    for row in samples:
+        sample_id = row["sample_id"]
+        atom_id = (
+            "atom-left"
+            if "-l-" in sample_id
+            else (
+                "atom-right-a" if sample_id.endswith(("-0", "-1")) else "atom-right-b"
+            )
+        )
+        scope_rows.append(
+            {
+                "atom_state": "stable_unassigned",
+                "frame_idx": row["frame_idx"],
+                "identity_eligible": False,
+                "raw_tracklet_key": row["tracklet_key"],
+                "track_atom_id": atom_id,
+            }
+        )
+    scope_rows_path = root / "scope.jsonl"
+    write_jsonl(scope_rows_path, scope_rows)
+    scope_report_path = root / "scope-report.json"
+    write_json(
+        scope_report_path,
+        {
+            "advisory_only": True,
+            "atoms": [
+                {
+                    "frame_end": max(
+                        row["frame_idx"]
+                        for row in scope_rows
+                        if row["track_atom_id"] == atom_id
+                    ),
+                    "frame_start": min(
+                        row["frame_idx"]
+                        for row in scope_rows
+                        if row["track_atom_id"] == atom_id
+                    ),
+                    "track_atom_id": atom_id,
+                }
+                for atom_id in sorted({row["track_atom_id"] for row in scope_rows})
+            ],
+            "summary": {
+                "active_gid_fields": 0,
+                "identity_eligible_rows": 0,
+                "output_rows": len(scope_rows),
+                "stable_rows": len(scope_rows),
+                "track_atoms": 3,
+                "unknown_transition_rows": 0,
+            },
+        },
+    )
+    config = root / "config.json"
+    write_config(
+        config,
+        [
+            {
+                "evaluation": str(evaluation),
+                "game_id": "game",
+                "package": str(package),
+                "sequence_scope": {
+                    "report": str(scope_report_path),
+                    "rows": str(scope_rows_path),
+                },
+                "split": "development_audit",
+            }
+        ],
+    )
+    output = root / "output"
+    summary = build_benchmark(config, output)["summary"]
+    assert summary["pairs"] == 0
+    assert summary["exclusion_reasons"] == {
+        "sequence_crosses_identity_atom_boundary": 1
+    }
+    exclusion = read_jsonl(output / "private_exclusions.jsonl")[0]
+    assert exclusion["left_atom_ids"] == ["atom-left"]
+    assert exclusion["right_atom_ids"] == ["atom-right-a", "atom-right-b"]
+
+    scope_rows[0]["gid"] = 99
+    write_jsonl(scope_rows_path, scope_rows)
+    try:
+        build_benchmark(config, root / "unsafe-output")
+    except ValueError as error:
+        assert "active identity" in str(error)
+    else:
+        raise AssertionError("scope row with an active gid was accepted")
+
+
 def main_test() -> None:
     tests = (
         test_builds_label_isolated_cross_game_seed,
         test_excludes_uncertain_and_short_sequences,
         test_rejects_duplicate_game_and_checksum_tamper,
         test_cli_entrypoint,
+        test_identity_atom_scope_excludes_mixed_sequence,
     )
     for test in tests:
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp))
-    print("OK: 4 temporal identity benchmark tests passed")
+    print("OK: 5 temporal identity benchmark tests passed")
 
 
 if __name__ == "__main__":

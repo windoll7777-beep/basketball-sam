@@ -291,8 +291,9 @@ Correct: 只 union 两端都安全的 same；different/uncertain/非纯 leaf 断
 
 ### 1. Scope / Trigger
 
-- 保守 lineage replay 已产生 provisional component，且需要判断通用 KPR 的单帧端点或
-  质量加权多帧池化能否跨比赛安全区分 same/different 时触发。
+- 保守 lineage replay 已产生 provisional component，且需要判断通用 KPR 的精确单帧端点
+  能否跨比赛安全区分 same/different 时触发。若最终 identity atom 已经裁决，评估输入必须
+  先按 atom 收紧，不能继续使用可能跨 atom 的 raw-track 多帧池。
 - 这是开发诊断，不把单审 component 当 Gold，不以一场局部完全分离推导生产阈值。
 
 ### 2. Signatures
@@ -314,6 +315,9 @@ extract_boundary_endpoint_pose.py
 evaluate_component_temporal_kpr.py
   --samples PATH --private-cases PATH --embeddings PATH --output PATH
 
+evaluate_boundary_anchor_kpr.py
+  --samples PATH --private-cases PATH --embeddings PATH --output PATH
+
 compare_generic_kpr_crossgame.py
   --window2-report PATH --cba3-report PATH --output PATH
 ```
@@ -326,8 +330,9 @@ compare_generic_kpr_crossgame.py
 - `samples.jsonl` 与 `pose_tracks.jsonl` 不得含 label、eligibility、exclusion reason 或
   component ID；component membership、review label 和 source review ID 只留本机
   `private_cases.jsonl`。`uncertain` 和触及 unknown 的边必须排除，不得按特征分数改标签。
-- 每侧最多取 anchor 附近冻结数量的同 component 观察；单帧指标只用精确 anchor，多帧
-  指标使用已有质量公式聚合，二者必须在同一报告同时给出，不能只选更好看的版本。
+- 每侧最多取 anchor 附近冻结数量的同 component 观察；component 已证明 identity-pure 时
+  可并列报告单帧和质量加权多帧。raw-track boundary context 在 final atom 裁决后必须只用
+  精确 endpoint anchor 评估；未经 atom scope 验证的多帧池不得与 component pool 比较。
 - 若远端复用原视频生成 JPEG，必须用单独 materialization manifest 绑定视频、原公开
   samples、解码参数、派生帧 SHA 和 rebound samples SHA；不得假装不同平台 JPEG 是本地
   冻结文件的逐字节副本。
@@ -335,8 +340,10 @@ compare_generic_kpr_crossgame.py
   threads 只能为 1–3。旧可信 checkpoint 仅在先核对 SHA 后允许进程级
   `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`。
 - provisional component 结果无论是否完全分离，都固定 `threshold=null`、训练/生产关闭；
-  跨比赛比较必须把各场 case 合并，并执行“一个数据集阈值迁移到另一个数据集”的诊断。
-  只要合并分布重叠或迁移漏掉 confirmed different，通用 KPR 只能作为 weak evidence。
+  跨比赛比较必须使用相同的 `exact_single_anchor_endpoint` 口径，把各场 case 合并，并执行
+  “一个数据集阈值迁移到另一个数据集”的诊断。
+  只要合并分布重叠、迁移漏掉 confirmed different 或误切 same，通用 KPR 只能作为
+  weak evidence。
 
 ### 4. Validation & Error Matrix
 
@@ -347,16 +354,21 @@ compare_generic_kpr_crossgame.py
 - 视频帧无法 seek/decode、同帧 samples 的来源不一致、派生帧写入失败 -> 停止并不写可用
   materialization manifest。
 - CUDA 不可用、样本/pose/embedding 覆盖不完整、prompt 缺失 -> 失败关闭，不降级 CPU。
+- Window 2 报告缺少 `anchor_only=true` 或 `pooling_contamination_excluded=true`，或跨比赛
+  输入混用 single-anchor 与 temporal-pool distance -> 拒绝比较。
 - 报告 case count 与 summary 不符，或训练/生产安全标志被打开 -> 拒绝跨比赛比较。
 
 ### 5. Good / Base / Bad Cases
 
 - Good：32 条 reviewed relation 中 21 条安全 same/different 入评，6 uncertain + 5 unknown
   edge 显式排除；187/187 embedding 回传后本机才读取私有答案。
-- Good：CBA3 局部分离但 Window 2 重叠；合并分布和阈值迁移失败，因此冻结 standalone
+- Good：CBA3 局部分离但 Window 2 精确 anchor 仍重叠；合并分布和阈值迁移出现 same FP，
+  因此冻结 standalone
   generic KPR，只把它保留为后续篮球时序模型的一路弱证据。
-- Base：多帧 AUC 与单帧相同或更差 -> 如实报告，不把“使用了时序池化”等同于有增益。
-- Bad：只展示 CBA3 AUC=1.0，忽略 Window 2 的 hard different 落在 same 分布内部。
+- Base：identity-pure component 的多帧 AUC 与单帧相同或更差 -> 如实报告，不把“使用了
+  时序池化”等同于有增益。
+- Bad：把同侧跨 final atom 的 raw-track observations 先池化，再把得到的低距离当 hard
+  different 或训练依据。
 - Bad：把 component ID 放进 GPU sample，或把单审 component 开放为训练身份标签。
 
 ### 6. Tests Required
@@ -366,15 +378,16 @@ compare_generic_kpr_crossgame.py
 - pose/materialization 覆盖 sample-track binding、私有字段拒绝、CLI 参数转发和派生帧
   binding；CUDA runner 的 coverage 与 CPU fallback 规则沿用 endpoint KPR tests。
 - evaluator 覆盖单帧/多帧并列、quality weighting、missing embedding、prompt Gate、
-  component leak 和 CLI 入口。
-- cross-game comparer 覆盖“单场分离但另一场重叠”、阈值迁移 FN、unsafe flags、summary
-  count mismatch 和重复报告逐字节一致。
+  component leak 和 CLI 入口；exact-anchor evaluator 还要覆盖“混合 pool 不影响 anchor”、
+  gap 精确端点、continuous split 两侧最近端点和 endpoint 缺失失败。
+- cross-game comparer 覆盖“单场分离但另一场重叠”、阈值迁移 FP/FN、unsafe flags、混合
+  feature 口径拒绝、summary count mismatch 和重复报告逐字节一致。
 
 ### 7. Wrong vs Correct
 
 ```text
-Wrong:  CBA3 same/different 完全分离 -> 取中点阈值并自动连接全赛季
-Correct: 与 Window 2 合并并做阈值迁移；出现 2/5 different FN -> threshold=null，generic KPR 仅作弱证据
+Wrong:  把跨 identity atom 的 Window 2 raw-track context 池化后，与 CBA3 pure component 池直接比较
+Correct: 两场都只比较精确 endpoint anchor；即使 different 零漏检，出现 2 个 same FP 仍保持 threshold=null
 ```
 
 ## 篮球时序身份基准种子合同
@@ -393,7 +406,8 @@ build_temporal_identity_benchmark.py --config PATH --output DIR
 ```
 
 config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与 KPR evaluation；同一
-`game_id` 只能出现一次。
+`game_id` 只能出现一次。boundary-context source 若未显式声明已经验证 sequence purity，
+还必须提供 `sequence_scope.report` 与 `sequence_scope.rows` 的 final identity-atom 账本。
 
 ### 3. Contracts
 
@@ -405,6 +419,9 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
   数据就绪。
 - uncertain、非 metric-eligible、任一侧少于 4 帧的 case 不得进入 pair；不改标签，必须在
   私有 exclusion ledger 记录原因和原始帧数。
+- 每侧 sequence 的全部 sample 必须属于同一个 final identity atom，且 relation 必须与
+  anchor 两端 atom 关系一致。跨 atom 的上下文写入 `sequence_crosses_identity_atom_boundary`
+  exclusion；不得只因 exact anchor 可评就把混合 sequence 开放训练。
 - confirmed different 的 generic KPR distance 落入同场 same 分布时标为 hard negative；
   若它被长度门槛挡住，必须计入 `hard_negative_candidates_before_length_gate`，不得让最终
   hard-negative 数量为 0 掩盖数据缺口。
@@ -417,6 +434,8 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
 ### 4. Validation & Error Matrix
 
 - source output/evaluation checksum 不符、sample ID 重复、case 引用未知 sample -> 拒绝。
+- sequence-scope report 非安全、row 数量/checksum 不符、出现 active gid/identity eligible、
+  observation key 重复或缺失 -> 拒绝。
 - eligible case 缺少唯一 evaluation row 或 KPR distance -> 拒绝，不静默写 null。
 - 公开 ledger 出现 label/eligibility/component/pair/review 字段 -> 拒绝。
 - 同一 game 重复、非 Gold source 请求 train/tune/test、任一安全标志打开 -> 拒绝。
@@ -424,8 +443,9 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
 
 ### 5. Good / Base / Bad Cases
 
-- Good：两场 42 条 metric-eligible relation 经长度门槛只形成 19 pairs，并显式报告 23 条
-  short exclusion；2 条最关键 hard different 都在补采清单，而不是被遗忘。
+- Good：两场 42 条 metric-eligible relation 先排除 3 条跨 identity atom 的 Window 2
+  sequence，再经长度门槛形成 19 pairs；20 条 short 与 1 条不可用 hard-negative candidate
+  都显式留在私有 exclusion ledger。
 - Base：可用 pair 类别不平衡或 hard-negative=0 -> 只说明 adapter 可运行，不启动 GPU 训练。
 - Bad：把每侧 3 帧 padding 成 4 帧、复制同一帧凑长度，或把 provisional component 开放训练。
 - Bad：按 pair 随机切 split，导致同一比赛相邻画面同时进入训练和测试。
@@ -433,13 +453,14 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
 ### 6. Tests Required
 
 - 覆盖两场确定性构建、公开字段隔离、hard-negative overlap、uncertain/短序列 exclusion、
-  duplicate-game、checksum tamper、CLI 和独立双构建逐字节一致。
+  跨 atom sequence 排除、scope checksum/安全标志失败、duplicate-game、checksum tamper、
+  CLI 和独立双构建逐字节一致。
 
 ### 7. Wrong vs Correct
 
 ```text
-Wrong:  已有 42 个 same/different -> 随机拆 train/test，立即训练 temporal encoder
-Correct: 先按 game 冻结 benchmark seed；关键 hard negative 每侧仅 3 帧 -> 私有补采，不训练
+Wrong:  exact anchor 标签有效 -> 将同侧 raw-track context 全部视为同一人并立即训练
+Correct: 先用 final atom scope 拦截混合 sequence；没有 identity-pure hard negative 就不训练
 ```
 
 ## 整体污染与相邻同人冲突的失败关闭合同
@@ -673,21 +694,20 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
 14 个已复核 gap 上为 2 TP / 0 FP / 3 FN / 9 TN，已知正例 recall 40%，但未复核的
 21 个 gap 仍可能含漏报，因此不得外推整窗完整 recall。两者都不能晋升或自动切轨。
 
-Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 target prompt，
-无 feature unavailable；21 个 eligible case 的 rank AUC 为 0.725，但 5 个 different
-距离范围 0.134876–0.512907，16 个 same 距离范围 0.082473–0.292828，存在实质重叠，
-没有通过预先冻结的完全分离 Gate。不得为本窗口事后调阈值，不产生 Window 4 threshold，
-不运行此分支的 SAM/自训练；下一步必须通过包含 non-candidate 的完整性 Gold 测真实召回。
+Window 2 endpoint KPR GPU embedding 覆盖仍为 122/122，但 final atom 对账发现旧的同侧
+raw-track pool 跨过已裁决的 different 边界，因此旧 pooled AUC=0.725 只能作为被纠正的历史
+诊断，不能作为 hard-negative 或跨比赛比较依据。只取 checksum-bound 精确 anchor 重算后，
+21 个 eligible case 的 rank AUC 为 0.9875；5 个 different 为 0.346569–0.529145，16 个
+same 为 0.096347–0.393923，仍有重叠，threshold 继续为 null。
 
 CBA3 保守 component 已建立新的 label-separated KPR 审计：32 条 reviewed relation 中
 18 same + 3 different 的两端都在安全 component，6 uncertain 和 5 条触及 unknown 的
 same 被排除。187/187 sample 有 pose、embedding 和 target prompt。CBA3 单帧端点与质量
 加权多帧池化的 AUC 都为 1.0，但多帧没有新增排序收益；该结果仍是 provisional single
-review。与 Window 2 按相同的质量加权多帧口径合并后，42 条 case 的 AUC 为 0.863971，same 最大
-0.292828、different 最小 0.134876，仍不完全分离；用 CBA3 多帧中点 0.302068 迁移到
-Window 2 会漏掉 2/5 个
-different（recall 0.6）。因此不产生生产阈值，standalone generic KPR 正式冻结，只保留为
-篮球专用时序身份模型的 weak evidence。
+review。跨比赛现统一为精确 endpoint anchor：42 条 case 的 AUC 为 0.988971，same 最大
+0.393923、different 最小 0.346475，仍不完全分离；用 CBA3 单 anchor 中点 0.306265
+迁移到 Window 2 为 5 TP / 2 FP / 0 FN。不同人没有漏掉也不能掩盖同人误切风险，因此不
+产生生产阈值，standalone generic KPR 继续只作为篮球专用时序身份模型的 weak evidence。
 
 ## 晋升条件
 
@@ -750,6 +770,7 @@ different（recall 0.6）。因此不产生生产阈值，standalone generic KPR
   checksum 链，只传播安全两端的 same，并证明 component/unknown 观察守恒、零 dropped、
   identity/training 继续关闭且独立重复构建逐字节一致；
 - component KPR 公开 samples 必须与私有关系/component membership 分离；远端派生帧需
-  单独 checksum 绑定原视频，单帧/多帧与跨比赛迁移必须同时报告；跨比赛合并必须使用
-  与 Window 2 相同的质量加权多帧口径，任一泛化 Gate 失败都保持 threshold null；
+  单独 checksum 绑定原视频；跨比赛合并必须使用相同的精确 endpoint anchor 口径，未经
+  final atom scope 验证的 raw-track 多帧池不得参与比较，任一泛化 Gate 失败都保持
+  threshold null；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

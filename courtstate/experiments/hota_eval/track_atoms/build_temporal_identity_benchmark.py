@@ -111,17 +111,27 @@ def _source_files(source: dict) -> tuple[Path, Path, Path, Path, dict, dict]:
     )
 
 
+def _evaluation_distance(row: dict) -> float | None:
+    value = row.get(
+        "single_anchor_distance",
+        row.get(
+            "anchor_distance",
+            row.get("temporal_pool_distance", row.get("identity_change_distance")),
+        ),
+    )
+    return float(value) if isinstance(value, (int, float)) else None
+
+
 def _case_distance(case_id: str, evaluation: dict) -> float:
     matches = [
         case for case in evaluation.get("cases", []) if case.get("case_id") == case_id
     ]
     if len(matches) != 1:
         raise ValueError("eligible case must have exactly one evaluation row")
-    row = matches[0]
-    value = row.get("temporal_pool_distance", row.get("identity_change_distance"))
-    if not isinstance(value, (int, float)):
+    distance = _evaluation_distance(matches[0])
+    if distance is None:
         raise ValueError("eligible case evaluation has no generic KPR distance")
-    return float(value)
+    return distance
 
 
 def _case_eligible(case: dict) -> bool:
@@ -134,6 +144,100 @@ def _source_review_tier(manifest: dict) -> str:
     if manifest.get("provisional_single_review") is True:
         return "provisional_single_review"
     return "owner_adjudicated_development"
+
+
+def _sequence_scope(
+    source: dict, manifest: dict
+) -> tuple[dict[tuple[str, int], str | None] | None, dict | None]:
+    scope = source.get("sequence_scope")
+    if scope is None:
+        if (
+            manifest.get("provisional_single_review") is True
+            or manifest.get("sequence_purity_validated") is True
+        ):
+            return None, None
+        raise ValueError("boundary-context source requires an identity-atom scope")
+    if not isinstance(scope, dict):
+        raise ValueError("sequence_scope must be an object")
+    rows_path = Path(str(scope.get("rows", "")))
+    report_path = Path(str(scope.get("report", "")))
+    if not rows_path.is_file() or not report_path.is_file():
+        raise ValueError("sequence_scope files are missing")
+    rows = load_rows(rows_path)
+    report = load_json(report_path)
+    summary = report.get("summary")
+    if (
+        report.get("advisory_only") is not True
+        or not isinstance(summary, dict)
+        or summary.get("output_rows") != len(rows)
+        or summary.get("active_gid_fields") != 0
+        or summary.get("identity_eligible_rows") != 0
+    ):
+        raise ValueError("sequence_scope report is unsafe or inconsistent")
+    mapping: dict[tuple[str, int], str | None] = {}
+    atom_frames: dict[str, list[int]] = {}
+    stable_rows = 0
+    unknown_rows = 0
+    for row in rows:
+        tracklet_key = row.get("raw_tracklet_key", row.get("tracklet_key"))
+        frame_idx = row.get("frame_idx")
+        atom_id = row.get("track_atom_id")
+        if not isinstance(tracklet_key, str) or not isinstance(frame_idx, int):
+            raise ValueError("sequence_scope row has an invalid observation key")
+        if atom_id is not None and not isinstance(atom_id, str):
+            raise ValueError("sequence_scope row has an invalid atom ID")
+        if "gid" in row or row.get("identity_eligible") is not False:
+            raise ValueError("sequence_scope row exposes an active identity")
+        key = (tracklet_key, frame_idx)
+        if key in mapping:
+            raise ValueError("sequence_scope observation key is duplicated")
+        mapping[key] = atom_id
+        if atom_id is None:
+            unknown_rows += 1
+        else:
+            stable_rows += 1
+            atom_frames.setdefault(atom_id, []).append(frame_idx)
+    report_atoms = report.get("atoms")
+    actual_atoms = [
+        {
+            "frame_end": max(frames),
+            "frame_start": min(frames),
+            "track_atom_id": atom_id,
+        }
+        for atom_id, frames in sorted(atom_frames.items())
+    ]
+    if (
+        not isinstance(report_atoms, list)
+        or sorted(report_atoms, key=lambda row: str(row.get("track_atom_id")))
+        != actual_atoms
+        or summary.get("track_atoms") != len(actual_atoms)
+        or summary.get("stable_rows") != stable_rows
+        or summary.get("unknown_transition_rows") != unknown_rows
+    ):
+        raise ValueError("sequence_scope atom inventory mismatch")
+    return mapping, {
+        "report": {"path": str(report_path), "sha256": sha256_file(report_path)},
+        "rows": {"path": str(rows_path), "sha256": sha256_file(rows_path)},
+    }
+
+
+def _side_atom_ids(
+    sample_ids: list[str],
+    sample_lookup: dict[str, dict],
+    scope: dict[tuple[str, int], str | None],
+) -> set[str | None]:
+    atom_ids = set()
+    for sample_id in sample_ids:
+        sample = sample_lookup[sample_id]
+        tracklet_key = sample.get("tracklet_key")
+        frame_idx = sample.get("frame_idx")
+        if not isinstance(tracklet_key, str) or not isinstance(frame_idx, int):
+            raise ValueError("source sample cannot join identity-atom scope")
+        key = (tracklet_key, frame_idx)
+        if key not in scope:
+            raise ValueError("source sample is absent from identity-atom scope")
+        atom_ids.add(scope[key])
+    return atom_ids
 
 
 def _normalize_sample(game_id: str, package: Path, row: dict) -> dict:
@@ -200,9 +304,9 @@ def _same_distance_max(evaluation: dict) -> float | None:
     for row in evaluation.get("cases", []):
         if row.get("label") != "same_identity":
             continue
-        value = row.get("temporal_pool_distance", row.get("identity_change_distance"))
-        if isinstance(value, (int, float)):
-            values.append(float(value))
+        distance = _evaluation_distance(row)
+        if distance is not None:
+            values.append(distance)
     return max(values) if values else None
 
 
@@ -261,6 +365,7 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
             raise ValueError("development source has unsafe flags")
         if split != "development_audit":
             raise ValueError("non-Gold sources may only use development_audit split")
+        sequence_scope, scope_binding = _sequence_scope(source, manifest)
 
         source_samples = load_rows(samples_path)
         source_cases = load_rows(private_cases_path)
@@ -270,6 +375,7 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
         source_same_max = _same_distance_max(evaluation)
         source_pairs = 0
         source_eligible = 0
+        source_scope_excluded = 0
         source_short = 0
         for case in source_cases:
             case_id = case.get("case_id")
@@ -307,6 +413,45 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
             hard_negative_candidates += int(hard_negative)
             left_count = len(left_ids)
             right_count = len(right_ids)
+            if sequence_scope is not None:
+                left_atoms = _side_atom_ids(left_ids, sample_lookup, sequence_scope)
+                right_atoms = _side_atom_ids(right_ids, sample_lookup, sequence_scope)
+                sides_are_pure = (
+                    len(left_atoms) == 1
+                    and None not in left_atoms
+                    and len(right_atoms) == 1
+                    and None not in right_atoms
+                )
+                relation_is_consistent = sides_are_pure and (
+                    (label == "same_identity" and left_atoms == right_atoms)
+                    or (label == "different_identity" and left_atoms != right_atoms)
+                )
+                if not relation_is_consistent:
+                    reason = "sequence_crosses_identity_atom_boundary"
+                    exclusion_reasons[reason] += 1
+                    source_scope_excluded += 1
+                    private_exclusions.append(
+                        {
+                            "game_id": game_id,
+                            "generic_kpr_distance": distance,
+                            "hard_negative": hard_negative,
+                            "label": label,
+                            "left_atom_ids": sorted(
+                                "unknown" if value is None else value
+                                for value in left_atoms
+                            ),
+                            "left_frame_count": left_count,
+                            "reason": reason,
+                            "right_atom_ids": sorted(
+                                "unknown" if value is None else value
+                                for value in right_atoms
+                            ),
+                            "right_frame_count": right_count,
+                            "source_case_id": case_id,
+                            "split": split,
+                        }
+                    )
+                    continue
             left_ids = _trim_sequence(left_ids, sample_lookup, "left")
             right_ids = _trim_sequence(right_ids, sample_lookup, "right")
             if not left_ids or not right_ids:
@@ -372,31 +517,33 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
                 "excluded_by_length": source_short,
                 "game_id": game_id,
                 "pairs": source_pairs,
+                "excluded_by_identity_scope": source_scope_excluded,
                 "split": split,
             }
         )
-        input_bindings.append(
-            {
-                "evaluation": {
-                    "path": str(evaluation_path),
-                    "sha256": sha256_file(evaluation_path),
-                },
-                "game_id": game_id,
-                "manifest": {
-                    "path": str(manifest_path),
-                    "sha256": sha256_file(manifest_path),
-                },
-                "private_cases": {
-                    "path": str(private_cases_path),
-                    "sha256": sha256_file(private_cases_path),
-                },
-                "samples": {
-                    "path": str(samples_path),
-                    "sha256": sha256_file(samples_path),
-                },
-                "split": split,
-            }
-        )
+        source_binding = {
+            "evaluation": {
+                "path": str(evaluation_path),
+                "sha256": sha256_file(evaluation_path),
+            },
+            "game_id": game_id,
+            "manifest": {
+                "path": str(manifest_path),
+                "sha256": sha256_file(manifest_path),
+            },
+            "private_cases": {
+                "path": str(private_cases_path),
+                "sha256": sha256_file(private_cases_path),
+            },
+            "samples": {
+                "path": str(samples_path),
+                "sha256": sha256_file(samples_path),
+            },
+            "split": split,
+        }
+        if scope_binding is not None:
+            source_binding["sequence_scope"] = scope_binding
+        input_bindings.append(source_binding)
 
     public_rows = sorted(
         public_samples.values(), key=lambda row: row["dataset_sample_id"]

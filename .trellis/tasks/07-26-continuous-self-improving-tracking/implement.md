@@ -341,10 +341,10 @@
   122/122 框，KPR 写出 122/122 embedding，target prompt 覆盖 122/122；没有安装新依赖、
   没有 CPU fallback。PyTorch 2.6+ 的 trusted-checkpoint 加载兼容只使用进程级
   `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`，且运行前已核对 KPR 权重 SHA256。
-- 无标签 GPU 输出回传本地后才与私有 ledger 对账。KPR endpoint 距离在 21 个可评案例
-  上的 rank AUC 为 0.725：5 个 different 的距离范围 0.134876–0.512907，16 个 same
-  的范围 0.082473–0.292828；两个 different FN 分别为 0.134876、0.141956，与 same
-  明显重叠，不能满足冻结的完全分离 Gate。报告状态为
+- 无标签 GPU 输出回传本地后才与私有 ledger 对账。初版 KPR pooled endpoint 距离在 21 个
+  可评案例上的 rank AUC 为 0.725：5 个 different 的距离范围 0.134876–0.512907，16 个
+  same 的范围 0.082473–0.292828；两个 different FN 分别为 0.134876、0.141956。该结论
+  后续已被 final atom scope 审计 supersede，只保留为历史运行记录。初版报告状态为
   `development_signal_insufficient`，不产生 Window 4 threshold，不运行后续 SAM 或
   自训练，也不改变生产身份。
 - 当前下一步从“继续换 endpoint 特征”转为建立 raw-track 全量完整性 Gold：除了 detector
@@ -626,13 +626,11 @@
   没有排序增益；报告 SHA256 为
   `a87816f8f8e6787c25c0c59905047ba095e0e2d999cc89e4fcc06c78c38182fd`，仍固定
   threshold null、provisional single review、训练/生产关闭。
-- 与 Window 2 按相同质量加权多帧口径合并的 42-case 泛化审计把单场乐观结果否决：
-  combined AUC 0.863971，same max 0.292828、different min 0.134876，仍重叠；CBA3
-  多帧中点 0.302068 回测 Window 2
-  为 3 TP / 0 FP / 2 FN，different recall 仅 0.6。泛化报告 SHA256 为
-  `96e8a422838ed0163bdccfcb623749e3aa09d7506711401b3d7cf8551ad9d03d`。通用 KPR
-  standalone threshold 工作正式冻结，只保留 weak evidence；下一模型方向是篮球专用
-  时序 encoder，而不是继续人工微标、换阈值或跑整窗 SAM。
+- 初版与 Window 2 按质量加权多帧口径合并的报告，后续被 final identity-atom 对账
+  supersede：Window 2 三条 case 的同侧 raw-track pool 跨过已裁决的 different 边界，故
+  combined AUC 0.863971、2/5 FN 与 0.134876/0.141956 hard-negative 结论只保留历史
+  provenance，不能再作为当前模型或训练证据。旧报告 SHA256
+  `96e8a422838ed0163bdccfcb623749e3aa09d7506711401b3d7cf8551ad9d03d` 未删除。
 - 本检查点完整 direct suite 为 28 个 `track_atoms/test_*.py` 脚本、101 项声明检查；全部
   新增 Python 的 Ruff、`py_compile`、Trellis task validate、`git diff --check`、真实 package
   双构建、两份本机评估双跑与跨比赛报告双跑均通过。
@@ -640,15 +638,26 @@
   审计转换成 game-separated、label-isolated 的篮球时序 benchmark seed。公开账本只保留
   220 个 checksum-bound observation 和 38 个 sequence，19 个 private pair 为 17 same +
   2 different；两场都保持 `development_audit`，训练/生产/Gold 权限全部关闭。
-- 适配器没有用 padding 或重复帧凑长度：42 条 metric-eligible relation 中 23 条因任一侧
-  少于 4 帧被排除。Window 2 最关键的 0.134876/0.141956 两条 hard different 都只有
-  3+3 帧，因此 hard-negative candidates 为 2、实际可用为 0；已精确写入私有补采 ledger，
-  当前 GPU 训练 Gate 不通过。manifest SHA256 为
-  `fe4fb9667513c25669f5a0828ea86d2b1eb9b0e3fae2637ed8dd29a18109e54d`，整目录独立双构建
-  一致，公开字段泄漏扫描通过。
-- 新增后完整 direct suite 为 29 个 `track_atoms/test_*.py` 脚本、105 项声明检查；全部通过。
-  新增 Python 的 Ruff、`py_compile`、Trellis task validate、diff check 和真实 artifact 双构建
-  也通过。
+- benchmark seed 初版的 23 条 short exclusion、2 个 hard-negative candidate 与 manifest
+  `fe4fb9667513c25669f5a0828ea86d2b1eb9b0e3fae2637ed8dd29a18109e54d` 同样被 atom-scope
+  修正 supersede；旧目录已完整移入 `/private/tmp` 留作可恢复 provenance。
+- 新增 `evaluate_boundary_anchor_kpr.py`，gap 只取精确 left/right frame，continuous 只取
+  split 两侧最近 observation，不读取或池化混合上下文。Window 2 的 21 条 case AUC
+  0.9875，different 0.346569–0.529145，same 0.096347–0.393923，仍重叠；报告 SHA256
+  `b338968af5a6af4c8c76b4beb0ad0361070a228743ea0be74db1b79f733730fb`，独立复跑逐字节一致。
+- 跨比赛改为两场统一精确 anchor：combined AUC 0.988971，same max 0.393923、different
+  min 0.346475；CBA3 midpoint 0.306265 回测 Window 2 为 5 TP / 2 FP / 0 FN。误切风险仍
+  禁止生产阈值，通用 KPR 继续只作 weak evidence。v2 报告 SHA256
+  `cb9ace7f0f8cb4ec7674d04364e1ff2abcccb71ccb10a041f6f7de06de8be555`，规范路径复跑逐字节一致。
+- benchmark adapter 新增 final atom `sequence_scope` Gate：排除 3 条跨 atom Window 2
+  sequence，再排除 20 条短 sequence；最终仍为 19 pairs（17 same、2 different）、
+  220 samples、38 sequences，但 identity-pure hard-negative 仍为 0，不能训练。修正后
+  manifest SHA256 为 `7e3815ea0cb75371f57bd0eb75df8c36ae420a60deb267a773f9beb2450be070`，整目录独立
+  双构建逐字节一致，公开字段泄漏扫描通过。
+- 纠错检查点完整 direct suite 为 30 个 `track_atoms/test_*.py` 脚本、110 项声明检查，全部
+  通过；6 个变更 Python 文件 Ruff、`py_compile`、Trellis task validate、`git diff --check`
+  和三份正式 artifact 的规范路径复跑也全部通过。未启动 GPU/SAM，没有 CPU fallback，
+  没有重启 EasyTier。
 
 ## Stop / Pivot Conditions
 

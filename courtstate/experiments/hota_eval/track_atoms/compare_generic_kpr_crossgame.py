@@ -23,13 +23,18 @@ def _validate_base_flags(report: dict, description: str) -> None:
 
 def _window2_rows(report: dict) -> list[dict]:
     _validate_base_flags(report, "Window 2 report")
+    if (
+        report.get("anchor_only") is not True
+        or report.get("pooling_contamination_excluded") is not True
+    ):
+        raise ValueError("Window 2 report must use exact anchors only")
     cases = report.get("cases")
     if not isinstance(cases, list):
         raise ValueError("Window 2 report has no cases")
     rows = []
     for case in cases:
         label = case.get("label")
-        distance = case.get("identity_change_distance")
+        distance = case.get("anchor_distance")
         eligible = case.get("gold_eligible") is True
         if label == "uncertain":
             if eligible:
@@ -68,7 +73,7 @@ def _cba3_rows(report: dict) -> list[dict]:
     rows = []
     for case in cases:
         label = case.get("label")
-        distance = case.get("temporal_pool_distance")
+        distance = case.get("single_anchor_distance")
         if label not in {"same_identity", "different_identity"} or not isinstance(
             distance, (int, float)
         ):
@@ -88,7 +93,9 @@ def _cba3_rows(report: dict) -> list[dict]:
 
 
 def _metric(rows: list[dict]) -> dict:
-    different = [row["distance"] for row in rows if row["label"] == "different_identity"]
+    different = [
+        row["distance"] for row in rows if row["label"] == "different_identity"
+    ]
     same = [row["distance"] for row in rows if row["label"] == "same_identity"]
     return {
         "same_distance": distribution(same),
@@ -101,9 +108,7 @@ def _metric(rows: list[dict]) -> dict:
 
 
 def _threshold_transfer(source: list[dict], target: list[dict]) -> dict:
-    source_same = [
-        row["distance"] for row in source if row["label"] == "same_identity"
-    ]
+    source_same = [row["distance"] for row in source if row["label"] == "same_identity"]
     source_different = [
         row["distance"] for row in source if row["label"] == "different_identity"
     ]
@@ -165,9 +170,9 @@ def compare(window2: dict, cba3: dict) -> dict:
         "gold_eligible": False,
         "production_change_allowed": False,
         "training_allowed": False,
-        "metric_scope": "cross-game generalization diagnostic; Window 2 development edges plus provisional CBA3 reviewed components",
+        "metric_scope": "cross-game exact-anchor diagnostic; mixed Window 2 context pools excluded",
         "summary": {
-            "comparison_feature": "quality_weighted_temporal_pool",
+            "comparison_feature": "exact_single_anchor_endpoint",
             "window2_cases": len(window2_rows),
             "cba3_cases": len(cba3_rows),
             "combined_cases": len(combined),
@@ -185,9 +190,7 @@ def compare(window2: dict, cba3: dict) -> dict:
     }
 
 
-def build_report(
-    window2_path: Path, cba3_path: Path, output: Path
-) -> dict:
+def build_report(window2_path: Path, cba3_path: Path, output: Path) -> dict:
     report = compare(load_json(window2_path), load_json(cba3_path))
     report["inputs"] = {
         "window2_report": {
