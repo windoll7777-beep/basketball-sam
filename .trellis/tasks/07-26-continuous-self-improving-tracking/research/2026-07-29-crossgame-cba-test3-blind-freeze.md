@@ -182,5 +182,41 @@ SHA256 `d0ef29b5634b990114e4e4dec343c3d872a69ec05144f8778b46285b22f3d46c`。主�
 重复包整目录逐字节一致；下一步只复核这 12 条，继续遵守 pure 停止、impure 递归、
 uncertain 保持 unknown 的合同。
 
+## 第三轮 child 回收与第四轮无损二分
+
+owner 导出 SHA256 为
+`fd7a831afd4d5538642d7eafa565548cfbcc2544118d299445985726a3cf66c7`，12/12 题、顺序
+1–12、review ID 全集和 binding 均通过校验；总复核时长 76 秒：
+
+- 5 `pure_track`；
+- 6 `impure_track`；
+- 1 `uncertain`；
+- 11 条可判 child provisional purity 为 45.45%；
+- 正式 integrity audit SHA256：
+  `8233ac0befe8215eca1cd37eece50bc11b93088c7bcfd0d63040a2182145d2f1`；
+- audit manifest SHA256：
+  `1ef1519b404db7f05084260ab7169a3dcf7287a4b9c2ed9e8fdd39355e64194a`；
+- 主导入与独立重复导入逐字节一致。
+
+第四轮只读取 6 条 `impure_track`；5 条 pure 停止递归，1 条 uncertain 保持 unknown。
+6 条 impure parent 共 58 个观察无损拆为 12 条 child：
+
+- child observations：58；
+- dropped observations：0；
+- held uncertain atoms：1；
+- unresolved short impure：0；
+- 二分 manifest SHA256：
+  `7f5e9d7d6d09295e695a9592f5aaf1a5fb8219f803e5e35f882dce788b8f4502`；
+- child tracklets SHA256：
+  `9979bcbcc99c8d94fd79c83a9e19a8e35f2a22671fc8e17b931a1dc9ae93450b`；
+- 主跑与独立重复跑逐字节一致。
+
+12 条 child 的 whole-segment purity 包覆盖全部 58 个观察，无短轨排除；binding 为
+`bc4a65ddc531e6df472e0ba8bedf23e04a462d3127e35e25c0040f3a5ee35b9d`，manifest SHA256
+`4e3cbbc1bf7ed617eb41c87e34cedb199625e37fc9388114207f414154299c75`，evidence tree
+SHA256 `1c1b42732fbf1c74706dd94af25fcf2738f3f9ced62bcf585afcc5a96298e8df`。主包与顺序生成的
+重复包整目录逐字节一致。下一轮若出现少于 4 个观察的 impure child，将停止机械切半并
+进入终端相邻观察对定位，不会牺牲观察或伪造中点边界。
+
 提交前完整执行 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、`py_compile`、
 Trellis task validate、`git diff --check` 和最终真实 artifact 双跑全部通过。
