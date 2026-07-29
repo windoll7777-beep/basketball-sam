@@ -41,6 +41,10 @@
 - 即使 impure 轨迹上的 candidate 被确认 different，也只证明定位到至少一个变化；必须
   按保护带切分并复验所有派生 atom 的整段纯度，排除同轨多次换人后，才能计算该 reviewed
   scope 的 boundary recall。
+- localized atom builder 对 `different_identity` 和 `uncertain` 都必须切分；stable anchors
+  之间的所有原始观察输出 `track_atom_id=null` / `unknown_transition`，不得分给左右 atom。
+  派生 atom 必须使用新的匿名 atom key，保留 `source_tracklet_key` provenance，并在 purity
+  复验通过前保持 `identity_eligible=false` / `training_allowed=false`。
 
 ## 当前证据范围
 

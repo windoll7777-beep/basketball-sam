@@ -373,6 +373,16 @@
   `27e45de6a1ac40c6b695731036ef6f6a2667fd222030d95e544adfb7fbec3d87`。裁决后还要把
   分割出的前后 atom 再做整段 purity 复验，确认没有第二个变化，才能量化 reviewed scope
   内的 detector recall。
+- 2/2 聚焦裁决已导入：raw track `0:46` 的候选确认 `different_identity`，raw track
+  `0:71` 仍为 `uncertain`；后者不强判，但按身份安全契约同样断开。两条边界都使用冻结
+  stable anchors 建保护带，f750–753 与 f851–854 共 8 个观察输出
+  `track_atom_id=null` / `unknown_transition`，不分给左右 atom。
+- 两条 impure track 已确定性派生为 4 个 identity-unassigned atom：观察数分别为
+  10、9、19、6；全部 `identity_eligible=false`。4 条 whole-atom purity 复验包已冻结，
+  binding 为 `5b28c4de726834f4112db9249b9de72fc18ed5dcbd0394106385d61db7b84f14`，atom builder
+  和 review package 各自独立重复构建逐字节一致。只有 4 条都确认 pure，才能说明这两个
+  candidate 保护带已阻断已观察到的整段污染；uncertain boundary 仍不能升级成精确身份
+  different Gold。
 
 ## Stop / Pivot Conditions
 

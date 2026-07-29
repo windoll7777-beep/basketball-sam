@@ -154,3 +154,60 @@ gold0-cba-test1-w4-f740-860/impure-boundary-review-v1/
 该轮若确认 `different_identity`，仍只代表定位到至少一个 candidate boundary。后续必须按
 保护带切分并对左右 atom 重新做 whole-atom purity review；只有所有派生 atom 均为 pure，
 且 uncertain scope 被排除后，才能量化该 reviewed scope 的 boundary recall。
+
+## 聚焦裁决结果与 atom 派生
+
+owner 完成 2/2 聚焦裁决，binding、ID、顺序和输入 checksum 全部通过：
+
+- raw track `0:46` candidate：`different_identity`；
+- raw track `0:71` candidate：`uncertain`；
+- confirmed localized tracks：1；
+- still unlocalized by exact identity label：1；
+- boundary recall：仍为 `null`。
+
+`uncertain` 不会被强制改为 different，但按 identity-safe 规则仍触发安全断开。localized
+atom builder 对两条边界使用 stable anchors；anchor 之间的原始观察不进入任何 atom：
+
+- f750–753：4 个 unknown-transition observations；
+- f851–854：4 个 unknown-transition observations；
+- 合计：8。
+
+派生 artifact：
+
+```text
+gold0-cba-test1-w4-f740-860/localized-atoms-v1/
+```
+
+- source tracks：2；
+- split boundaries：2；
+- derived atoms：4；
+- derived observations：44；
+- atom observation counts：10、9、19、6；
+- `localized_atom_tracklets.jsonl` SHA256：
+  `21144e60f98fbb88919fdcfaeda770bc8365510e03c249101c698c6bc412d0c6`；
+- `unknown_transitions.jsonl` SHA256：
+  `2c4f48c5770635bd9893be7dde26c5203b35e1a83cd6950e070396389a4020d4`；
+- manifest SHA256：
+  `52694799973817007707a505d2d08f7d6112fca9626ebad7fe182ea157f7e5dc`；
+- 独立重复构建逐字节一致；
+- 所有派生 atom 仍为 `identity_eligible=false`。
+
+whole-atom purity 复验包：
+
+```text
+gold0-cba-test1-w4-f740-860/localized-atom-purity-review-v1/
+```
+
+- 4/4 atom 入包，无短 atom 排除；
+- binding：
+  `5b28c4de726834f4112db9249b9de72fc18ed5dcbd0394106385d61db7b84f14`；
+- evidence tree：
+  `201837f72be738e11c80c8f7d54dfa433aadf2e3b42f74f6081b8afeaee50a20`；
+- manifest SHA256：
+  `33a5e19a9b9a399878ed148914e45887a1ae9cc868cbbaf7fab8bfdb31978001`；
+- 公开页不含 source track、atom ID、帧号或 boundary label；
+- 独立重复构建逐字节一致。
+
+下一 Gate：4 个 atom 全部为 `pure_track`。若任一 atom 仍 impure，则继续在该 atom 内粗到细
+定位；若 uncertain，则保持 ineligible。即使全 pure，`0:71` 的边界身份关系仍是 unknown，
+只能报告安全污染覆盖，不能冒充 confirmed different boundary Gold。
