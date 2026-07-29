@@ -464,6 +464,19 @@
 - 新冲突规则覆盖 distributed unresolved、confirmed-different localizable、uncertain
   boundary 和相邻覆盖缺失 fail-closed 四类合成回归；本轮提交前完整 direct suite 为
   20 个测试脚本、70 项检查，Ruff、`py_compile`、task validate 与 diff check 均通过。
+- Window 5 已在排除 f740–860 后盲选冻结为 f619–739；选择只读 observation geometry、
+  observed team、gap 与 churn，报告 `labels_used/review_opened/detector_outputs_opened`
+  均为 false，双跑 SHA256 均为
+  `49c73a22aeaf7d7eeac1102d1170c6fa08b971575cfa7dc4dd97824238c25b77`。原视频从 bb198
+  只读传回本机且校验冻结 SHA256，无远端解码；本机 OpenCV q95 生成 121 帧，目录 SHA256
+  为 `8c82ac8f0e61a9aefcf5592f2de87935fc9ed17f5be1439ff6c2c0e869b681f0`。
+- Window 5 使用冻结参数的 gap detector 得到 27 个 gap event、0 candidate；continuous
+  detector 在 839 个连续切点中得到抑制后 8 个 candidate。两类报告均独立双跑逐字节
+  一致，SHA256 分别为 `787c9710ed244a108d9d1b726cd11622321ca9d6f085fa8f8affcb5782577000`
+  与 `5ad28d4113168987e660b0b5e4984fde030fb9fe9b2b8502a5af1096d0fffabe`。全量 whole-track
+  Gold 包覆盖 17 条 raw track 中 16 条至少双观察轨迹，1 条单帧轨迹保持 unknown；binding
+  为 `b40e4427cf94d760e81519ef2edd3b5236eaebef7299a3a1291d4cd24d7bec47`，双构建整目录一致、
+  公开字段 leak scan 通过，当前等待 owner 复核，尚无 Window 5 指标或训练资格。
 
 ## Stop / Pivot Conditions
 

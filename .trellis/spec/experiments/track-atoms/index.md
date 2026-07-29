@@ -212,9 +212,10 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 保护带提出相邻帧 change-point 候选。球衣颜色、观察队伍、脚点运动残差和框尺度变化
 都只是证据，不是身份真值。同队同制服交叉、长出画恢复和精确身份归属仍未覆盖。
 
-gap 阈值在 window 2 冒烟后冻结，window 3 已按先盲跑 detector、再打开人工标签的
-顺序完成 gap held-out。continuous v1 仍只有 window 2 开发集候选审计；后续配置必须
-在 window 4 前冻结，禁止看到留出标签后反复调阈值并回报同一窗口成绩。
+gap 与 continuous v1 参数在 window 2 后冻结，后续窗口必须按先冻结盲选区间、再盲跑
+detector、最后打开独立人工 Gold 的顺序执行。window 4 已完成该顺序；window 5 已冻结
+并得到无标签 prediction，但人工 Gold 尚未回收，因此仍不得报告 window 5 precision、
+recall 或回调阈值。
 
 最终裁决修正了早期乐观结论：continuous detector 的 window 2 候选审计为 0 个已确认
 TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 TP。gap detector 在
@@ -254,7 +255,11 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - 若 endpoint KPR 未满足上述前提，报告必须输出重叠分布、`threshold=null` 和明确的停止
   决策；不得在同一开发窗口继续调参、将 AUC 信号冒充可用关联规则，或启动 SAM/自训练；
 - 新 held-out 窗口必须在 detector/review 之前仅按冻结 observation geometry、observed
-  team、gap 和 track churn 确定；selection report 明确 `labels_used=false` 并绑定输入；
+  team、gap 和 track churn 确定；selection report 必须绑定输入并明确
+  `labels_used=false`、`review_opened=false`、`detector_outputs_opened=false`；
+- selection report 的 `freeze_policy` 必须描述“先冻结所选区间，再打开 detector/review”
+  的通用顺序，不得硬编码 `Window N`。选择器测试必须断言三个布尔字段均为 false、策略
+  文案与窗口编号无关，防止复用选择器时生成名不副实的审计记录；
 - held-out 盲审直接消费冻结 detector report 时必须显式启用 candidate-only，并拒绝缺少
   `boundary_candidate` 标记的通用 `events`，避免把 non-candidate 静默混入人工队列；
 - 单轮 candidate-only 盲审只能报告 provisional candidate precision；未审 non-candidate

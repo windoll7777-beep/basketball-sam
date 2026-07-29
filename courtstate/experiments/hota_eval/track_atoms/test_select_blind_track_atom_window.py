@@ -48,6 +48,12 @@ def test_hard_same_team_contact_wins_blind_selection() -> None:
         top_k=3,
     )
     assert report["labels_used"] is False
+    assert report["review_opened"] is False
+    assert report["detector_outputs_opened"] is False
+    assert report["freeze_policy"] == (
+        "freeze selected interval before detector outputs or human review are opened"
+    )
+    assert "Window 4" not in report["freeze_policy"]
     assert report["selected"]["start"] == 0
     assert report["selected"]["same_team_contact_pair_events"] == 3
 

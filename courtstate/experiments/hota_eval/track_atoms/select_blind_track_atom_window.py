@@ -199,7 +199,9 @@ def select(
             "bbox_geometry",
             "observed_team_alias=team",
         ],
-        "freeze_policy": "run frozen detectors before opening any Window 4 review labels",
+        "freeze_policy": (
+            "freeze selected interval before detector outputs or human review are opened"
+        ),
         "parameters": {
             "candidate_range": list(candidate_range),
             "window_frames": window_frames,
