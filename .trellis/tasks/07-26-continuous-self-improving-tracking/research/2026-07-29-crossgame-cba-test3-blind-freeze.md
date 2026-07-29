@@ -258,5 +258,57 @@ SHA256 `48cfdb0deeb37f09cec6408b68817779821ab936ee844fc9256803e6ae389879`。主�
 重复包整目录逐字节一致。先复核这 8 条 whole-segment child；3 观察 unresolved 将另用
 相邻观察对终端定位，避免在一个页面混合“整段是否纯净”和“相邻是否同人”两种语义。
 
-提交前完整执行 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、`py_compile`、
-Trellis task validate、`git diff --check` 和最终真实 artifact 双跑全部通过。
+## 第五轮 child 回收与终端 unresolved 精确入队
+
+owner 导出 SHA256 为
+`f2c22cfcbab1a02ad48c724ec627dd0e0ce12052df4bb0053fa01af0a59dfaad`，8/8 题、顺序
+1–8、review ID 全集和 binding 均通过校验；总复核时长 61 秒：
+
+- 4 `pure_track`；
+- 1 `impure_track`；
+- 3 `uncertain`；
+- 5 条可判 child provisional purity 为 80%；
+- 正式 integrity audit SHA256：
+  `e3e57a669fbef229e7dcc9d5e3d7972184153b1a49f532d2a34e3ec52501d3d3`；
+- audit manifest SHA256：
+  `d649e08845c65ba77f82ebfcaa7f61835c597dce07724b8dc5366686f49013f9`；
+- 主导入与独立重复导入逐字节一致。
+
+唯一 impure child 只有 2 个观察（f431、f443），round 6 没有继续切半：0 child、1 terminal
+unresolved、3 uncertain 保持 unknown、4 pure 保留 provenance、`dropped_observations=0`。
+round 6 manifest SHA256 为
+`420e474ac3be0f87d0c62be6aee3d235a9b8a54079aa43268bf10378ba1d9e2c`，unresolved ledger
+SHA256 为 `2bb10d4c419170583b44f4b5965e844dec1d13d58f48a54042715960ee8d6eaf`，双跑一致。
+
+既有终端选择器默认读取一代 audit 中全部 impure；在 round 5 同时包含 4 条已成功二分
+parent 和 1 条 unresolved 时，会把前四条重复入队。新增可选
+`--unresolved-bisection-manifest`，只有在以下 checksum/coverage 全部成立时才精确筛选：
+
+- bisection manifest 的 tracklets、source manifest、purity audit 与 CLI 输入一致；
+- 同目录 unresolved ledger 匹配 outputs checksum、summary count 与真实观察 metadata；
+- bisected parents 与 unresolved parents 互斥，且并集完整覆盖 audit 的全部 impure；
+- identity/training 关闭、advisory-only、dropped observations 为 0。
+
+真实双跑分别得到：
+
+- round 5 的 3 观察 unresolved：2 个相邻对，selection SHA256
+  `c606fdd73c66dc98d46de33e94293e1689c255175c77fbcb42971ee00780466c`；
+- round 6 的 2 观察 unresolved：1 个相邻对，selection SHA256
+  `6ab7ce64c39f3ac121f544780574a214bb9dd124e8384dc14988e6e4145908ca`。
+
+两者都固定 `terminal_unresolved_scope=true`、`boundary_pair=true`、
+`source_detector=exhaustive_adjacent`，detector recall 仍为 null。为避免浏览器多标签混淆，
+分成先 2 题、后 1 题两个极短包：
+
+- 2 题包 binding
+  `8ffa66c705d233ef25f8e1851a1f177e799ae39f45109defb0e4b266c0d63589`，manifest SHA256
+  `21b7b7c0f9bafd9726270ab0b6b28293ca8a6e811dfe29c10713337863ded21d`；
+- 1 题包 binding
+  `3b8102e40679780f2d0a7e41403ee317f30ce83aa3482319f9799a1671128e37`，manifest SHA256
+  `2dabb906dd921df15fd267571b42341394d948252015be6e291243ac8e82028f`。
+
+selection 与 review package 均独立双跑逐字节一致，两个公开包的 atom/frame/detector leak
+scan 均通过。完整 direct suite 为 22 个脚本、81 项检查；变更 Python 文件 Ruff、
+`py_compile`、Trellis task validate 与 `git diff --check` 通过。全目录 Ruff 仍报告一个
+本次未改的既有 F841（`test_build_localized_track_atoms.py` 的 `second_manifest`），未借本轮
+顺手修改无关测试。

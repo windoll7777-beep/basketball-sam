@@ -571,7 +571,21 @@
   8 题 whole-segment 包 binding 为
   `17b61a91cced6f90a9390b94f9370c28974d33393852405aeb84422981ae44a1`，双跑一致；先复核
   这 8 条，3 观察 unresolved 另行进入终端相邻对定位，不混合题型。
-- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、
+- 第五轮 8 条 child 的 owner 导出 SHA256 为
+  `f2c22cfcbab1a02ad48c724ec627dd0e0ce12052df4bb0053fa01af0a59dfaad`，全集、顺序与
+  binding 均通过：4 pure、1 impure、3 uncertain；5 条可判 child provisional purity
+  为 80%。正式 audit SHA256 为
+  `e3e57a669fbef229e7dcc9d5e3d7972184153b1a49f532d2a34e3ec52501d3d3`，双导入一致。
+- 唯一 impure child 只有 2 个观察，round 6 明确输出 0 child、1 terminal unresolved、
+  `dropped_observations=0`；manifest SHA256 为
+  `420e474ac3be0f87d0c62be6aee3d235a9b8a54079aa43268bf10378ba1d9e2c`。终端选择器新增
+  checksum-bound unresolved scope，只选两代 ledger 中的 3 观察和 2 观察片段，不重复
+  已成功二分的 parent；分别得到 2 题和 1 题，selection SHA256 为
+  `c606fdd73c66dc98d46de33e94293e1689c255175c77fbcb42971ee00780466c`、
+  `6ab7ce64c39f3ac121f544780574a214bb9dd124e8384dc14988e6e4145908ca`。首个 2 题包 binding
+  为 `8ffa66c705d233ef25f8e1851a1f177e799ae39f45109defb0e4b266c0d63589`，完成后再交付
+  binding `3b8102e40679780f2d0a7e41403ee317f30ce83aa3482319f9799a1671128e37` 的 1 题包。
+- 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、81 项检查；变更文件 Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 
 ## Stop / Pivot Conditions

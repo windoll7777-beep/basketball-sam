@@ -66,6 +66,69 @@
   的框归属原因可作为 append-only quality note，但只能绑定到同一 package/decisions
   checksum 下的 uncertain review ID，不得事后覆盖原始提交。
 
+## 终端相邻对的 unresolved scope 合同
+
+### 1. Scope / Trigger
+
+- 多轮无损二分后，同一代既有已成功二分的 impure parent，也有短到无法继续切分的
+  unresolved parent 时触发。
+- 终端相邻对只允许消费 bisection manifest 明确列出的 unresolved ledger；不得把同一代
+  已成功二分、已由 child 继续复核的 impure parent 重复入队。
+
+### 2. Signatures
+
+```text
+build_impure_track_adjacent_review.py
+  --tracklets PATH
+  --source-manifest PATH
+  --purity-audit PATH
+  [--unresolved-bisection-manifest PATH]
+  --output PATH
+```
+
+### 3. Contracts
+
+- 未提供 `--unresolved-bisection-manifest` 时保留旧行为：穷举 purity audit 中全部 impure
+  atom 的相邻观察对。
+- 提供后，manifest 的 tracklets、source manifest、purity audit checksum 必须分别等于
+  CLI 输入；同目录 `unresolved_impure_atoms.jsonl` 必须匹配 manifest outputs checksum。
+- selection 固定输出 `terminal_unresolved_scope=true`，并在 inputs 中同时绑定 bisection
+  manifest 与 unresolved ledger；`impure_track_keys` 只能是 ledger 中的 parent key。
+- ledger 中每条 parent 必须仍是 audit 的 `impure_track`，观察数、首帧、末帧和
+  `too_short_for_lossless_bisection` 原因必须与输入 observation 精确一致。
+- manifest 的 bisected parents 与 unresolved parents 必须互斥，且并集完整覆盖 audit 中
+  全部 impure atom；`dropped_observations` 必须为 0。
+
+### 4. Validation & Error Matrix
+
+- manifest 允许 identity/training 或不是 advisory-only -> 拒绝。
+- 任一 CLI 输入 checksum 与 manifest inputs 不同 -> 拒绝。
+- unresolved ledger 缺失、checksum 被修改或 count 与 summary 不同 -> 拒绝。
+- unresolved key 重复、不在 tracklets、不是 impure 或观察 metadata 不符 -> 拒绝。
+- bisected/unresolved 重叠、两者没有完整覆盖 audit impure scope、summary 计数不符 -> 拒绝。
+- unresolved scope 为空 -> 拒绝，不生成空审核包。
+
+### 5. Good / Base / Bad Cases
+
+- Good：5 条 impure 中 4 条已二分、1 条 3 观察 unresolved -> 只为该 1 条生成 2 个相邻对。
+- Base：一个 audit 的全部 impure 都是 terminal short -> unresolved scope 覆盖全部，正常出题。
+- Base：调用方没有 bisection manifest -> 兼容旧的“全部 impure”终端流程。
+- Bad：看到上一代 audit 有 5 条 impure，就把其中 4 条已拆 parent 再次出相邻题。
+
+### 6. Tests Required
+
+- 合成两个 impure parent（一个 bisected、一个 unresolved），断言只选择 unresolved 的
+  `N-1` 对，且 selection 绑定两个新增 checksum。
+- 篡改 ledger、删除 bisected parent coverage、伪造 observation count 均须失败关闭。
+- 未传新参数的既有路径继续穷举全部 impure，并保持重复构建逐字节一致。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  audit impure=[A,B], bisection parents=[A], unresolved=[B] -> 再审 A 和 B
+Correct: checksum 验证完整 scope 后，只穷举 B；A 继续沿 child lineage 处理
+```
+
 ## Lineage follow-up 与审核绑定合同
 
 ### 1. Scope / Trigger
