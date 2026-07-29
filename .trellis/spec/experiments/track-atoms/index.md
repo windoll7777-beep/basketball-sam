@@ -287,6 +287,96 @@ Wrong:  多数 join=left/right same -> 无条件把全部 leaf 连成身份，�
 Correct: 只 union 两端都安全的 same；different/uncertain/非纯 leaf 断开，不可观测观察留 unknown
 ```
 
+## 组件时序 KPR 与跨比赛泛化审计合同
+
+### 1. Scope / Trigger
+
+- 保守 lineage replay 已产生 provisional component，且需要判断通用 KPR 的单帧端点或
+  质量加权多帧池化能否跨比赛安全区分 same/different 时触发。
+- 这是开发诊断，不把单审 component 当 Gold，不以一场局部完全分离推导生产阈值。
+
+### 2. Signatures
+
+```text
+build_component_temporal_kpr_audit.py
+  --component-result DIR --frames-dir DIR --output DIR
+  [--samples-per-side 8] [--max-frame-span 24]
+
+materialize_endpoint_video_frames.py
+  --video PATH --samples PATH --dataset-output DIR
+  --output-samples PATH --manifest PATH
+  [--jpeg-quality 95] [--cpu-threads 2]
+
+extract_boundary_endpoint_pose.py
+  --dataset DIR --samples PATH --tracks PATH --output PATH --manifest PATH
+  --model PATH [--device 0] [--cpu-threads 2]
+
+evaluate_component_temporal_kpr.py
+  --samples PATH --private-cases PATH --embeddings PATH --output PATH
+
+compare_generic_kpr_crossgame.py
+  --window2-report PATH --cba3-report PATH --output PATH
+```
+
+### 3. Contracts
+
+- builder 必须验证 component manifest/report/tracklets checksum、观察守恒和安全标志；
+  全部 lineage/terminal review 关系都写入私有 ledger，但只有 same/different 且两端都在
+  安全 component 的关系可进入 provisional metric。
+- `samples.jsonl` 与 `pose_tracks.jsonl` 不得含 label、eligibility、exclusion reason 或
+  component ID；component membership、review label 和 source review ID 只留本机
+  `private_cases.jsonl`。`uncertain` 和触及 unknown 的边必须排除，不得按特征分数改标签。
+- 每侧最多取 anchor 附近冻结数量的同 component 观察；单帧指标只用精确 anchor，多帧
+  指标使用已有质量公式聚合，二者必须在同一报告同时给出，不能只选更好看的版本。
+- 若远端复用原视频生成 JPEG，必须用单独 materialization manifest 绑定视频、原公开
+  samples、解码参数、派生帧 SHA 和 rebound samples SHA；不得假装不同平台 JPEG 是本地
+  冻结文件的逐字节副本。
+- pose/KPR 都必须通过 `nvidia-smi` 和最小 CUDA tensor Gate，禁止 CPU fallback；CPU
+  threads 只能为 1–3。旧可信 checkpoint 仅在先核对 SHA 后允许进程级
+  `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`。
+- provisional component 结果无论是否完全分离，都固定 `threshold=null`、训练/生产关闭；
+  跨比赛比较必须把各场 case 合并，并执行“一个数据集阈值迁移到另一个数据集”的诊断。
+  只要合并分布重叠或迁移漏掉 confirmed different，通用 KPR 只能作为 weak evidence。
+
+### 4. Validation & Error Matrix
+
+- component 输出 checksum、summary、frame coverage 或安全标志不符 -> 拒绝构建。
+- same edge 两端落在不同安全 component，或 different edge 落在同一 component -> 拒绝，
+  说明证据图或 artifact 被污染。
+- 公开 sample/embedding 出现私有字段，sample/pose-track binding 不一致 -> 拒绝 GPU 输入。
+- 视频帧无法 seek/decode、同帧 samples 的来源不一致、派生帧写入失败 -> 停止并不写可用
+  materialization manifest。
+- CUDA 不可用、样本/pose/embedding 覆盖不完整、prompt 缺失 -> 失败关闭，不降级 CPU。
+- 报告 case count 与 summary 不符，或训练/生产安全标志被打开 -> 拒绝跨比赛比较。
+
+### 5. Good / Base / Bad Cases
+
+- Good：32 条 reviewed relation 中 21 条安全 same/different 入评，6 uncertain + 5 unknown
+  edge 显式排除；187/187 embedding 回传后本机才读取私有答案。
+- Good：CBA3 局部分离但 Window 2 重叠；合并分布和阈值迁移失败，因此冻结 standalone
+  generic KPR，只把它保留为后续篮球时序模型的一路弱证据。
+- Base：多帧 AUC 与单帧相同或更差 -> 如实报告，不把“使用了时序池化”等同于有增益。
+- Bad：只展示 CBA3 AUC=1.0，忽略 Window 2 的 hard different 落在 same 分布内部。
+- Bad：把 component ID 放进 GPU sample，或把单审 component 开放为训练身份标签。
+
+### 6. Tests Required
+
+- builder 覆盖 safe same/different、unknown endpoint、uncertain、terminal edge、公开字段
+  leak scan、checksum tamper 和双构建逐字节一致。
+- pose/materialization 覆盖 sample-track binding、私有字段拒绝、CLI 参数转发和派生帧
+  binding；CUDA runner 的 coverage 与 CPU fallback 规则沿用 endpoint KPR tests。
+- evaluator 覆盖单帧/多帧并列、quality weighting、missing embedding、prompt Gate、
+  component leak 和 CLI 入口。
+- cross-game comparer 覆盖“单场分离但另一场重叠”、阈值迁移 FN、unsafe flags、summary
+  count mismatch 和重复报告逐字节一致。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  CBA3 same/different 完全分离 -> 取中点阈值并自动连接全赛季
+Correct: 与 Window 2 合并并做阈值迁移；出现 2/5 different FN -> threshold=null，generic KPR 仅作弱证据
+```
+
 ## 整体污染与相邻同人冲突的失败关闭合同
 
 ### 1. Scope / Trigger
@@ -524,6 +614,16 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 没有通过预先冻结的完全分离 Gate。不得为本窗口事后调阈值，不产生 Window 4 threshold，
 不运行此分支的 SAM/自训练；下一步必须通过包含 non-candidate 的完整性 Gold 测真实召回。
 
+CBA3 保守 component 已建立新的 label-separated KPR 审计：32 条 reviewed relation 中
+18 same + 3 different 的两端都在安全 component，6 uncertain 和 5 条触及 unknown 的
+same 被排除。187/187 sample 有 pose、embedding 和 target prompt。CBA3 单帧端点与质量
+加权多帧池化的 AUC 都为 1.0，但多帧没有新增排序收益；该结果仍是 provisional single
+review。与 Window 2 按相同的质量加权多帧口径合并后，42 条 case 的 AUC 为 0.863971，same 最大
+0.292828、different 最小 0.134876，仍不完全分离；用 CBA3 多帧中点 0.302068 迁移到
+Window 2 会漏掉 2/5 个
+different（recall 0.6）。因此不产生生产阈值，standalone generic KPR 正式冻结，只保留为
+篮球专用时序身份模型的 weak evidence。
+
 ## 晋升条件
 
 迁入 `consumers/` 或改变默认 tracking 前至少满足：
@@ -584,4 +684,7 @@ Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 tar
 - lineage component replay 必须验证 selection 到 purity/terminal/lineage decisions 的完整
   checksum 链，只传播安全两端的 same，并证明 component/unknown 观察守恒、零 dropped、
   identity/training 继续关闭且独立重复构建逐字节一致；
+- component KPR 公开 samples 必须与私有关系/component membership 分离；远端派生帧需
+  单独 checksum 绑定原视频，单帧/多帧与跨比赛迁移必须同时报告；跨比赛合并必须使用
+  与 Window 2 相同的质量加权多帧口径，任一泛化 Gate 失败都保持 threshold null；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

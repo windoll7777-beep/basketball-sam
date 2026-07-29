@@ -604,6 +604,38 @@
   整目录独立双跑一致；关闭本窗口追加人工题，identity/training 仍不开放。
 - 本轮完整 direct suite 为 23 个 `track_atoms/test_*.py` 脚本、86 项检查；变更文件 Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
+- CBA3 lineage component 已建立 label-separated 多帧 KPR 审计包：29 条 lineage join 与
+  3 条 terminal adjacent 共 32 条关系完整入账，只有两端都安全的 18 same + 3 different
+  入评；6 uncertain 与 5 条触及 unknown 的 same 显式排除。187 个无标签 sample、103 张
+  唯一帧，package manifest SHA256 为
+  `b5d093c1f9f721734b9fe64e787732d897e9817b373ff2dbe4d07ac91563dbab`，整目录独立
+  双构建逐字节一致；私有 case ledger 未上传 bb198。
+- bb198 live Gate 再次通过：driver 580.173.02、最小 CUDA tensor 成功、任务前 GPU 0% /
+  15 MiB、load 0.24。初始 JPEG rsync 因链路慢只留下 3 个未使用的 staging 帧，没有当成
+  完整输入；改为从 checksum
+  `820e4935c77a8031f4bc4e2ea5c2efefe843d0a634cc73234c14f75b0fd90671` 的既有
+  `cba_test3.mp4` 低 CPU 物化
+  103 张远端帧，并由独立 manifest 绑定远端 JPEG/rebound samples，未伪装成 Mac JPEG
+  的相同 SHA。
+- GPU 运行仍为 GPU 0、batch 8、CPU 0–2 核、2 threads、nice 10：pose 187/187、KPR
+  embedding 187/187、target prompt 187/187、无 CPU fallback。embedding SHA256 为
+  `75fcf7304b00c11ec20786cc095da724e94627095f94a43d3d394e7245a2f2a8`，KPR manifest
+  SHA256 为 `15ed0c9ab1f696e379474a6bb2bb96c1c6dd1c2c230da462d3420478958bea60`；任务后 GPU
+  回到 0% / 15 MiB，load 0.59。
+- CBA3 本机私有对账的单帧端点与质量加权多帧池化都完全分离，AUC 均为 1.0，但多帧
+  没有排序增益；报告 SHA256 为
+  `a87816f8f8e6787c25c0c59905047ba095e0e2d999cc89e4fcc06c78c38182fd`，仍固定
+  threshold null、provisional single review、训练/生产关闭。
+- 与 Window 2 按相同质量加权多帧口径合并的 42-case 泛化审计把单场乐观结果否决：
+  combined AUC 0.863971，same max 0.292828、different min 0.134876，仍重叠；CBA3
+  多帧中点 0.302068 回测 Window 2
+  为 3 TP / 0 FP / 2 FN，different recall 仅 0.6。泛化报告 SHA256 为
+  `96e8a422838ed0163bdccfcb623749e3aa09d7506711401b3d7cf8551ad9d03d`。通用 KPR
+  standalone threshold 工作正式冻结，只保留 weak evidence；下一模型方向是篮球专用
+  时序 encoder，而不是继续人工微标、换阈值或跑整窗 SAM。
+- 本检查点完整 direct suite 为 28 个 `track_atoms/test_*.py` 脚本、101 项声明检查；全部
+  新增 Python 的 Ruff、`py_compile`、Trellis task validate、`git diff --check`、真实 package
+  双构建、两份本机评估双跑与跨比赛报告双跑均通过。
 
 ## Stop / Pivot Conditions
 
