@@ -670,6 +670,25 @@
 - 范围纠正后完整 direct suite 为 32 个 `track_atoms/test_*.py` 脚本、116 项声明检查；
   Ruff、Trellis task validate 与 `git diff --check` 均通过。新增回归分别证明非 CBA selection
   在冻结入口和 bundle validator 失败关闭。
+- CBA3 保守 component 已在不追加人工题的条件下构造新的同时互斥难例：9 个 disjoint
+  same pair + 15 个同帧、同队、空间分离 hard negative，共 24 pair、237 个匿名 sample、
+  48 个 sequence；35 个 unknown 观察继续排除，所有 Gold/identity/training/production
+  权限保持关闭。公开 GPU ledger 不含 component、pair 或 label，私有答案未上传 bb198。
+- bb198 live Gate 为 RTX 3060 Ti / driver 580.173.02，最小 CUDA tensor 通过。远端只用
+  CPU core 0、1 thread、nice 15 从 checksum-bound `cba_test3.mp4` 物化 108 张所需帧；
+  pose 237/237、KPR embedding 237/237、target prompt 237/237，任务后 GPU 回到 0% / 15 MiB，
+  load 0.25，未运行 SAM、未 CPU fallback、未重启 EasyTier。
+- 首次 KPR 运行在写 embedding 前因旧 runner 强制读取 `tracklet_key` 安全停止；新匿名合同
+  只公开每 sample 唯一 `source_tracklet_id`，不能上传 component grouping key。runner 已改为
+  同时兼容旧 raw-track sample 与新匿名 sample，并增加回归；第二次运行完整成功。
+- 本地在打开私有 pair 后完成完整 checksum 链对账。质量加权时序 KPR 的 hard-negative
+  rank AUC 为 0.844444；same 距离 0.078434–0.453676，hard negative 距离
+  0.216172–0.514330，15 个 hard negative 有 11 个落进 same 范围，9 个 same 有 3 个落进
+  hard-negative 范围。报告 SHA256 为
+  `b9c72d6c21ef6e13d6b1fd133a840b1ed0a27fab30137f7784bd46d09feceaaa`，独立复跑逐字节一致；
+  `threshold=null`，generic KPR 继续只作 weak evidence，不能解决同队跳号。
+- 本检查点完整 direct suite 为 34 个 `track_atoms/test_*.py` 脚本、129 项声明检查；新增/
+  变更 Python 的 Ruff、`py_compile`、真实 evaluation 双跑与完整 checksum 对账均通过。
 
 ## Stop / Pivot Conditions
 

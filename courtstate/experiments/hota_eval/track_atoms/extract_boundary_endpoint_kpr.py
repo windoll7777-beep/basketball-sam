@@ -27,8 +27,15 @@ from extract_kpr_embeddings import shifted_keypoints  # noqa: E402
 
 
 FORBIDDEN_SAMPLE_KEYS = {
-    "label",
+    "case_id",
     "gold_eligible",
+    "hard_negative",
+    "identity_component_id",
+    "label",
+    "left_component_id",
+    "pair_id",
+    "provisional_metric_eligible",
+    "right_component_id",
     "detector_outcome",
     "detector_score",
     "primary_error",
@@ -184,9 +191,9 @@ def output_record(
     sample = metadata["sample"]
     visible = np.asarray(visibility, dtype=np.float32)
     mean_visibility = float(visible.mean()) if visible.size else 0.0
-    return {
+    record = {
         "sample_id": sample["sample_id"],
-        "tracklet_key": sample["tracklet_key"],
+        "source_tracklet_id": int(sample["source_tracklet_id"]),
         "frame_idx": int(sample["frame_idx"]),
         "embedding": np.asarray(embedding, dtype=np.float32).round(5).tolist(),
         "visibility_scores": visible.round(5).tolist(),
@@ -202,6 +209,13 @@ def output_record(
             float(metadata["sharpness"]),
         ),
     }
+    # Older boundary packages expose a non-identity raw-track key.  New
+    # component packages intentionally omit it and use a unique anonymous
+    # numeric handle per sample so GPU outputs cannot reveal membership.
+    tracklet_key = sample.get("tracklet_key")
+    if isinstance(tracklet_key, str) and tracklet_key:
+        record["tracklet_key"] = tracklet_key
+    return record
 
 
 def nvidia_smi_gate() -> str:

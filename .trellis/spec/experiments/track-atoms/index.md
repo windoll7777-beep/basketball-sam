@@ -463,6 +463,85 @@ Wrong:  exact anchor 标签有效 -> 将同侧 raw-track context 全部视为同
 Correct: 先用 final atom scope 拦截混合 sequence；没有 identity-pure hard negative 就不训练
 ```
 
+## CBA 同时组件时序难负样本合同
+
+### 1. Scope / Trigger
+
+- 保守 lineage replay 已得到 CBA provisional component，但既有时序 seed 没有足够的同队
+  identity-pure hard negative，需要在不追加人工题的前提下建立开发审计时触发。
+- 本合同只利用“同一帧不可能是同一人”的硬约束产生异人对；component 仍为单审结果，
+  所以输出不能直接训练，也不能产生生产距离阈值。
+
+### 2. Signatures
+
+```text
+build_simultaneous_component_benchmark.py
+  --competition CBA --game-id ID --component-result DIR --frames-dir DIR
+  --output DIR [--max-samples 8] [--max-frame-distance 24]
+  [--max-simultaneous-iou 0.10]
+
+evaluate_simultaneous_component_benchmark.py
+  --benchmark DIR --materialized-samples PATH --materialization-manifest PATH
+  --poses PATH --pose-manifest PATH --embeddings PATH --kpr-manifest PATH
+  --output PATH
+```
+
+### 3. Contracts
+
+- builder 固定要求 `competition=CBA`。same pair 只能取同一 reviewed component 的互不重叠
+  时间半段；different pair 必须来自同帧出现、稳定 observed team 相同、component 不同且
+  box IoU 不超过冻结阈值的两人。
+- 每侧必须有 4–8 个真实观察，不复制或 padding 帧；同时异人上下文只取 anchor 前后冻结
+  帧距内的同 component 观察。35 个 unknown 观察继续排除，不因缺样本强行归属。
+- 公开 `samples.jsonl`、`pose_tracks.jsonl`、`sequences.jsonl` 不得含 component、pair、label
+  或 hard-negative 字段；答案和 component membership 只留本地 `private_pairs.jsonl`。
+- 新匿名样本使用每 sample 唯一的数值 `source_tracklet_id` 供 pose 对账，不公开可分组的
+  `tracklet_key`。KPR runner 必须兼容该合同，输出仍只保留匿名 handle；不得为兼容旧脚本
+  把 component key 上传 GPU。
+- 远端从 CBA 原视频重新物化 JPEG 时，materialization manifest 必须绑定原公开 samples、
+  原视频、rebound samples 和全部帧 SHA；pose/KPR manifest 再依次绑定 rebound samples、
+  pose tracks、pose 输出和 embedding 输出。GPU Gate 失败时禁止 CPU fallback。
+- evaluator 在打开私有 pair 前必须验证上述完整 checksum 链、样本/姿态/embedding 覆盖和
+  匿名字段隔离。无论分布是否分离，单审审计都固定 `proposed_threshold=null`、Gold/训练/
+  生产关闭；只能决定通用 KPR 是否仍值得作为 weak evidence。
+
+### 4. Validation & Error Matrix
+
+- 非 CBA、component 结果 checksum 或观察守恒不符 -> 拒绝构建。
+- 同队状态不稳定、同帧 box 重叠超过阈值、任一侧少于 4 帧 -> 不生成 different pair；
+  若一个 hard negative 都没有则整个构建失败，不用弱标签凑数。
+- 公开账本含 component/label/pair 字段，或匿名 pose handle 在同帧冲突 -> 拒绝 GPU 输入。
+- materialization 改变 bbox/frame/game/匿名 handle，或任一 pose/KPR checksum、coverage、
+  CPU fallback flag 不符 -> 拒绝评估。
+- pair 的 same 两端不是同 component，或 different 两端是同 component/没有同时出现证据 ->
+  拒绝，不按 embedding 分数修改私有标签。
+- embedding 覆盖不完整、prompt 缺失或泄漏私有字段 -> 失败关闭，不输出半套指标。
+
+### 5. Good / Base / Bad Cases
+
+- Good：15 个 CBA component 中 9 个可形成 disjoint same pair，另有 15 对同队 component
+  在同帧空间分离；237 个匿名 sample、48 个 sequence 全部 GPU 可评，35 unknown 保持排除。
+- Base：通用 KPR AUC 高于随机但 same/different 分布重叠 -> 如实报告混淆数、threshold null，
+  将这些 pair 保留为以后篮球时序 encoder 的冻结开发基准，而不是当前训练集。
+- Bad：把“同队且外观相似”直接当异人，却没有同帧互斥硬约束。
+- Bad：为了让旧 KPR runner 跑通，把 component ID 写回公开 tracklet key，造成身份分组泄漏。
+
+### 6. Tests Required
+
+- builder 覆盖 same halves、同帧同队空间分离 hard negative、重叠 box 排除、component
+  checksum tamper、非 CBA Gate、公开字段 leak scan 和匿名 pose handle 唯一性。
+- KPR runner 覆盖没有 `tracklet_key` 的匿名 sample，断言输出保留数值 handle 且不添加
+  component/grouping key；既有 raw-track sample 兼容路径继续通过。
+- evaluator 覆盖完整 checksum 链、provisional 完全分离仍 threshold null、embedding tamper、
+  非 CBA、私有字段泄漏和重复运行逐字节一致。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong: 同队外观相似 -> 自动标 different 并立即训练；或上传 component ID 让 GPU runner 分组
+Correct: 只用同帧互斥 + 空间分离生成私有难负对；匿名 GPU 提特征，本地对账且 threshold=null
+```
+
 ## 整体污染与相邻同人冲突的失败关闭合同
 
 ### 1. Scope / Trigger
@@ -791,6 +870,13 @@ review。跨比赛现统一为精确 endpoint anchor：42 条 case 的 AUC 为 0
 迁移到 Window 2 为 5 TP / 2 FP / 0 FN。不同人没有漏掉也不能掩盖同人误切风险，因此不
 产生生产阈值，standalone generic KPR 继续只作为篮球专用时序身份模型的 weak evidence。
 
+CBA3 又利用同帧互斥硬约束建立 15 对同队空间分离 hard negative，并从 9 个有足够观察的
+component 建立 disjoint same pair；共 24 对、237 个匿名 sample、48 个 sequence，35 个
+unknown 观察继续排除。bb198 以单 CPU 核低优先级从冻结 CBA 原视频物化 108 帧，GPU pose、
+KPR 与 target prompt 均覆盖 237/237，无 CPU fallback。质量加权时序 KPR 的 AUC 为
+0.844444：15 个 hard negative 中 11 个不高于 same 最大距离，9 个 same 中 3 个不低于
+hard-negative 最小距离，分布明显重叠；`threshold=null`，通用 KPR 仍只能作为 weak evidence。
+
 ## 晋升条件
 
 迁入 `consumers/` 或改变默认 tracking 前至少满足：
@@ -860,4 +946,8 @@ review。跨比赛现统一为精确 endpoint anchor：42 条 case 的 AUC 为 0
   单独 checksum 绑定原视频；跨比赛合并必须使用相同的精确 endpoint anchor 口径，未经
   final atom scope 验证的 raw-track 多帧池不得参与比较，任一泛化 Gate 失败都保持
   threshold null；
+- CBA simultaneous-component benchmark 的 different pair 必须有同帧互斥、稳定同队和
+  空间分离三重证据；公开 GPU ledger 使用每 sample 匿名 handle，不得上传 component key。
+  evaluator 必须对账 materialization -> pose -> KPR 完整链，单审结果无论 AUC 都保持
+  Gold/训练/生产关闭和 threshold null；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。

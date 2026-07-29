@@ -79,6 +79,25 @@ def test_crop_prompts_and_output_contract() -> None:
         assert "label" not in record
 
 
+def test_anonymous_sample_does_not_require_tracklet_key() -> None:
+    row = sample("x" * 64)
+    del row["tracklet_key"]
+    validated = validate_samples([row])
+    record = output_record(
+        {
+            "sample": validated[0],
+            "pose_quality": 0.5,
+            "target_prompt_available": True,
+            "negative_prompts": 0,
+            "sharpness": 100.0,
+        },
+        np.asarray([1.0, 0.0], dtype=np.float32),
+        np.asarray([1.0], dtype=np.float32),
+    )
+    assert record["source_tracklet_id"] == 7
+    assert "tracklet_key" not in record
+
+
 def test_quality_score_rewards_better_evidence() -> None:
     weak = frozen_quality_score(0.8, 0.2, 0.2, 10.0)
     strong = frozen_quality_score(0.9, 0.9, 0.9, 300.0)
@@ -107,6 +126,7 @@ def test_nvidia_smi_gate_fails_closed() -> None:
 if __name__ == "__main__":
     test_private_fields_are_rejected()
     test_crop_prompts_and_output_contract()
+    test_anonymous_sample_does_not_require_tracklet_key()
     test_quality_score_rewards_better_evidence()
     test_nvidia_smi_gate_fails_closed()
-    print("OK: 4 boundary endpoint KPR tests passed")
+    print("OK: 5 boundary endpoint KPR tests passed")
