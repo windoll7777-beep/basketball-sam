@@ -315,10 +315,13 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
     sources = config.get("sources")
     if (
         config.get("schema_version") != 1
+        or config.get("competition") != "CBA"
         or not isinstance(sources, list)
         or not sources
     ):
-        raise ValueError("config must contain schema_version=1 and non-empty sources")
+        raise ValueError(
+            "config must contain schema_version=1, competition=CBA, and non-empty sources"
+        )
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
 
@@ -567,6 +570,7 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
     write_jsonl(exclusions_output, private_exclusions)
     manifest = {
         "advisory_only": True,
+        "competition": "CBA",
         "dataset_mode": "cross_game_temporal_identity_benchmark_seed",
         "gold_eligible": False,
         "inputs": {

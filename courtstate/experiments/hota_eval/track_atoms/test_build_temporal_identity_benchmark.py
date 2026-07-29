@@ -121,7 +121,10 @@ def case(
 
 
 def write_config(path: Path, sources: list[dict]) -> None:
-    write_json(path, {"schema_version": 1, "sources": sources})
+    write_json(
+        path,
+        {"competition": "CBA", "schema_version": 1, "sources": sources},
+    )
 
 
 def test_builds_label_isolated_cross_game_seed(root: Path) -> None:
@@ -173,6 +176,7 @@ def test_builds_label_isolated_cross_game_seed(root: Path) -> None:
         "different_identity": 1,
         "same_identity": 2,
     }
+    assert manifest["competition"] == "CBA"
     assert manifest["training_allowed"] is False
     public_text = (root / "output" / "samples.jsonl").read_text() + (
         root / "output" / "sequences.jsonl"
@@ -292,6 +296,33 @@ def test_cli_entrypoint(root: Path) -> None:
     assert (output / "manifest.json").is_file()
 
 
+def test_non_cba_config_fails_closed(root: Path) -> None:
+    cases = [case("same", "same_identity", "x", eligible_key="gold_eligible")]
+    package, evaluation = make_source(root, "source", cases, provisional=False)
+    config = root / "config.json"
+    write_json(
+        config,
+        {
+            "competition": "FIBA",
+            "schema_version": 1,
+            "sources": [
+                {
+                    "evaluation": str(evaluation),
+                    "game_id": "non-cba-game",
+                    "package": str(package),
+                    "split": "development_audit",
+                }
+            ],
+        },
+    )
+    try:
+        build_benchmark(config, root / "output")
+    except ValueError as error:
+        assert "competition=CBA" in str(error)
+    else:
+        raise AssertionError("non-CBA temporal benchmark was accepted")
+
+
 def test_identity_atom_scope_excludes_mixed_sequence(root: Path) -> None:
     cases = [case("mixed", "different_identity", "mix", eligible_key="gold_eligible")]
     package, evaluation = make_source(root, "source", cases, provisional=False)
@@ -394,12 +425,13 @@ def main_test() -> None:
         test_excludes_uncertain_and_short_sequences,
         test_rejects_duplicate_game_and_checksum_tamper,
         test_cli_entrypoint,
+        test_non_cba_config_fails_closed,
         test_identity_atom_scope_excludes_mixed_sequence,
     )
     for test in tests:
         with tempfile.TemporaryDirectory() as tmp:
             test(Path(tmp))
-    print("OK: 5 temporal identity benchmark tests passed")
+    print("OK: 6 temporal identity benchmark tests passed")
 
 
 if __name__ == "__main__":

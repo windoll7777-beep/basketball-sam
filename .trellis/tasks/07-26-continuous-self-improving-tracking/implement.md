@@ -689,6 +689,16 @@
   `threshold=null`，generic KPR 继续只作 weak evidence，不能解决同队跳号。
 - 本检查点完整 direct suite 为 34 个 `track_atoms/test_*.py` 脚本、129 项声明检查；新增/
   变更 Python 的 Ruff、`py_compile`、真实 evaluation 双跑与完整 checksum 对账均通过。
+- 跨比赛时序 seed 已升级为 CBA-only v2：config 顶层强制 `schema_version=1`、
+  `competition=CBA` 与非空 sources，非 CBA 在读取 source 前失败关闭；正式 manifest
+  SHA256 为 `e19646707120b45bf5cbb321d8ab3ceadcdff8dccb0fce7616b89567937b88d7`。
+  v2 仍只有 2 场 development-audit：19 pairs（17 same / 2 different）、220 samples、
+  38 sequences、0 个通过 atom/长度 Gate 的 hard negative；Gold/training/production 全部
+  保持关闭。本检查点不实现或启动训练，精确训练就绪 Gate 与后续步骤已写入
+  `research/2026-07-30-cba-temporal-training-handoff.md`，供下一平台 agent 直接接手。
+  CBA-only v2 独立复建与正式目录逐字节一致；完整 direct suite 为 34 个脚本、130 项
+  声明检查，Ruff、`py_compile`、Trellis task validate 与 `git diff --check` 全部通过。
+  本轮没有远端任务、CPU fallback 或 EasyTier 操作。
 
 ## Stop / Pivot Conditions
 

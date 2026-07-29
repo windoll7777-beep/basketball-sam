@@ -405,9 +405,11 @@ Correct: 两场都只比较精确 endpoint anchor；即使 different 零漏检�
 build_temporal_identity_benchmark.py --config PATH --output DIR
 ```
 
-config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与 KPR evaluation；同一
-`game_id` 只能出现一次。boundary-context source 若未显式声明已经验证 sequence purity，
-还必须提供 `sequence_scope.report` 与 `sequence_scope.rows` 的 final identity-atom 账本。
+config 顶层必须显式给出 `schema_version=1`、`competition=CBA` 与非空 `sources`；非 CBA
+输入在读取 source 前失败关闭。每个 source 必须显式给出 `game_id`、`split`、源 package
+与 KPR evaluation；同一 `game_id` 只能出现一次。boundary-context source 若未显式声明
+已经验证 sequence purity，还必须提供 `sequence_scope.report` 与 `sequence_scope.rows` 的
+final identity-atom 账本。
 
 ### 3. Contracts
 
@@ -439,6 +441,7 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
 - eligible case 缺少唯一 evaluation row 或 KPR distance -> 拒绝，不静默写 null。
 - 公开 ledger 出现 label/eligibility/component/pair/review 字段 -> 拒绝。
 - 同一 game 重复、非 Gold source 请求 train/tune/test、任一安全标志打开 -> 拒绝。
+- 顶层 competition 缺失或不是精确的 `CBA` -> 拒绝，禁止把其他联赛素材混入 seed。
 - 输出目录已存在 -> 拒绝覆盖，保证旧 benchmark 可追溯。
 
 ### 5. Good / Base / Bad Cases
@@ -454,7 +457,7 @@ config 的每个 source 必须显式给出 `game_id`、`split`、源 package 与
 
 - 覆盖两场确定性构建、公开字段隔离、hard-negative overlap、uncertain/短序列 exclusion、
   跨 atom sequence 排除、scope checksum/安全标志失败、duplicate-game、checksum tamper、
-  CLI 和独立双构建逐字节一致。
+  非 CBA config 失败关闭、CLI 和独立双构建逐字节一致。
 
 ### 7. Wrong vs Correct
 
