@@ -1,5 +1,9 @@
 # bb198 GPU 驱动错配与 endpoint 审计输入
 
+> 2026-07-29 更新：本文保留的是重启前的阻塞证据。用户批准受控维护窗口后，bb198 已
+> 重启并恢复 GPU；endpoint KPR 审计也已完成。最终证据和负结果见
+> `2026-07-29-bb198-gpu-recovery-and-endpoint-kpr-result.md`。
+
 ## 当前完成态
 
 本地已经冻结 GPU endpoint feature audit 的全部输入；远端计算尚未开始。SSH 到 bb198

@@ -330,6 +330,27 @@
   `0:60` 单独贡献 5 个连续 FP，说明当前规则把同一球员在遮挡/光照/框串扰中的属性
   抖动反复当成换人。gap/continuous 颜色规则停止扩张，等待 GPU temporal endpoint
   feature 审计或改用完整轨迹完整性 Gold，不在 Window 4 回调阈值。
+- 用户批准维护窗口后已对 bb198 做一次受控整机重启，未重启或修改 EasyTier。boot ID
+  从 `46425436-ba98-4a7f-aea4-b6f95c19d8c7` 更新为
+  `361fd9db-f236-42e7-ba23-c4b12cf15150`；NVIDIA 内核模块和 NVML 现均为
+  `580.173.02`，`nvidia-smi` 与最小 CUDA tensor 均通过。原有 18 个容器全部恢复且无
+  unhealthy，SSH、RustDesk 正常，IP 保持 `192.168.22.198`；重启前的 GPU
+  driver/library mismatch 已闭环，不是 GPU 硬件故障。
+- endpoint GPU 审计已在 bb198 的 `/home/d0ng/bb_venv` 完成：GPU 0、batch 8、CPU
+  threads 2，并以 `taskset -c 0-2`/nice 10 限制 CPU。YOLO pose 覆盖 85/85 唯一帧、
+  122/122 框，KPR 写出 122/122 embedding，target prompt 覆盖 122/122；没有安装新依赖、
+  没有 CPU fallback。PyTorch 2.6+ 的 trusted-checkpoint 加载兼容只使用进程级
+  `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`，且运行前已核对 KPR 权重 SHA256。
+- 无标签 GPU 输出回传本地后才与私有 ledger 对账。KPR endpoint 距离在 21 个可评案例
+  上的 rank AUC 为 0.725：5 个 different 的距离范围 0.134876–0.512907，16 个 same
+  的范围 0.082473–0.292828；两个 different FN 分别为 0.134876、0.141956，与 same
+  明显重叠，不能满足冻结的完全分离 Gate。报告状态为
+  `development_signal_insufficient`，不产生 Window 4 threshold，不运行后续 SAM 或
+  自训练，也不改变生产身份。
+- 当前下一步从“继续换 endpoint 特征”转为建立 raw-track 全量完整性 Gold：除了 detector
+  candidates，还要抽审/覆盖 non-candidate 边界，先得到真实漏检率、within-track drift
+  recall 和错误首次发生层。只有这些 Gold 足以支撑训练/校准后，才进入篮球多帧时序身份
+  模型；现阶段不能用伪标签放大未知错误。
 
 ## Stop / Pivot Conditions
 

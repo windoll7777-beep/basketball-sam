@@ -43,6 +43,12 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
 14 个已复核 gap 上为 2 TP / 0 FP / 3 FN / 9 TN，已知正例 recall 40%，但未复核的
 21 个 gap 仍可能含漏报，因此不得外推整窗完整 recall。两者都不能晋升或自动切轨。
 
+Window 2 endpoint KPR GPU 审计已完成：122/122 sample 有 embedding 和 target prompt，
+无 feature unavailable；21 个 eligible case 的 rank AUC 为 0.725，但 5 个 different
+距离范围 0.134876–0.512907，16 个 same 距离范围 0.082473–0.292828，存在实质重叠，
+没有通过预先冻结的完全分离 Gate。不得为本窗口事后调阈值，不产生 Window 4 threshold，
+不运行此分支的 SAM/自训练；下一步必须通过包含 non-candidate 的完整性 Gold 测真实召回。
+
 ## 晋升条件
 
 迁入 `consumers/` 或改变默认 tracking 前至少满足：
@@ -67,6 +73,8 @@ TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 T
 - KPR 只在本地与私有 ledger 对账；window 2 允许提出一个待冻结阈值的前提是 5 个
   confirmed different 与 16 个 same 完全分离、无特征缺失且 endpoint prompt 全覆盖，
   随后只能去 window 4 盲测；
+- 若 endpoint KPR 未满足上述前提，报告必须输出重叠分布、`threshold=null` 和明确的停止
+  决策；不得在同一开发窗口继续调参、将 AUC 信号冒充可用关联规则，或启动 SAM/自训练；
 - 新 held-out 窗口必须在 detector/review 之前仅按冻结 observation geometry、observed
   team、gap 和 track churn 确定；selection report 明确 `labels_used=false` 并绑定输入；
 - held-out 盲审直接消费冻结 detector report 时必须显式启用 candidate-only，并拒绝缺少
