@@ -515,6 +515,20 @@
   12 段 whole-segment purity 包 binding 为
   `feaa84b9d1f249746dad8321c5bdf4acc83b6f7010853e0274a934907ae04abe`，公开字段 leak scan
   与重复构建均通过；中点不是 identity boundary，当前等待 owner 复验后再递归定位。
+- CBA3 首轮二分 child 的 owner 导出 SHA256 为
+  `b3c9c9d0593e3f3d2a4008036558780e49cd799d68fa818815148b3d2c117575`，12/12 题、顺序与
+  binding 全部通过：5 pure、7 impure、0 uncertain，可判 child provisional purity 为
+  41.67%。正式 audit SHA256 为
+  `825adad853ffe50278235bac5c193c3ce22c0bd6ab5baf1d776ffb2684a35b7d`，双导入逐字节一致；
+  purity Gate 仍失败，中点仍不能升级为身份边界。
+- 第二轮只对上述 7 条 impure child 做无损二分，产生 14 条更短 child、269 个观察，
+  `dropped_observations=0`、无 unresolved short；已确认的 5 条 pure 只保留 provenance，
+  不重复审。二分 manifest SHA256 为
+  `e7cb0351b68977eb4810d59c63c72b02d1866bb6fb4a1bc3475f2e0e7fccd19e`，tracklets SHA256
+  为 `35210e0b85d8414533db6c61f256d39a998971678c8aa8ff908d4c4db28ac327`。14 题复验包覆盖
+  全部 269 个观察，binding 为
+  `16676019bf229b19424b9be3d9b205d62e39cdec6ecb7adb70fcd1ebe8656d7b`；二分和复验包均
+  独立双跑逐字节一致，下一步等待 owner 只复核这 14 条。
 - 本轮完整 direct suite 为 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、
   `py_compile`、Trellis task validate、`git diff --check` 与最终真实 artifact 双跑均通过。
 

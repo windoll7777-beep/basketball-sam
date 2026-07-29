@@ -110,5 +110,41 @@ provenance，产生 6 个匿名、identity-ineligible root。480 个观察无损
 逐字节一致，公开字段 leak scan 通过。机械中点不算 boundary；等待 owner 判断 12 个 child
 是否各自 pure，impure child 再递归二分，uncertain 继续保持 unknown。
 
+## 首轮 child 回收与第二轮无损二分
+
+owner 导出 SHA256 为
+`b3c9c9d0593e3f3d2a4008036558780e49cd799d68fa818815148b3d2c117575`，12/12 题、顺序
+1–12、review ID 全集和 binding 均通过校验；总复核时长 344 秒：
+
+- 5 `pure_track`；
+- 7 `impure_track`；
+- 0 `uncertain`；
+- 12 条可判 child provisional purity 为 41.67%；
+- 正式 integrity audit SHA256：
+  `825adad853ffe50278235bac5c193c3ce22c0bd6ab5baf1d776ffb2684a35b7d`；
+- audit manifest SHA256：
+  `b89d33efd06b20af36da7ba1da82ab3148d6daf8d23cff73457405e2a4af9f2a`；
+- 主导入与独立重复导入逐字节一致。
+
+因此首轮中点没有直接成为 identity boundary，purity Gate 仍未通过。第二轮只读取该正式
+audit 中 7 条 `impure_track`，不重复拆分或复核 5 条 pure child，也没有 uncertain child
+被误送入定位队列。7 条 parent 共 269 个观察无损拆为 14 条 child：
+
+- child observations：269；
+- dropped observations：0；
+- unresolved short impure：0；
+- 二分 manifest SHA256：
+  `e7cb0351b68977eb4810d59c63c72b02d1866bb6fb4a1bc3475f2e0e7fccd19e`；
+- child tracklets SHA256：
+  `35210e0b85d8414533db6c61f256d39a998971678c8aa8ff908d4c4db28ac327`；
+- 主跑与独立重复跑逐字节一致。
+
+14 条 child 的 whole-segment purity 包覆盖全部 269 个观察，无短轨排除；binding 为
+`16676019bf229b19424b9be3d9b205d62e39cdec6ecb7adb70fcd1ebe8656d7b`，manifest SHA256
+`2008edb70be166c30600e80adb052efc58b4a3a9779ee0f43263b51f464d1395`，evidence tree
+SHA256 `9357d31cf55848249aede3a96d624aa38adf509594e79b03713f9df8da80e1fb`。主包与顺序生成的
+重复包整目录逐字节一致。下一步只复核这 14 条；pure 停止递归，impure 继续二分，uncertain
+保持 unknown。即使 sibling child 都 pure，仍需另行复核 join，不能把机械中点自动当换人。
+
 提交前完整执行 22 个 `track_atoms/test_*.py` 脚本、79 项检查；Ruff、`py_compile`、
 Trellis task validate、`git diff --check` 和最终真实 artifact 双跑全部通过。
