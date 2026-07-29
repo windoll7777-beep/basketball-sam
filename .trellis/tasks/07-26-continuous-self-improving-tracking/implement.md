@@ -452,6 +452,18 @@
   SHA256 参与 package binding，旧 v1 自动 supersede；慢速 v2 binding 为
   `a137e286a515045f3fb7670ad441041638941cc2cd534681d608095e8fc9dea5`，独立重复构建
   逐字节一致且公开页 leak scan 通过。
+- 慢速 v2 冲突裁决已导入，提交 SHA256 为
+  `7909f64ad30e5f8e2e786a2ab914b59c1221187ba961a999b01dbda83742ce1d`；f846–850 仍明确
+  为 impure，证明问题不是旧页面播放过快。由于该段 4 个相邻对又全部为 same，当前证据
+  无法给出可信单帧切点，停止重复二分和重复人工题，归类为
+  `unresolved_distributed_identity_drift`。
+- 失败关闭审计已把 f846–850 的 5 个原观察全部保留，但活动 `track_atom_id` 与
+  `tracklet_key` 清空，统一输出 `unknown_transition`、`identity_eligible=false`、
+  `training_allowed=false`，`dropped_observations=0`、detector recall 为 null。审计绑定
+  慢速 whole-track audit、完整相邻对 audit 和源 tracklets，独立重复构建逐字节一致。
+- 新冲突规则覆盖 distributed unresolved、confirmed-different localizable、uncertain
+  boundary 和相邻覆盖缺失 fail-closed 四类合成回归；本轮提交前完整 direct suite 为
+  20 个测试脚本、70 项检查，Ruff、`py_compile`、task validate 与 diff check 均通过。
 
 ## Stop / Pivot Conditions
 

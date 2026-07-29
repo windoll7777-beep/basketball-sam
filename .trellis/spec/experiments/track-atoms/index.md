@@ -142,6 +142,70 @@ Wrong:  child-left=pure + child-right=pure -> 自动合并，并把 f844 分给�
 Correct: 复核 child join；f844 归属不清则保留 unknown，再单独复核 f843 -> f845 bridge
 ```
 
+## 整体污染与相邻同人冲突的失败关闭合同
+
+### 1. Scope / Trigger
+
+- whole-track 慢速复核仍为 `impure_track`，且该段 N 个观察已经有完整 N-1 相邻对复核，
+  但全部相邻对均为 `same_identity` 时触发。
+- 这表示现有观察粒度无法给出可信的单一切点，可能是渐进漂移、连续框串扰或目标归属
+  缓慢变化；不得继续机械二分直到人为制造一个边界。
+
+### 2. Signatures
+
+```text
+resolve_impure_track_review_conflicts.py
+  --tracklets PATH
+  --purity-audit PATH
+  --adjacent-audit PATH
+  --output PATH
+```
+
+### 3. Contracts
+
+- purity audit 必须是 `provisional_single_review=true`、`training_allowed=false`，并通过其
+  review package manifest checksum 绑定输入 tracklets。
+- adjacent audit 必须使用 `impure_track_adjacent_boundary_localization`，每个事件来自
+  `source_detector=exhaustive_adjacent`，并精确覆盖该段有序观察的 N-1 对。
+- whole impure + 全部 adjacent same 输出
+  `status=unresolved_distributed_identity_drift` 和
+  `reason=whole_impure_all_adjacent_pairs_same`。
+- 原观察一行不少地写入 unresolved 输出，但活动 `track_atom_id` / `tracklet_key` 必须为
+  null，`identity_assignment_status=unknown_transition`、`identity_eligible=false`、
+  `training_allowed=false`；detector recall 继续为 null。
+
+### 4. Validation & Error Matrix
+
+- 任一 audit 不是 provisional 或允许训练 -> 拒绝构建。
+- audit 绑定的 review package checksum 无效或 tracklets checksum 不同 -> 拒绝构建。
+- purity track 不存在、观察数不符、review ID 重复 -> 拒绝构建。
+- adjacent case 不是 exhaustive adjacent、label 非法、anchor 逆序 -> 拒绝构建。
+- 实际相邻对不等于按输入观察顺序推导的完整 N-1 对 -> 拒绝构建，不把缺失项当 same。
+
+### 5. Good / Base / Bad Cases
+
+- Good：5 个观察 whole impure，4 个相邻对全 same -> 5 个观察全部保留为 unknown。
+- Base：whole impure 且至少一对 `different_identity` -> 标为 boundary-localizable，交回
+  已有切分流程，不进入 distributed conflict 输出。
+- Base：没有 different 但存在 uncertain -> 标为 boundary-uncertain，继续断开。
+- Bad：以相邻 same 的传递闭包覆盖 whole impure 结论，直接晋升为 pure atom。
+- Bad：随意选择中点切开并把左右片段当成已确认身份一致。
+
+### 6. Tests Required
+
+- 覆盖 whole impure + N-1 all-same，断言零丢观察、活动 atom key 为 null、训练关闭、
+  重复构建逐字节一致。
+- 覆盖存在 confirmed-different 的 localizable 分支和存在 uncertain 的 boundary-uncertain
+  分支，断言二者都不输出 distributed-conflict unresolved observation。
+- 删除任一相邻对，断言 coverage mismatch 并失败关闭。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  whole=impure, adjacent=[same,same,same,same] -> 按传递性标成 pure
+Correct: 证据相互冲突且无可信切点 -> 五个观测保留，但整段 identity=unknown、禁止训练
+```
+
 ## 当前证据范围
 
 gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两侧稳定窗口和遮挡
