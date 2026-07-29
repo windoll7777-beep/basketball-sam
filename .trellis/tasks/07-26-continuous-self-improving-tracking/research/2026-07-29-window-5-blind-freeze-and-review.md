@@ -60,5 +60,35 @@ gold0-cba-test1-w5-f619-739/track-integrity-review-v1/
   track/frame、team、score、candidate 或 detector 字段；
 - 页面默认 1 帧/秒，提供暂停、逐帧与拖动。
 
-当前停在 owner whole-track 复核之前；不打开 Window 5 指标，不改 detector 阈值，不启动
-自训练。impure 结果仍必须进入独立边界定位，uncertain 继续保持 unknown。
+## Owner 回收与 detector 覆盖
+
+owner 导出：
+
+- 文件 SHA256：
+  `383692d6a5926a2c86d054333b1ae5bda9f13d3a0e98c6b9d4799da6afe2f1b8`；
+- 16/16 题、review order 1–16、binding 全部校验通过；
+- 14 `pure_track`、0 `impure_track`、2 `uncertain`；
+- 正式 integrity audit SHA256：
+  `2bfd12de20b2256a454ba9cb824268c2f39d7ce444a5373de25104f571dfe889`；
+- 主导入与独立重复导入整目录逐字节一致。
+
+两条 uncertain 分别为 46 observations / 1 gap 与 19 observations / 4 gaps。视觉抽查显示：
+第一条在断帧前后存在相似白衣目标，现有框无法唯一证明连接；第二条多次由同一绿框同时
+覆盖前景黑衣与后方白衣。两者都不重复逼审、不生成推断性 owner quality note，继续
+保持 unknown。
+
+新的整轨/候选覆盖审计验证了同一冻结 tracklets 与完整 checksum 链：
+
+- 8 个 continuous candidate；
+- 7 个落在 `pure_track`，记为 provisional false positive；
+- 1 个落在 `uncertain`，排除；
+- 0 candidate 落在 impure track，因为本窗没有 owner-observed impure track；
+- `candidate_precision=null`、`detector_boundary_recall=null`；
+- coverage report SHA256：
+  `4abffabb9436d22b62609bbeabb06fe05d51095a38cd3abfae35004be272dcbe`；
+- coverage manifest SHA256：
+  `6a19421b412580d360b3857ccd9b42d2878e079acdb5ff8a59f18134c75b67db`；
+- 独立双跑整目录逐字节一致。
+
+Window 5 不改 detector 阈值、不进入生产或训练。下一步应转向不同比赛/转播条件的 held-out
+窗口，而不是继续消耗同一场剩余低信息帧。

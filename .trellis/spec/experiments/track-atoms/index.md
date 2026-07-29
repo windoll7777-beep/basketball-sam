@@ -206,6 +206,70 @@ Wrong:  whole=impure, adjacent=[same,same,same,same] -> 按传递性标成 pure
 Correct: 证据相互冲突且无可信切点 -> 五个观测保留，但整段 identity=unknown、禁止训练
 ```
 
+## 整轨完整性与 detector 覆盖审计合同
+
+### 1. Scope / Trigger
+
+- whole-track 完整性结果已通过 package、题目全集、evidence tree 与提交 binding 校验后，
+  需要和同一冻结 tracklets 上的 gap/continuous prediction 对账时触发。
+- 该审计只回答候选落在哪类整轨上，不把整轨粒度结论冒充精确边界 Gold。
+
+### 2. Signatures
+
+```text
+evaluate_track_integrity_detector_coverage.py
+  --integrity-result PATH
+  --gap-predictions PATH
+  --continuous-predictions PATH
+  --output PATH
+```
+
+### 3. Contracts
+
+- `pure_track` 上的任一 boundary candidate 输出
+  `outcome=provisional_false_positive`；整段已确认不换人，因此候选边界不成立。
+- `impure_track` 上的 candidate 只输出 `requires_boundary_localization`；它可能没有命中
+  实际变化点，不能直接算 TP。
+- `uncertain` 与未进入整轨复核的 raw track 分别输出 `excluded_uncertain_track` 与
+  `excluded_unreviewed_track`，不得进入指标分母。
+- 输出必须保持 `candidate_precision=null`、`detector_boundary_recall=null`；只允许报告
+  impure raw track 是否至少有候选的 track-level coverage，并列出无候选 impure keys。
+- 审计固定 `advisory_only=true`、`gold_eligible=false`、
+  `production_change_allowed=false`、`training_allowed=false`。
+
+### 4. Validation & Error Matrix
+
+- integrity result 的 manifest、submitted decisions 或 audit checksum 不匹配 -> 拒绝。
+- integrity audit 不是 provisional single review，或允许 Gold/生产/训练 -> 拒绝。
+- audit 的 track key 重复、label 非法、summary 计数与 tracks 不一致 -> 拒绝。
+- audit 内 package manifest/decisions checksum 与归档链不一致 -> 拒绝。
+- gap 与 continuous 的 tracklets checksum 彼此不同，或不同于 integrity package -> 拒绝。
+- prediction summary candidate 数量不等于事件数组，或 continuous candidate 缺 marker ->
+  拒绝，不静默跳过。
+
+### 5. Good / Base / Bad Cases
+
+- Good：pure track 上 7 个 candidate -> 7 个 provisional FP，precision/recall 仍为 null。
+- Base：impure track 上存在 candidate -> 记为待定位；完成独立边界复核前不算 TP。
+- Base：impure track 无 candidate -> 显式列入 unresolved impure track。
+- Bad：看到 impure track 上有任意候选，就把该候选当 TP 并报告 boundary recall。
+- Bad：把 uncertain track 当 pure，借此扩大 FP 分母或训练样本。
+
+### 6. Tests Required
+
+- 覆盖 pure/impure/uncertain/unreviewed 四种 candidate outcome，断言 boundary precision
+  与 recall 都为 null，impure track coverage 只在 impure 分母非零时定义。
+- 相同输入独立构建两次，manifest 与 coverage report 必须逐字节一致。
+- 覆盖 prediction tracklets checksum 不同、integrity artifact 被修改、summary 与 tracks
+  不一致三类 fail-closed 分支。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  whole-track=impure + detector has candidate -> candidate TP / boundary recall +1
+Correct: 只标 requires_boundary_localization；边界独立复核前 precision/recall 均为 null
+```
+
 ## 当前证据范围
 
 gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两侧稳定窗口和遮挡
@@ -214,8 +278,9 @@ gap detector 只审计 raw track 的恢复缺口；连续 detector 以边界两�
 
 gap 与 continuous v1 参数在 window 2 后冻结，后续窗口必须按先冻结盲选区间、再盲跑
 detector、最后打开独立人工 Gold 的顺序执行。window 4 已完成该顺序；window 5 已冻结
-并得到无标签 prediction，但人工 Gold 尚未回收，因此仍不得报告 window 5 precision、
-recall 或回调阈值。
+并回收 whole-track 单审：14 pure、0 impure、2 uncertain。8 个 continuous candidate 中
+7 个落在 pure track、1 个落在 uncertain track，因此只确认 7 个 provisional FP；没有
+正例且 uncertain 不可强判，window 5 precision/recall 仍为 null，也不得回调阈值。
 
 最终裁决修正了早期乐观结论：continuous detector 的 window 2 候选审计为 0 个已确认
 TP、7 FP、1 uncertain；uncertain 只能触发安全切分，不能算模型 TP。gap detector 在

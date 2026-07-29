@@ -477,6 +477,19 @@
   Gold 包覆盖 17 条 raw track 中 16 条至少双观察轨迹，1 条单帧轨迹保持 unknown；binding
   为 `b40e4427cf94d760e81519ef2edd3b5236eaebef7299a3a1291d4cd24d7bec47`，双构建整目录一致、
   公开字段 leak scan 通过，当前等待 owner 复核，尚无 Window 5 指标或训练资格。
+- Window 5 owner 导出 SHA256 为
+  `383692d6a5926a2c86d054333b1ae5bda9f13d3a0e98c6b9d4799da6afe2f1b8`，16/16 题、顺序与
+  binding 全部校验通过：14 `pure_track`、0 `impure_track`、2 `uncertain`。正式 audit
+  SHA256 为 `2bfd12de20b2256a454ba9cb824268c2f39d7ce444a5373de25104f571dfe889`，独立导入逐字节
+  一致；eligible 轨迹 provisional purity 为 100%，但本窗没有 observed impure 正例，
+  detector boundary recall 仍为 null，不能据此晋升或训练。
+- 新增 whole-track/detector coverage 审计，严格区分整轨与边界粒度：8 个 continuous
+  candidate 中 7 个落在 pure track，记为 provisional false positive；1 个落在 uncertain
+  track，排除而不强判。candidate precision 与 boundary recall 均为 null；报告 SHA256
+  `4abffabb9436d22b62609bbeabb06fe05d51095a38cd3abfae35004be272dcbe`，manifest SHA256
+  `6a19421b412580d360b3857ccd9b42d2878e079acdb5ff8a59f18134c75b67db`，双跑逐字节一致。
+  两条 uncertain 的视觉抽查分别显示断帧前后白衣目标难以唯一对应、以及绿框长期同时罩住
+  前景黑衣与后方白衣并多次断开；不追加推断性 owner note，不重复逼审，继续保持 unknown。
 
 ## Stop / Pivot Conditions
 
