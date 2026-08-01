@@ -35,6 +35,25 @@ FAMILY_LABELS = {
 }
 
 
+def _box_iou(left: list[int], right: list[int]) -> float:
+    inter_w = max(0, min(left[2], right[2]) - max(left[0], right[0]))
+    inter_h = max(0, min(left[3], right[3]) - max(left[1], right[1]))
+    inter = inter_w * inter_h
+    area = (left[2] - left[0]) * (left[3] - left[1]) + (right[2] - right[0]) * (
+        right[3] - right[1]
+    ) - inter
+    return inter / max(1.0, area)
+
+
+def _frame_pose_index(
+    pose_index: dict[tuple[int, int], dict]
+) -> dict[int, list[dict]]:
+    by_frame: dict[int, list[dict]] = {}
+    for (obj_id, frame_idx), row in pose_index.items():
+        by_frame.setdefault(frame_idx, []).append(row)
+    return by_frame
+
+
 def load_pose_index(pose_path: Path) -> dict[tuple[int, int], dict]:
     index = {}
     for row in load_jsonl(pose_path):
@@ -80,6 +99,25 @@ def _dashed_rectangle(image: np.ndarray, box: list[int], color: tuple[int, int, 
         cv2.line(image, (x2, start), (x2, end), color, 2)
 
 
+OVERLAY_COLORS = ((255, 0, 255), (255, 255, 0), (0, 255, 255), (180, 105, 255))
+OVERLAP_IOU = 0.05
+
+
+def _draw_skeleton(
+    rendered: np.ndarray,
+    keypoints: list[list[float]],
+    color: tuple[int, int, int],
+) -> None:
+    quad = np.array([keypoints[index] for index in TORSO_QUAD], dtype=np.int32)
+    for left, right in SKELETON:
+        pt1 = tuple(int(v) for v in keypoints[left])
+        pt2 = tuple(int(v) for v in keypoints[right])
+        cv2.line(rendered, pt1, pt2, color, 3, cv2.LINE_AA)
+    for x, y in keypoints:
+        cv2.circle(rendered, (int(x), int(y)), 4, color, -1, cv2.LINE_AA)
+    cv2.polylines(rendered, [quad], True, color, 1, cv2.LINE_AA)
+
+
 def render_evidence(
     image: np.ndarray,
     *,
@@ -87,7 +125,18 @@ def render_evidence(
     keypoints: list[list[float]] | None,
     torso_color: list[float] | None,
     badge: str,
+    extra_poses: list[dict] | None = None,
 ) -> np.ndarray:
+    extras = [
+        pose
+        for pose in (extra_poses or [])
+        if pose.get("keypoints") is not None
+        and len(pose["keypoints"]) == 17
+        and not any(
+            point is None or any(coord is None for coord in point)
+            for point in pose["keypoints"]
+        )
+    ]
     dimmed = (image.astype(np.float32) * DIM_FACTOR).astype(np.uint8)
     rendered = dimmed
     if keypoints is not None:
@@ -96,23 +145,34 @@ def render_evidence(
             for point in keypoints
         ):
             raise ValueError("expected 17 non-null pose keypoints")
-        quad = np.array([keypoints[index] for index in TORSO_QUAD], dtype=np.int32)
-        mask = np.zeros(image.shape[:2], dtype=np.uint8)
-        cv2.fillConvexPoly(mask, quad, 255)
-        rendered = np.where(mask[..., None] > 0, image, dimmed)
-        for left, right in SKELETON:
-            pt1 = tuple(int(v) for v in keypoints[left])
-            pt2 = tuple(int(v) for v in keypoints[right])
-            cv2.line(rendered, pt1, pt2, (60, 220, 60), 3, cv2.LINE_AA)
-        for x, y in keypoints:
-            cv2.circle(rendered, (int(x), int(y)), 4, (0, 200, 255), -1, cv2.LINE_AA)
-        cv2.polylines(rendered, [quad], True, (0, 200, 255), 1, cv2.LINE_AA)
+        if not extras:
+            quad = np.array([keypoints[index] for index in TORSO_QUAD], dtype=np.int32)
+            mask = np.zeros(image.shape[:2], dtype=np.uint8)
+            cv2.fillConvexPoly(mask, quad, 255)
+            rendered = np.where(mask[..., None] > 0, image, dimmed)
+        _draw_skeleton(rendered, keypoints, (60, 220, 60))
+    for index, pose in enumerate(extras):
+        _draw_skeleton(
+            rendered, pose["keypoints"], OVERLAY_COLORS[index % len(OVERLAY_COLORS)]
+        )
     _dashed_rectangle(rendered, box, (255, 200, 0))
 
-    if torso_color and len(torso_color) >= 3:
-        bgr = tuple(int(v) for v in torso_color[:3])
-        cv2.rectangle(rendered, (8, 34), (48, 74), bgr, -1)
-        cv2.rectangle(rendered, (8, 34), (48, 74), (255, 255, 255), 1)
+    chips = [(torso_color, (255, 255, 255))] if torso_color else []
+    chips += [
+        (pose.get("torso_color"), OVERLAY_COLORS[index % len(OVERLAY_COLORS)])
+        for index, pose in enumerate(extras)
+        if pose.get("torso_color")
+    ]
+    for index, chip in enumerate(chips):
+        color, border = chip
+        if not color or len(color) < 3:
+            continue
+        bgr = tuple(int(v) for v in color[:3])
+        top = 34 + index * 46
+        cv2.rectangle(rendered, (8, top), (48, top + 40), bgr, -1)
+        cv2.rectangle(rendered, (8, top), (48, top + 40), border, 2)
+    if extras:
+        badge = f"OCCLx{len(extras) + (1 if keypoints else 0)} {badge}"
     cv2.putText(
         rendered, badge, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4
     )
@@ -149,6 +209,7 @@ def build_adjudication_package(
         raise FileExistsError(f"output already exists: {output}")
 
     pose_index = load_pose_index(pose_path)
+    pose_by_frame = _frame_pose_index(pose_index)
     atom_obj_ids = load_atom_obj_ids(atom_tracklets)
     questions = _question_rows(reconciliation_dirs) + extra_questions
     if not questions:
@@ -208,12 +269,30 @@ def build_adjudication_package(
             ):
                 keypoints = None
                 badge = f"NO-POSE {badge}"
+            extra_poses = []
+            for other in pose_by_frame.get(frame_idx, []):
+                if int(other["obj_id"]) == obj_id:
+                    continue
+                if _box_iou(pose_row["box"], other["box"]) > OVERLAP_IOU:
+                    other_keypoints = other["pose"].get("keypoints")
+                    if other_keypoints is None or any(
+                        point is None or any(coord is None for coord in point)
+                        for point in other_keypoints
+                    ):
+                        continue
+                    extra_poses.append(
+                        {
+                            "keypoints": other_keypoints,
+                            "torso_color": other["pose"].get("torso_color"),
+                        }
+                    )
             rendered = render_evidence(
                 image,
                 box=pose_row["box"],
                 keypoints=keypoints,
                 torso_color=pose_row["pose"].get("torso_color") if keypoints else None,
                 badge=badge,
+                extra_poses=extra_poses,
             )
             name = f"observation_{index:04d}.jpg"
             if not cv2.imwrite(str(item_dir / name), rendered):
