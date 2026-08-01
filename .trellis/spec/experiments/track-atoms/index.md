@@ -299,8 +299,12 @@ Correct: 只 union 两端都安全的 same；different/uncertain/非纯 leaf 断
 ### 2. Signatures
 
 ```text
+build_boundary_endpoint_audit.py
+  --competition CBA --detector-audit PATH --gap-predictions PATH
+  --continuous-predictions PATH --tracklets PATH --frames-dir DIR --output DIR
+
 build_component_temporal_kpr_audit.py
-  --component-result DIR --frames-dir DIR --output DIR
+  --competition CBA --component-result DIR --frames-dir DIR --output DIR
   [--samples-per-side 8] [--max-frame-span 24]
 
 materialize_endpoint_video_frames.py
@@ -327,6 +331,14 @@ compare_generic_kpr_crossgame.py
 - builder 必须验证 component manifest/report/tracklets checksum、观察守恒和安全标志；
   全部 lineage/terminal review 关系都写入私有 ledger，但只有 same/different 且两端都在
   安全 component 的关系可进入 provisional metric。
+- 两个 v2 链路 builder（`build_boundary_endpoint_audit.py` 与
+  `build_component_temporal_kpr_audit.py`）都必须显式传入 `--competition`
+  （choices 只有 `CBA`，必填），非 CBA 失败关闭，并把 `competition` 写进 package
+  manifest 顶层；两个 evaluator 在打开私有 ledger 前必须校验输入 package manifest
+  （与 `samples.jsonl` 同目录的 `manifest.json`）显式 `competition=CBA`，字段缺失或
+  非 CBA 一律失败关闭，同时在 evaluation 输出顶层写回 `competition` 并把 package
+  manifest 的 path+sha256 绑进 `inputs.package_manifest`。已冻结的历史 v2 产物不重建，
+  本要求只约束未来构建。
 - `samples.jsonl` 与 `pose_tracks.jsonl` 不得含 label、eligibility、exclusion reason 或
   component ID；component membership、review label 和 source review ID 只留本机
   `private_cases.jsonl`。`uncertain` 和触及 unknown 的边必须排除，不得按特征分数改标签。
@@ -357,6 +369,8 @@ compare_generic_kpr_crossgame.py
 - Window 2 报告缺少 `anchor_only=true` 或 `pooling_contamination_excluded=true`，或跨比赛
   输入混用 single-anchor 与 temporal-pool distance -> 拒绝比较。
 - 报告 case count 与 summary 不符，或训练/生产安全标志被打开 -> 拒绝跨比赛比较。
+- builder 未显式 `--competition CBA` -> 拒绝构建；输入 package manifest 缺失、没有
+  显式 `competition` 字段或值非 `CBA` -> evaluator 拒绝评估，不产出 evaluation。
 
 ### 5. Good / Base / Bad Cases
 
@@ -954,3 +968,209 @@ hard-negative 最小距离，分布明显重叠；`threshold=null`，通用 KPR 
   evaluator 必须对账 materialization -> pose -> KPR 完整链，单审结果无论 AUC 都保持
   Gold/训练/生产关闭和 threshold null；
 - 文档显式列出同制服、连续漂移和不可观测性的限制。
+
+## component source_team 回填合同
+
+### 1. Scope / Trigger
+
+- reviewed component 结果需要 observed team 证据(如 simultaneous-component
+  benchmark 的稳定同队门),而冻结 review/Gold 链不含 team 值时触发。
+
+### 2. Signatures
+
+```text
+backfill_component_source_team.py
+  --competition CBA --component-result DIR --tracks-team PATH --output DIR
+```
+
+### 3. Contracts
+
+- 输出是 advisory-only 派生副本:按 `(shot_id, tracklet_id, frame_idx)` 把
+  `tracks_team.jsonl` 的 team∈{A,B} 写为 `source_team` provenance;冻结源目录只读,
+  `identity_components.json` 逐字节复制,summary 原样继承,identity/training 关闭标志
+  不变。
+- 字段名固定 `source_team`(track-atoms 合同唯一认可的 team provenance 字段;
+  `observed_team` 是 07-31 ad-hoc 回填的误用,simultaneous builder 不读)。
+- fail-closed:任一观察缺 team 指派、同键冲突指派、team 值非法、输出目录已存在,
+  均 exit 2 不写产物;manifest 以 sha256 绑定 source manifest 与 team 证据源。
+- 派生副本只服务 simultaneous-component benchmark,不回写冻结 review/Gold 链。
+
+## 训练就绪 Gate 的失败关闭审计合同
+
+### 1. Scope / Trigger
+
+- 已有一个或多个 checksum 绑定的 CBA temporal identity benchmark package,需要判断
+  其是否满足时序身份模型的训练就绪条件时触发。
+- 本审计只读输入、只输出 advisory 报告:不训练、不改 label、不开放任何权限;Gate
+  未通过时不得创建训练命令,也不得继续围绕 generic KPR 阈值做优化。
+
+### 2. Signatures
+
+```text
+audit_temporal_identity_training_readiness.py
+  --package DIR          # 可重复,审计一个或多个 benchmark package
+  [--artifact-root DIR]  # 把 manifest 记录的绝对路径映射到 <artifact-root>/<原绝对路径>
+  --output DIR           # 必须不存在;拒绝覆盖
+```
+
+CLI 退出码:`0` 全部 Gate 通过(ready);`1` 报告已写出但至少一条 Gate 失败
+(not_ready);`2` 无法审计(输入缺失、checksum 不符、格式非法、输出目录已存在),
+此时不产出 ready 报告。
+
+### 3. Contracts
+
+- 审计不得信任 manifest 自报值:package `outputs`、config、每个 source 的
+  evaluation/manifest/private_cases/samples 及可选 sequence_scope report/rows 都必须
+  对实际读到的文件重算 sha256 并逐字节比对;找不到或 hash 不符一律失败关闭(exit 2)。
+- manifest 记录的绝对路径是冻结时的原始路径;实际文件可在保持路径结构的副本根下,
+  用 `--artifact-root` 映射。原始冻结路径全程只读。
+- Gate 失败不阻塞审计:报告必须列出全部 8 条 Gate 的通过与原因(不是遇到第一个失败
+  就崩),但整体 ready=false 且 exit 1。只有"无法审计"才直接报错退出且不写报告。
+- 报告固定写 `advisory_only=true`、`training_allowed=false`、`gold_eligible=false`、
+  `production_change_allowed=false`,绝不反向打开源权限;输出 JSON 确定性
+  (sort_keys、固定缩进、无时间戳),独立双跑必须逐字节一致。
+- 8 条 Gate:`cba_scope_and_checksum_closure`(package/config/每个 source 显式
+  `competition=CBA`,checksum 闭环)、`game_separated_splits`(至少 3 个按比赛隔离的
+  game,显式分配 train/tune/test,同一 game 不跨 split)、`gold_review_tier`
+  (train/tune/test 的 pair 必须达到 `independent_dual_review`;`development_audit`、
+  `owner_adjudicated_development` 与 `provisional_single_review` 一律不合格)、
+  `cross_split_leakage`(同 game/同 identity 组件/同 sample/同 sequence/同 source
+  ledger/同 provenance case 跨 split,以及同 game 同 tracklet 帧区间相邻或重叠落入
+  不同 split)、`tune_test_class_composition`(tune/test 各自同时含 same_identity 与
+  `hard_negative=true` 的同队难负样本,不看总体类别数)、`sequence_frame_readiness`
+  (每侧 8–16 帧才算目标模型数据就绪;4–7 帧记为 audit-only)、
+  `training_allowed_closure`(任一输入仍 `training_allowed=false` 则保持 not_ready)、
+  `output_hygiene_and_determinism`(输出目录事先不存在、报告无不确定字段)。
+- identity 泄漏按 `same_identity` pair 对 sequence 做并查集;hard-negative 判定沿用
+  seed 合同,审计只读 `private_pairs.jsonl` 已标记的 `hard_negative` /
+  `hard_negative_reason` 字段,不重算距离、不改标签。
+
+### 4. Validation & Error Matrix
+
+- package 缺 manifest/必需输出账本,或任一 `outputs` checksum 与实际文件不符 ->
+  exit 2,不写报告。
+- config、source binding 或 sequence_scope binding 缺失、路径非绝对、文件不存在或
+  sha256 不符 -> exit 2,不写报告。
+- 任一 JSON 非法、JSONL 行非法或根不是 object -> exit 2,不写报告。
+- 输出目录已存在 -> exit 2,目录内容保持原样。
+- package/config/source 的 competition 缺失或不是精确的 `CBA` -> Gate 1 失败,
+  报告 not_ready(exit 1),不降级为无法审计。
+- 任一 Gate 失败 -> 仍写出完整报告,exit 1;报告自身权限字段永远为 false。
+
+### 5. Good / Base / Bad Cases
+
+- Good:3 场 game 分属 train/tune/test、全部 `independent_dual_review`、tune/test 各含
+  same 与同队 hard-negative、每侧 8–16 帧、全部输入显式 training_allowed=true ->
+  ready=true,exit 0;报告仍固定 advisory-only、训练/生产关闭。
+- Base:当前 v2 seed(2 场、全部 development_audit、hard-negative=0、每侧 4–8 帧、
+  training_allowed=false)-> 明确 not_ready,报告逐条列出失败 Gate,数据只保留审计。
+- Base:只有 4–7 帧的 package -> 其余 Gate 可照常判定,但
+  `sequence_frame_readiness` 失败,不得声称目标模型数据就绪。
+- Bad:为了凑 ready 把 development_audit 改名 train、按 pair 随机切 split,或让汇总器
+  把 `training_allowed=false` 的源反向打开。
+- Bad:信任 manifest 自报 checksum 不重算,或把缺 competition 的 source 当 CBA 放行。
+
+### 6. Tests Required
+
+- 非 CBA、competition 缺失;package 输出/manifest binding/source ledger checksum
+  tamper 全部失败关闭(exit 2 且不写报告)。
+- 只有 2 个 game、全部 development_audit、source 的 training flag 为 false 时
+  not_ready,且其余 Gate 判定不受影响。
+- 同 game、同 identity 组件、同 sample、pair 跨 sequence split、provenance case 与
+  相邻帧跨 split 泄漏逐条覆盖;tune/test 缺 same 或缺同队 hard-negative;只有 4–7 帧
+  与超过 16 帧。
+- CLI 失败码(ready=0 / not_ready=1 / 无法审计=2)、已有输出目录拒绝覆盖、独立双跑
+  逐字节一致、`--artifact-root` 映射与副本篡改失败关闭。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  汇总器看到多数指标不错就写 ready=true,顺手把 training_allowed 打开
+Correct: 任一 Gate 失败即 not_ready;报告永远 advisory-only,源权限只能由后续显式流程打开
+```
+
+## 时序 dataset adapter 合同
+
+### 1. Scope / Trigger
+
+- 已有 checksum 封闭的 CBA temporal identity benchmark package,需要把 pair 左右两侧
+  的 observation 序列转成时序 encoder 可消费的 dataset 视图时触发。
+- 在独立双审 Gold 与 game-level 冻结 split 完成前,adapter 只建立数据视图:不训练、
+  不生成伪标签、不修改 package;训练消费必须以 readiness Gate 为唯一放行入口。
+
+### 2. Signatures
+
+```text
+build_temporal_identity_dataset_adapter.py
+  --package DIR --readiness-report PATH --mode {audit,training} --output DIR
+```
+
+CLI 退出码:`0` 成功;`2` 失败关闭(readiness report 缺失/不绑定本 package/
+checksum 不符、package checksum 篡改、`--mode training` 遇到 ready=false、输出目录
+已存在),此时不产出 dataset。
+
+### 3. Contracts
+
+- Gate 强制执行:加载 package 前必须读取 `--readiness-report`(readiness Gate 的
+  `readiness_report.json`),并验证同目录 audit `manifest.json` 的
+  `outputs.readiness_report.json` checksum 与 report 实际内容一致;report 的
+  `packages[*].manifest_sha256` 与 audit manifest 的 `inputs.packages` 都必须恰好绑定
+  本 package 的 manifest sha256,防止拿别的 package 的 ready 报告冒充。
+- `ready=false` 时 `--mode training` 必须失败关闭;`--mode audit` 允许加载,输出固定
+  `mode=audit`、`training_allowed=false`。`--mode training` 是唯一放行路径,且只在
+  report `ready=true` 时成功,此时 dataset manifest 才写 `training_allowed=true`。
+- 读 package 前重算 manifest outputs(samples/sequences/private_pairs)的 sha256 逐一
+  比对,不信任自报值;package manifest 必须显式 `competition=CBA`。
+- 8–16 输入合同:公开 `dataset_sequences.jsonl` 每条 sequence 输出按帧号排序的
+  observation(frame_idx/bbox/detection_score/frame_sha256)与长度 16 的
+  attention mask;不足 8 帧一律不 padded 复制帧,只置 mask 并计数
+  `below_target_window`;超过 16 帧按 seed 合同保留靠近 anchor 的一侧(左侧末 16 帧、
+  右侧前 16 帧)并计数 `truncated_to_target_window`。sequence 的左右侧由 pair 归属
+  决定,同一 sequence 不得两侧混用。
+- label、hard-negative 标志、review tier、pair membership、generic KPR distance 只能进
+  私有 `private_labels.jsonl`;公开 feature ledger 逐行做 leak scan,出现
+  label/pair/component/review 字段即失败关闭。
+- 遍历顺序按 game/split/sequence/pair/sample 稳定排序;输出无时间戳;独立双跑逐字节
+  一致;输出目录已存在拒绝覆盖。dataset manifest 绑定 package manifest checksum、
+  readiness report checksum 与 readiness audit manifest checksum,并记录
+  `readiness.ready` 与失败 Gate 清单。adapter 不授予 Gold:`gold_eligible` 恒为
+  false,`pseudo_labels` 恒为 false。
+
+### 4. Validation & Error Matrix
+
+- readiness report 缺失、同目录 audit manifest 缺失、report 与 audit manifest checksum
+  不符、report 不是 training-readiness 审计输出 -> 失败关闭。
+- report/audit manifest 未绑定本 package manifest checksum(绑定 0 个或多个)->
+  失败关闭。
+- package 缺 manifest/必需账本、competition 非 CBA、任一 outputs checksum 不符 ->
+  失败关闭。
+- `--mode training` 且 report `ready=false` -> 失败关闭,不写任何输出。
+- sequence 引用未知 sample、sample 缺 frame_idx/bbox、sequence 无 pair 归属或两侧
+  混用 -> 失败关闭。
+- 输出目录已存在 -> 失败关闭,目录内容保持原样。
+
+### 5. Good / Base / Bad Cases
+
+- Good:ready report + 3 场 game-separated package -> training 模式放行,manifest
+  写 `training_allowed=true`,below_target_window=0。
+- Base:v2 seed(ready=false)-> training 模式拒绝;audit 模式产出 38 条 sequence
+  视图,15 条 below_target_window,全部 observation 原样保留不复制。
+- Base:每侧 18 帧 -> 左留末 16、右留前 16,truncated_to_target_window 显式计数。
+- Bad:拿另一个 package 的 ready 报告、篡改 report 后绕过 Gate,或把 4 帧序列复制成
+  8 帧冒充目标窗口数据。
+- Bad:把 label/hard-negative 写进公开 feature ledger 让模型输入侧看到答案。
+
+### 6. Tests Required
+
+- readiness report 缺失/缺 audit manifest/不绑定本 package/checksum 篡改均失败关闭;
+  ready=false 时 training 拒绝、audit 放行且标志正确;ready=true 时 training 唯一放行。
+- package checksum tamper 失败关闭;4–7 帧序列不复制帧、mask 正确、below_target_window
+  计数;超 16 帧按侧截断并计数;公开输出 leak scan;双跑逐字节一致、输出目录拒绝
+  覆盖、CLI 失败码。
+
+### 7. Wrong vs Correct
+
+```text
+Wrong:  拿着某份 ready 报告就加载任意 package,或把 4 帧复制成 8 帧凑目标窗口
+Correct: 先核对 report 链绑定本 package manifest checksum 再加载;不足窗口只 mask 不复制
+```

@@ -1,6 +1,11 @@
 # court_calib 子目录规范
 
 > 7 个文件，3 类实验：cba 数据实验、kali 标定、mask inpaint。共享 `CourtDetector` 依赖。
+> 附:`h-temporal-smoothing.md` —— `court_project_tracklets.py` opt-in H 时序平滑合同
+> (median+MAD 异常剔除、最近有效插值、有效不足回退代表 H;默认行为逐字节兼容)。
+> `court-space-pipeline.md` —— tracklets → 场上坐标时序的端到端编排合同
+> (shots → court_project → tracklet_summary → associate → 汇总;stage 间 schema
+> 校验、motion-only 硬守卫、Kali 资产缺失 fail-closed)。
 
 ---
 

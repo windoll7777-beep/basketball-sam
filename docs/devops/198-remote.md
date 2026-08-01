@@ -118,6 +118,35 @@ OVERLAY_VIDEO=$VIDEO OVERLAY_TRACKS=/tmp/ab_sv/tracks.jsonl \
 
 对比口径：同 `VISION_VIDEO` / `VISION_MODEL` / `VISION_CONF` / `VISION_MAX_FRAMES`，只换 tracker。
 
+## 球场空间坐标 pipeline(court-space smoke)
+
+端到端编排器 `courtstate/experiments/hota_eval/run_court_space_pipeline.py`
+(tracklets → shots → court 投影(可选 H 时序平滑)→ motion-only 关联 → 场上坐标时序)。
+2026-07-30 在 500 帧 CBA 片段真跑通过(A/B 两跑 EXIT=0),要点:
+
+- **Kali 资产**在 `~/kali_assets/`(`model_test.pth`、`kalicalib/`、`config/`)。
+  **`--kali-root` 必须指向 kalicalib 包的父目录**(即 `~/kali_assets`,
+  不是 `~/kali_assets/kalicalib`)——`KaliCourtEstimator` 内部按
+  `from kalicalib.model_resnet import ...` 导入,传错层级会在 stage 2 fail-closed。
+- 用 `~/.venv/bin/python`(cv2/torch 齐,smoke 已验证);该 venv **无 scenedetect**,
+  有现成 shots.jsonl 时用 `--shots` 提供,绕过 detect_shots 段。
+- 整条命令用 `taskset -c 0-3 nice -n 10` 包一层即可,编排器 subprocess 直传 env。
+- 产物落 `/home/d0ng/basketball-artifacts/` 新目录(编排器拒绝覆盖已存在目录)。
+
+```bash
+ssh bb198 'cd ~/basketball-sam && taskset -c 0-3 nice -n 10 ~/.venv/bin/python \
+    courtstate/experiments/hota_eval/run_court_space_pipeline.py \
+    --video /home/d0ng/basketball-artifacts/<chain>/input-500.mp4 \
+    --tracklets /home/d0ng/basketball-artifacts/<chain>/tracklets.jsonl \
+    --shots /home/d0ng/basketball-artifacts/<chain>/shots.jsonl \
+    --h-smooth \
+    --model ~/kali_assets/model_test.pth --kali-root ~/kali_assets \
+    --output-dir /home/d0ng/basketball-artifacts/<new-output-dir>'
+```
+
+合同详见 `.trellis/spec/experiments/court-calib/court-space-pipeline.md` 与
+`h-temporal-smoothing.md`。
+
 ## 常用命令速查
 
 | 用途 | 命令 |

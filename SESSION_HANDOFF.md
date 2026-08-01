@@ -1,103 +1,123 @@
-# Basketball-SAM 会话交接（2026-07-20）
+# Basketball-SAM 会话交接（2026-07-30）
 
-> 本次会话在 MacBook-Pro-5（本机）通过 SSH 远程推进，产出已分散落到 bb3 仓库与 bb198 产物库。
-> 本文档浓缩全部上下文，供 bb3 上的新会话接续。
+> 旧版（2026-07-20，号码锚定时代）已备份为 `SESSION_HANDOFF.md.bak-20260730`。
+> 本文档供下个会话接续。
 
 ## 一句话现状
 
-R9 生产验收已收口：**生产保持 motion-only 保守关联（零 false merge）**，三条外观增强路线全部证伪。
-当前在进行**号码锚定身份实验**（用户提出的"类人认知"架构的关键线索层）：球衣 crop 已提取完毕，
-卡在 VLM 调用通道未选定。
+北极星 goal(goal mode active)：**陌生 CBA 单回合 → 全员连续轨迹 + 场上坐标**。
+2026-07-30 CBA 时序身份交接（`4e5b514` 系列）要求的第一步——**训练就绪 Gate——已完成**；
+tracklets → 场上坐标时序的端到端编排器已在 bb198 真实 500 帧片段 A/B smoke 通过。
+当前数据**不能训练**：v2 seed 经 Gate 审计为 `not_ready`，阻塞在"只有两场、全部
+development_audit、无独立双审 Gold"。
 
-## 机器与网络（重要，踩过坑）
+## 本会话（2026-07-30）落地的五件事
 
-- **bb3 = 本仓库所在 Mac**：`zhangwendong@10.126.126.2`（EasyTier 组网 IP，密码 `qpw[`）。
-  它也曾出现在局域网 `192.168.0.187`，但会上下线。
-- **bb198 = GPU 运行机**：`d0ng@192.168.22.198`（密码 `qpw[`），RTX 3060 Ti 8G，
-  `/home/d0ng/.venv/bin/python`（有 cv2/torch/ultralytics/boxmot）。
-  约束：GPU 串行；CPU 任务 `taskset -c 0-3 nice -n 10`；**不要动 EasyTier**；网络偶发断连，
-  长任务用 nohup/systemd 启动。
-- **10.126.126.3 是陷阱**：现在是 MacBook-Pro-5 本机 VPN 接口（utun12）的地址，不是 bb3。
-- bb3↔bb198 可用 key 免密互 scp（bb3 上 `Host bb198` 已配好）。
+1. **训练就绪 Gate**:`courtstate/experiments/hota_eval/track_atoms/audit_temporal_identity_training_readiness.py`
+   —— 只审计不训练，8 条 Gate,checksum 闭环重算（不信任 manifest 自报值）,fail-closed
+   (Gate 失败 exit 1 写完整报告；输入缺失/篡改 exit 2 不写报告）。v2 实跑 not_ready,
+   失败 6 条 Gate(cba_scope、game_splits、gold_tier、tune_test 组成、帧长 8–16、
+   training_allowed)。测试 20 个。
+2. **v2 链路 4 脚本显式 competition**:`build_boundary_endpoint_audit.py` /
+   `build_component_temporal_kpr_audit.py` 新增必填 `--competition CBA`;
+   `evaluate_boundary_anchor_kpr.py` / `evaluate_component_temporal_kpr.py` 校验输入
+   package manifest 显式 `competition=CBA` 并写回 evaluation 顶层。历史 v2 产物不重建
+   (Gate 1 fail 保持）,v3 起 source 才自带 competition。
+3. **dataset adapter(V1 只读）**:`build_temporal_identity_dataset_adapter.py`——加载前
+   强制 readiness Gate 绑定（report + audit manifest 双重 checksum 绑定本 package，防
+   冒名 ready 报告）;`--mode training` 在 ready=false 时拒绝，`--mode audit` 产出
+   8–16 目标窗口视图（不足 8 帧只 mask 不复制、超 16 按 anchor 侧截断）。测试 10 个。
+4. **H 时序平滑（opt-in)**:`court_h_temporal_smoothing.py`（纯标准库）+
+   `court_project_tracklets.py` 的 `CP_H_SMOOTH=1`——median+MAD 剔除单帧爆 H、最近
+   有效帧插值、`h_source=sampled|interpolated|representative_fallback`、有效不足回退
+   代表 H;**默认输出逐字节兼容**。测试 10 个。
+5. **端到端编排器 + bb198 真实 smoke**:`run_court_space_pipeline.py`（五 stage 子目录
+   + schema 门 + run_manifest checksum 链 + motion-only 硬守卫）。bb198 用 07-14 生产链
+   500 帧产物（4337 行、42 tracklet、单 live shot）跑 A（平滑开）/B（对照）均 EXIT=0:
+   平滑 16/16 有效、0 剔除（该段无异常）;**inside 行 3176 vs 2762(+414)**；长命
+   tracklet 最坏相邻帧抖动 **494cm → 266cm**，中位 7.6–7.8cm;manifest 链完整。测试 12 个。
 
-## 分支与最近提交（feat/rfdetr-bytetrack）
+## 数据副本与产物位置（本机）
 
-- `e4faaf7` analyze_overlap_track_churn 输出 diagnostic_events（事件级清单）
-- `51cbc82` build_overlap_jump_review.py（事件级匿名审核包生成器）
-- `9472802` classify_event_crops.py（被否决的 person 预筛，存档）
-- `6640eaf` CBA 盲审 GT + 掩码实验 + R9 收尾笔记（docs）
-- 待提交：`SESSION_HANDOFF.md` 更新 + `extract_jersey_crops.py` + `read_jersey_numbers.py`
-  + `filter_blind_review_cba.py`（本机 /tmp/r9_event_review/ 下，需 scp 过来入库）
+- `outputs/training-readiness/`:`cba-frozen-copy/`(v2 冻结产物无污染副本，路径保持
+  结构）、`audit-v1/`、`audit-v2/`（双跑逐字节一致证明）、`dataset-adapter-audit-v1/`。
+- `outputs/court-space-smoke/`:`hsmooth-v1/`、`baseline-v1/`（各 run_manifest.json、
+  court_H.jsonl、player_court_tracks.jsonl)+ `compare-summary.json`。
+- bb198 对应产物：`/home/d0ng/basketball-artifacts/court-space-pipeline-smoke-{hsmooth,baseline}-v1/`。
+- 原始冻结路径 `~/.codex/visualizations/...` 全程只读，不得写入。
 
-## 冻结的 GT（人工答案，全部带校验）
+## 未提交改动（等用户确认才 commit,`git status` 可见，共 6 批）
 
-1. **跳变事件 GT v2**（73 个 online-ReID 跳变事件，reviewer d0ng 两轮确认）
-   `bb198:/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/overlap-events/historical-500/jump-review/event-identity-gt-v2.jsonl`
-   SHA `0d8593f740cd71e5374ab9c0b860d557f32224ed19787e79f90ead6f1f9928d0`
-   分布：3 same / 2 different / 27 lost / 41 ghost —— **93% 的跳变不是换人而是飘走**。
-2. **盲审 GT v1（CBA）**（110 项里 109 项已标，21 same / 69 different / 19 uncertain）
-   `bb198:/home/d0ng/basketball-artifacts/reid-production-r9/8e6c0d5/blind-review/blind-review-gt-cba-v1.jsonl`
-   SHA `b3d79c983707337b8da2f87c7d05d9674f11a83b6f4d2626d5d6c942f1f37672`
-   Game B pair 指标：A 与 B 判定完全一致；precision 1.000、recall 0.211（87 项可评估）。
-   注意：FIBA（Game C）按用户决定本轮不审，跨赛证据缺口已记录。
+1. track_atoms:readiness Gate + 测试（新增 2 文件）;
+2. track_atoms:4 脚本 competition + 4 测试适配（改 8 文件）;
+3. track_atoms:dataset adapter + 测试（新增 2 文件）;
+4. hota_eval:H 平滑模块 + court_project_tracklets 接入 + 测试（新增 2 改 1);
+5. hota_eval:run_court_space_pipeline + 测试（新增 2);
+6. spec/文档：track-atoms index（三个新合同小节）、court-calib（两个新合同文档 +
+   index 登记）、`docs/devops/198-remote.md`(court-space smoke 段）、本 handoff 与
+   第三场进场 runbook（见下）。
+另：本机 `.venv` 新装 `pytest` + `opencv-python-headless`（跑 cv2 依赖测试用，隔离环境）。
 
-## 已证伪（别再试）
+## 2026-08-01 接续:simultaneous 难负样本链打通
 
-1. 在线 ReID（GTA/recovery 激进恢复）：跳号+幽灵框，已关（见 07-19 研究笔记）
-2. 离线外观关联（A3 OSNet）：与 motion-only 零差异
-3. SAM2 掩码抠图再提特征：AUC 0.947→0.901，更差（球衣颜色号码被抹掉）
-   结论：**generic 外观路线死了；要提升只能靠篮球专用训练数据重训（卡在许可证
-   internal-evaluation-only）或号码锚定。**
+- 根因:07-31 ad-hoc 回填把 team 写成 `observed_team`,而 simultaneous builder 合同
+  读 `source_team` → 全部门控返回 None,exit 2。
+- 落地正式脚本 `track_atoms/backfill_component_source_team.py`(测试 6 个):按
+  `(shot_id,tracklet_id,frame_idx)` 回填 `source_team`,checksum 绑定证据源,
+  fail-closed。bb198 产物 `lineage-components-team-v2/`(v1 字段名错误,留作审计
+  痕迹,勿删勿用)。
+- benchmark 重建成功:10 对(7 same + 3 同帧同队难负)、116 样本/20 序列;
+  评估链 materialize → pose 116/116 → KPR 116/116(TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1,
+  checkpoint SHA 已核对)→ evaluate 全过。
+- 结果 `simultaneous-component-benchmark-eval-v1/kpr-evaluation.json`:
+  hard_negative_rank_auc=0.952,但非完全分离(1 难负 ≤ same max,1 same ≥ 难负 min)
+  → threshold=null,status=generic_kpr_temporal_signal_insufficient,decision 维持
+  "generic KPR 只作 weak evidence,继续攒 CBA Gold 训篮球时序编码器"。
+- 本机副本:`outputs/gold-cba-test3-500/{lineage-components-team-v2,
+  simultaneous-component-benchmark-v1,simultaneous-component-benchmark-eval-v1}/`
+  (manifest/评估 JSON;frames、pose、embeddings 留 bb198)。
 
-## 用户拍板的架构方向（"类人认知"五层）
+## 阻塞与下一步（严格顺序）
 
-1. 碎轨迹（连续，安全底座，已有）
-2. 线索采集：队色（已有）、court/速度（已有）、身高体型（box）、**号码（在建）**
-3. 延迟决策：证据不足的轨迹段标"未决"，不硬接
-4. 全局指派：整场轨迹段当约束题解（同队同色、号码唯一、时间不重叠）
-   ——对接旧任务卡 `07-10-offline-global-association`
-5. 回溯：后读准号码，回头给"未决"段正名
+1. **Reviewer B(d0ng)独立盲答 59 题**:包在
+   `outputs/gold-cba-test3-500/review-packages/`(README-ReviewerB.md 已备好,
+   A uncertain 10 题跳过)→ 导出后双审对账,一致且非 uncertain 才冻结 Gold;
+2. **localized 3 帧题**(`review-localized-atom-purity-v1`,integrity-ef948b4dffa056e9)
+   仍待用户补答,1:35 链 replay 随之解锁;
+3. **用户提供第三场 CBA 素材**(unseen final test)→ 按
+   `.trellis/tasks/07-26-continuous-self-improving-tracking/research/2026-07-30-third-game-intake-runbook.md`
+   照单执行(含暴露等级判定、冻结盲选、双审 Gold、v3 seed、Gate 重审);
+4. **court 绝对精度 GT 标注**(人工);
+5. **Kali 商用许可确认**(人工拍板);
+6. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
+   放行路径);此前不训练、不调 generic KPR 阈值、不按 pair 随机切 split。
 
-## 号码实验当前状态（新会话从这里接）
+## 纪律重申
 
-**【2026-07-21 更新】号码锚定已收口，全场成片已交付。** 详见
-`.trellis/tasks/07-15-reid-production-validation/research/2026-07-21-number-anchor-overnight-deliverable.md`。
-要点：82 轨迹→69 身份（11 个带队+号标签，5 对号码合并）；GT FP=0、接续 4→5；约束校验 0 违规；
-成片+9 速览在 `~/basketball-review/number-anchor-cba-test1/` 与 bb198 产物库。
-VLM 通道：Antigravity 8045 用 `/v1/chat/completions`（v1beta 坏），第二读者 GLM glm-4v-flash
-（key 在本机 9router 归档库）。待用户：复核 GT 0:49、决定是否 commit（工作区 6 新 2 改）。
+- fail-closed:输入缺失/checksum 不符/格式非法一律停下，不降级、不硬造;
+- **未过 readiness Gate 不训练、不产生伪标签**；生产默认永远 motion-only;
+- 私有 label 不上传 bb198;GPU 只在 bb198,GPU Gate 失败不允许 CPU fallback;
+- agent 不得伪造人工节点（双审、裁决、court GT 标注、许可拍板、training_allowed 打开）。
 
-<details><summary>历史状态（2026-07-20 晚，已被上条取代）</summary>
+## 机器与网络（仍然有效，踩过坑）
 
-1. ✅ 已提取：`bb198:/home/d0ng/basketball-artifacts/reid-production-r9/e4faaf7/jersey-crops/cba-test1/`
-   82 段轨迹、212 张球衣 crop（top-3 score 帧，胸背区域 3x 放大）+ `jersey-crops.jsonl` manifest。
-   肉眼抽查可读（#22、#1 等清晰）。
-   脚本 `extract_jersey_crops.py`（待入库）。
-2. ⏳ 待跑：VLM 读号码。脚本 `read_jersey_numbers.py`（待入库）——逐张问号（0-99 或 -1），
-   轨迹内多帧多数投票。**通道未定**：
-   - Antigravity 代理（bb3 的 127.0.0.1:8045，4 月后没跑过，gemini-3-flash 走这里）
-   - 9router（MacBook-Pro-5 的 127.0.0.1:20129，在跑但上游不通）
-   - 本地 Qwen2-VL-7B-AWQ（bb198 8G 可装，免费但慢）
-   用户到 bb3 后大概率能直接启动 Antigravity 代理。
-3. 评估方式（纪律）：号码合并决策只在 110 盲审 GT 上打分——
-   同队+同号→same；同队+异号→different；任一未决→abstain。
-   接续率必须大涨、错接必须仍为 0，否则承认失败。
-4. 后续：号码锚定有效 → 接 `07-10-offline-global-association` 做全局指派 →
-   出新成片（ID 显示为"红队23号"）。
-
-</details>
-
-## 操作纪律（用户要求）
-
-- 结果用数字说话；不许把 proxy 指标当身份指标；人工 GT 冻结前不开 HOTA/IDF1/IDsw。
-- 生产默认永远 motion-only，直到 gate 全过。
-- 许可证 gate 未清（A3 训练数据 internal-evaluation-only），appearance 只作评估。
-- 大批量并行活优先用子代理（用户明确要求）；注意 EasyTier 断连重试。
-- 本机资产（MacBook-Pro-5）：`~/basketball-review-r9/`（两个审核包、demo 视频、项目总结.md）、
-  `/tmp/r9_event_review/`（全部新脚本暂存）。
+- **bb198 = GPU 运行机**:`d0ng@192.168.22.198`（密码 `qpw[`,ssh 别名 `bb198` 已配
+  key 免密）,RTX 3060 Ti 8G,`/home/d0ng/.venv/bin/python`（有 cv2/torch/ultralytics/
+  boxmot;**无 scenedetect**——编排器有现成 shots.jsonl 时用 `--shots` 绕过 detect_shots)。
+- 远端纪律：GPU 串行（跑前 `nvidia-smi` + `ps`);CPU 密集 `taskset -c 0-3 nice -n 10`;
+  产物落 `/home/d0ng/basketball-artifacts/` **新目录**；网络抖动停下验证，**不重启
+  EasyTier**；长任务 nohup；代码同步 `scripts/sync-to-198.sh`（先 `-n` dry-run;
+  代码 only，自动排除数据/权重/jsonl)。
+- **Kali 资产**:`~/kali_assets/`(`model_test.pth`、`kalicalib/`、`config/`);
+  **`--kali-root` 必须指 kalicalib 包的父目录**（即 `~/kali_assets`,2026-07-30 踩过，
+  详见 `docs/devops/198-remote.md` court-space smoke 段）。
+- 本机（bb3 / Mac）:`zhangwendong@10.126.126.2`（EasyTier)。历史备注：
+  10.126.126.3 曾是本机 VPN 接口地址的混淆点；号码锚定时代的 Antigravity/9router
+  VLM 通道已不活跃，若重启 VLM 读号需重新确认通道（2026-07-21 号码锚定交付见
+  `.trellis/tasks/07-15-reid-production-validation/research/2026-07-21-number-anchor-overnight-deliverable.md`)。
 
 ## 新会话第一句话建议
 
-> 读 basketball-sam/SESSION_HANDOFF.md，接着做号码锚定实验：先确认 VLM 通道
-> （Antigravity 代理 8045 是否已启动），然后跑 212 张球衣 crop 的号码识别，
-> 多帧投票后在 110 条盲审 GT 上打分给我看。
+> 读 basketball-sam/SESSION_HANDOFF.md。现状：readiness Gate 已落地且 v2 not_ready,
+> 端到端 court-space 链路已在 bb198 smoke 通过。下一步等用户提供第三场 CBA 素材，
+> 然后按 2026-07-30-third-game-intake-runbook.md 执行进场流程。
