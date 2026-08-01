@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>裁决审核 · dual-review adjudication</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; }
+  .bar { margin: 10px 0; }
+  button { font-size: 15px; padding: 8px 14px; margin-right: 8px; border: 1px solid #888; border-radius: 6px; background: #f6f6f6; cursor: pointer; }
+  button.sel { background: #337ab7; color: #fff; border-color: #337ab7; }
+  button.ctl { padding: 5px 10px; font-size: 13px; }
+  #stage { text-align: center; margin: 12px 0; }
+  #ev { max-width: 100%; border: 1px solid #ccc; }
+  #prog { font-size: 14px; color: #555; }
+  #export { background: #2d8a4e; color: #fff; border-color: #2d8a4e; }
+  .note { font-size: 13px; color: #777; }
+</style>
+</head>
+<body>
+<h1>裁决审核(双盲,不显示任何一方答案)</h1>
+<p class="note">每题看完整段再定夺;看不清就标「看不清」——那是有效结论,该段将正确地留在训练集之外。答案存本浏览器,可关页面续答。</p>
+<div class="bar">
+  <button class="ctl" id="prevQ">上一题</button>
+  <span id="qpos"></span>
+  <button class="ctl" id="nextQ">下一题</button>
+  &nbsp; <span id="prog"></span>
+</div>
+<div id="stage"><img id="ev" alt="evidence"></div>
+<div class="bar">
+  <button class="ctl" id="play">暂停</button>
+  <button class="ctl" id="prevF">上一帧</button>
+  <button class="ctl" id="nextF">下一帧</button>
+  <input type="range" id="slider" min="0" max="0" value="0" style="width:280px;vertical-align:middle">
+  <span id="fpos"></span>
+</div>
+<div class="bar" id="btns"></div>
+<div class="bar"><button id="export">导出裁决结果</button> <span id="msg" class="note"></span></div>
+<script>
+const BINDING = "__ADJUDICATION_BINDING__";
+const CASES = __ADJUDICATION_DATA__;
+const NS = "adjudication_review_v1_" + BINDING.slice(0, 16) + "_";
+let labels = {};
+let seconds = {};
+try { labels = JSON.parse(localStorage.getItem(NS + "labels") || "{}"); } catch (_) {}
+try { seconds = JSON.parse(localStorage.getItem(NS + "seconds") || "{}"); } catch (_) {}
+let cursor = Math.min(Math.max(Number(localStorage.getItem(NS + "cursor") || 0), 0), CASES.length - 1);
+let frame = 0, playing = true, timer = null, shownAt = Date.now();
+
+function save() {
+  localStorage.setItem(NS + "labels", JSON.stringify(labels));
+  localStorage.setItem(NS + "seconds", JSON.stringify(seconds));
+  localStorage.setItem(NS + "cursor", String(cursor));
+}
+function q() { return CASES[cursor]; }
+function flushTime() {
+  const id = q().review_id;
+  const elapsed = Math.max(1, Math.round((Date.now() - shownAt) / 1000));
+  seconds[id] = (seconds[id] || 0) + elapsed;
+  shownAt = Date.now();
+}
+function answeredCount() { return CASES.filter(c => labels[c.review_id]).length; }
+function show() {
+  const c = q();
+  document.getElementById("qpos").textContent = "第 " + (cursor + 1) + "/" + CASES.length + " 题";
+  document.getElementById("prog").textContent = "已答 " + answeredCount() + "/" + CASES.length;
+  frame = 0;
+  showFrame();
+  const box = document.getElementById("btns");
+  box.innerHTML = "";
+  const names = {"same_identity":"同一人","different_identity":"不同人","pure_track":"整段同一人","impure_track":"中途换人","uncertain":"看不清"};
+  c.labels.forEach(lb => {
+    const b = document.createElement("button");
+    b.textContent = names[lb] || lb;
+    if (labels[c.review_id] === lb) b.className = "sel";
+    b.onclick = () => { flushTime(); labels[c.review_id] = lb; save(); show(); };
+    box.appendChild(b);
+  });
+}
+function showFrame() {
+  const ev = q().evidence;
+  frame = Math.min(Math.max(frame, 0), ev.length - 1);
+  document.getElementById("ev").src = ev[frame].path;
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + ev.length;
+  const s = document.getElementById("slider");
+  s.max = ev.length - 1; s.value = frame;
+}
+function step(d) { frame += d; showFrame(); }
+function jump(d) { flushTime(); save(); cursor = (cursor + d + CASES.length) % CASES.length; shownAt = Date.now(); playing = true; document.getElementById("play").textContent = "暂停"; show(); }
+document.getElementById("prevQ").onclick = () => jump(-1);
+document.getElementById("nextQ").onclick = () => jump(1);
+document.getElementById("prevF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; step(-1); };
+document.getElementById("nextF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; step(1); };
+document.getElementById("slider").oninput = e => { playing = false; document.getElementById("play").textContent = "播放"; frame = Number(e.target.value); showFrame(); };
+document.getElementById("play").onclick = () => { playing = !playing; document.getElementById("play").textContent = playing ? "暂停" : "播放"; };
+timer = setInterval(() => { if (playing) step(1); }, 1000);
+document.getElementById("export").onclick = () => {
+  flushTime(); save();
+  if (answeredCount() < CASES.length) { document.getElementById("msg").textContent = "还有 " + (CASES.length - answeredCount()) + " 题未答,不能导出。"; return; }
+  const rows = CASES.map(c => ({
+    schema_version: 1,
+    review_id: c.review_id,
+    review_order: c.review_order,
+    label: labels[c.review_id],
+    reviewer: "owner_adjudication",
+    review_seconds: Math.max(1, seconds[c.review_id] || 1),
+    source_binding_sha256: BINDING
+  }));
+  const blob = new Blob([rows.map(r => JSON.stringify(r)).join("\n") + "\n"], {type: "application/jsonl"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "adjudication_review.jsonl";
+  a.click();
+  document.getElementById("msg").textContent = "已导出 adjudication_review.jsonl,交给 agent 即可。";
+};
+show();
+</script>
+</body>
+</html>
