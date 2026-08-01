@@ -21,6 +21,11 @@ Env:
   CP_H_STRIDE 逐 shot 动态 H 间隔帧数；0 使用单个代表 H, default 0
   CP_OUTSIDE_TRACK_RATIO 整段判场外的最小比例, default 0.8
   CP_OUTSIDE_MIN_ROWS 整段过滤的最少行数, default 5
+  CP_H_SMOOTH 开启 shot 内 H 时序平滑(opt-in), default 0
+  CP_H_SMOOTH_SAMPLES 平滑模式的每 shot 采样帧数, default 15
+  CP_H_SMOOTH_MIN_VALID 平滑所需最少有效 H；不足回退代表 H, default 3
+  CP_H_SMOOTH_MAD_FACTOR median+MAD 剔除系数, default 6.0
+  CP_H_SMOOTH_MIN_PX 剔除阈值下限(像素), default 8.0
 """
 from __future__ import annotations
 
@@ -36,6 +41,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "courtstate" / "consumers"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from court_h_temporal_smoothing import smooth_shot_homographies
 
 VIDEO = Path(os.environ.get("CP_VIDEO", "input_video/cba_test3.mp4"))
 TRACKLETS = Path(os.environ.get("CP_TRACKLETS", "/tmp/cba_c/tracklets.jsonl"))
@@ -51,6 +59,28 @@ DROP_OUTSIDE = os.environ.get("CP_DROP_OUTSIDE", "0") in {"1", "true", "True"}
 H_STRIDE = int(os.environ.get("CP_H_STRIDE", "0"))
 OUTSIDE_TRACK_RATIO = float(os.environ.get("CP_OUTSIDE_TRACK_RATIO", "0.8"))
 OUTSIDE_MIN_ROWS = int(os.environ.get("CP_OUTSIDE_MIN_ROWS", "5"))
+H_SMOOTH = os.environ.get("CP_H_SMOOTH", "0") in {"1", "true", "True"}
+
+
+def h_smooth_params() -> dict:
+    """读取并校验 H 时序平滑参数;非法值 fail-closed。"""
+    try:
+        params = {
+            "enabled": H_SMOOTH,
+            "samples": int(os.environ.get("CP_H_SMOOTH_SAMPLES", "15")),
+            "min_valid": int(os.environ.get("CP_H_SMOOTH_MIN_VALID", "3")),
+            "mad_factor": float(os.environ.get("CP_H_SMOOTH_MAD_FACTOR", "6.0")),
+            "min_displacement_px": float(os.environ.get("CP_H_SMOOTH_MIN_PX", "8.0")),
+        }
+    except ValueError as exc:
+        raise ValueError(f"invalid CP_H_SMOOTH_* parameter: {exc}") from exc
+    if params["samples"] < 1:
+        raise ValueError("CP_H_SMOOTH_SAMPLES must be >= 1")
+    if params["min_valid"] < 2:
+        raise ValueError("CP_H_SMOOTH_MIN_VALID must be >= 2")
+    if params["mad_factor"] <= 0 or params["min_displacement_px"] <= 0:
+        raise ValueError("CP_H_SMOOTH_MAD_FACTOR/CP_H_SMOOTH_MIN_PX must be positive")
+    return params
 
 
 def load_shots_and_tracklets(path: Path) -> list[dict]:
@@ -84,20 +114,35 @@ def project_foot_to_court(H: np.ndarray, row: dict, margin_cm: float = COURT_MAR
 
 
 def sample_H_per_shot(
-    estimator, video: Path, shot_ranges: dict[int, tuple[int, int]], sample_n: int, h_stride: int = 0
+    estimator, video: Path, shot_ranges: dict[int, tuple[int, int]], sample_n: int, h_stride: int = 0, collect_all: bool = False
 ) -> dict:
-    """每 shot 抽样 sample_n 帧算 H，选 keypoints 最多（成功最稳）的代表 H。"""
+    """每 shot 抽样 sample_n 帧算 H，选 keypoints 最多（成功最稳）的代表 H。
+
+    collect_all=True（平滑模式）时 keyframes 记录全部候选帧的 H，供时序平滑；
+    默认行为不变（h_stride=0 时 keyframes 为空）。
+    """
     cap = cv2.VideoCapture(str(video))
     H_by_shot: dict[int, dict] = {}
     for sid, (s, e) in shot_ranges.items():
         step = h_stride or max(1, (e - s) // sample_n)
         candidates = []
+        sampled_frames = []
         for f in range(s, e + 1, step):
             cap.set(cv2.CAP_PROP_POS_FRAMES, f)
             ok, frame = cap.read()
             if not ok:
+                if collect_all:
+                    sampled_frames.append({"frame_idx": f, "n_keypoints": 0, "H": None})
                 continue
             est = estimator.estimate(frame)
+            if collect_all:
+                sampled_frames.append(
+                    {
+                        "frame_idx": f,
+                        "n_keypoints": est.n_keypoints if est.H is not None else 0,
+                        "H": (est.H.tolist() if hasattr(est.H, "tolist") else est.H) if est.H is not None else None,
+                    }
+                )
             if est.H is not None:
                 candidates.append((est.n_keypoints, f, est.H.tolist() if hasattr(est.H, "tolist") else est.H))
         if candidates:
@@ -107,6 +152,8 @@ def sample_H_per_shot(
                 {"frame_idx": frame_idx, "n_keypoints": n_keypoints, "H": candidate_H}
                 for n_keypoints, frame_idx, candidate_H in sorted(candidates, key=lambda c: c[1])
             ] if h_stride else []
+            if collect_all:
+                keyframes = sampled_frames
             H_by_shot[sid] = {
                 "H": H,
                 "ref_frame": f,
@@ -116,10 +163,40 @@ def sample_H_per_shot(
             }
             print(f"  shot{sid} H ok ref=f{f} kp={kp} ({len(candidates)}/{sample_n} sampled)", flush=True)
         else:
-            H_by_shot[sid] = {"H": None, "ref_frame": None, "n_keypoints": 0, "n_sampled": 0, "keyframes": []}
+            H_by_shot[sid] = {
+                "H": None,
+                "ref_frame": None,
+                "n_keypoints": 0,
+                "n_sampled": 0,
+                "keyframes": sampled_frames if collect_all else [],
+            }
             print(f"  shot{sid} H FAILED (0/{sample_n})", flush=True)
     cap.release()
     return H_by_shot
+
+
+def select_h(H_info: dict, frame_value: int) -> tuple[object, str | None]:
+    """选择某帧使用的 H 与 provenance;默认(未开平滑)路径返回 h_source=None,
+    与旧的代表 H/keyframes 最近帧行为逐字节一致。"""
+    smoothing = H_info.get("smoothing")
+    if smoothing is not None:
+        frames = smoothing.get("frames") or []
+        if frames:
+            nearest = min(
+                frames,
+                key=lambda item: (abs(item["frame_idx"] - frame_value), item["frame_idx"]),
+            )
+            return nearest["H"], nearest["h_source"]
+        # 有效 H 不足:fail-closed 回退到既有代表 H 行为。
+        return H_info["H"], "representative_fallback"
+    keyframes = H_info.get("keyframes") or []
+    if keyframes:
+        nearest = min(
+            keyframes,
+            key=lambda item: (abs(item["frame_idx"] - frame_value), item["frame_idx"]),
+        )
+        return nearest["H"], None
+    return H_info["H"], None
 
 
 def main() -> int:
@@ -129,11 +206,28 @@ def main() -> int:
         raise FileNotFoundError(f"missing: {TRACKLETS}")
     tracklets = load_shots_and_tracklets(TRACKLETS)
     shot_ranges = shot_frame_range(tracklets, FRAME_KEY)
+    smooth_params = h_smooth_params() if H_SMOOTH else None
 
     from kali_court import KaliCourtEstimator
     est = KaliCourtEstimator(model_path=MODEL, kalicalib_root=KALI_ROOT, device=DEVICE)
 
-    H_by_shot = sample_H_per_shot(est, VIDEO, shot_ranges, SAMPLE, H_STRIDE)
+    sample_n = smooth_params["samples"] if smooth_params else SAMPLE
+    H_by_shot = sample_H_per_shot(est, VIDEO, shot_ranges, sample_n, H_STRIDE, collect_all=H_SMOOTH)
+    if smooth_params:
+        for sid, h in H_by_shot.items():
+            result = smooth_shot_homographies(
+                h["keyframes"],
+                mad_factor=smooth_params["mad_factor"],
+                min_displacement_px=smooth_params["min_displacement_px"],
+                min_valid=smooth_params["min_valid"],
+            )
+            h["smoothing"] = result
+            print(
+                f"  shot{sid} H smooth {result['status']} "
+                f"valid={result['n_valid']}/{result['n_sampled']} "
+                f"outliers={result['n_outliers']} interp={result['n_interpolated']}",
+                flush=True,
+            )
 
     H_OUT.parent.mkdir(parents=True, exist_ok=True)
     with H_OUT.open("w") as f:
@@ -147,16 +241,16 @@ def main() -> int:
         H_info = H_by_shot.get(r["shot_id"])
         court_x = court_y = None
         court_region = "unknown"
+        h_source = None
         if H_info and H_info["H"] is not None:
-            keyframes = H_info.get("keyframes") or []
-            h_value = min(
-                keyframes,
-                key=lambda item: abs(item["frame_idx"] - r[FRAME_KEY]),
-            )["H"] if keyframes else H_info["H"]
+            h_value, h_source = select_h(H_info, r[FRAME_KEY])
             court_x, court_y, court_region = project_foot_to_court_status(np.asarray(h_value), r)
             n_with_court += int(court_x is not None)
             n_outside += int(court_region == "outside")
-        projected.append({**r, "court_x": court_x, "court_y": court_y, "court_region": court_region})
+        rec = {**r, "court_x": court_x, "court_y": court_y, "court_region": court_region}
+        if h_source is not None:
+            rec["h_source"] = h_source
+        projected.append(rec)
 
     by_tracklet: dict[tuple[int, int], list[dict]] = defaultdict(list)
     for row in projected:
