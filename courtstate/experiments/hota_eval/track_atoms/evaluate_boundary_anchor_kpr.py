@@ -73,6 +73,19 @@ def _anchor_sample_id(case: dict, side: str, samples: dict[str, dict]) -> str:
     return matches[0]
 
 
+def _source_package_competition(samples_path: Path) -> tuple[str, Path]:
+    """校验输入 package manifest 显式 competition=CBA;缺失或非 CBA 失败关闭。"""
+
+    manifest_path = samples_path.parent / "manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError(f"source package manifest is missing: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    competition = manifest.get("competition")
+    if competition != "CBA":
+        raise ValueError("source package manifest lacks explicit competition=CBA")
+    return competition, manifest_path
+
+
 def evaluate(
     samples: list[dict], cases: list[dict], embedding_rows: list[dict]
 ) -> dict:
@@ -182,15 +195,21 @@ def evaluate(
 def build_report(
     samples_path: Path, cases_path: Path, embeddings_path: Path, output: Path
 ) -> dict:
+    competition, manifest_path = _source_package_competition(samples_path)
     report = evaluate(
         read_jsonl(samples_path),
         read_jsonl(cases_path),
         read_jsonl(embeddings_path),
     )
+    report["competition"] = competition
     report["inputs"] = {
         "embeddings": {
             "path": str(embeddings_path),
             "sha256": sha256_file(embeddings_path),
+        },
+        "package_manifest": {
+            "path": str(manifest_path),
+            "sha256": sha256_file(manifest_path),
         },
         "private_cases": {
             "path": str(cases_path),

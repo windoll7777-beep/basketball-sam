@@ -1,10 +1,27 @@
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 import evaluate_component_temporal_kpr as module
-from evaluate_component_temporal_kpr import evaluate
+from detect_track_atom_boundaries import sha256_file
+from evaluate_component_temporal_kpr import build_report, evaluate
+
+
+def write_json(path: Path, payload: object) -> None:
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
 
 
 def embedding(sample_id: str, vector: list[float], quality: float = 1.0) -> dict:
@@ -171,9 +188,74 @@ def test_cli_forwards_named_paths_to_report_builder() -> None:
     )
 
 
+def test_build_report_writes_competition_and_binds_manifest() -> None:
+    samples, cases, embeddings = fixtures()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        package = root / "package"
+        package.mkdir()
+        samples_path = package / "samples.jsonl"
+        cases_path = package / "private_cases.jsonl"
+        embeddings_path = package / "embeddings.jsonl"
+        write_jsonl(samples_path, samples)
+        write_jsonl(cases_path, cases)
+        write_jsonl(embeddings_path, embeddings)
+        write_json(
+            package / "manifest.json",
+            {"competition": "CBA", "training_allowed": False},
+        )
+        report = build_report(
+            samples_path, cases_path, embeddings_path, root / "report.json"
+        )
+        assert report["competition"] == "CBA"
+        binding = report["inputs"]["package_manifest"]
+        assert binding["path"] == str(package / "manifest.json")
+        assert binding["sha256"] == sha256_file(package / "manifest.json")
+
+
+def test_missing_or_non_cba_competition_fails_closed() -> None:
+    samples, cases, embeddings = fixtures()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        package = root / "package"
+        package.mkdir()
+        samples_path = package / "samples.jsonl"
+        cases_path = package / "private_cases.jsonl"
+        embeddings_path = package / "embeddings.jsonl"
+        write_jsonl(samples_path, samples)
+        write_jsonl(cases_path, cases)
+        write_jsonl(embeddings_path, embeddings)
+        # manifest 缺 competition 字段
+        write_json(package / "manifest.json", {"training_allowed": False})
+        try:
+            build_report(samples_path, cases_path, embeddings_path, root / "r1.json")
+        except ValueError as error:
+            assert "competition=CBA" in str(error)
+        else:
+            raise AssertionError("manifest without competition was accepted")
+        # 非 CBA
+        write_json(package / "manifest.json", {"competition": "FIBA"})
+        try:
+            build_report(samples_path, cases_path, embeddings_path, root / "r2.json")
+        except ValueError as error:
+            assert "competition=CBA" in str(error)
+        else:
+            raise AssertionError("non-CBA competition was accepted")
+        # manifest 文件整体缺失
+        (package / "manifest.json").unlink()
+        try:
+            build_report(samples_path, cases_path, embeddings_path, root / "r3.json")
+        except ValueError as error:
+            assert "manifest is missing" in str(error)
+        else:
+            raise AssertionError("missing package manifest was accepted")
+
+
 if __name__ == "__main__":
     test_temporal_pool_is_compared_without_freezing_threshold()
     test_missing_embedding_fails_closed()
     test_public_component_membership_leak_fails_closed()
     test_cli_forwards_named_paths_to_report_builder()
-    print("OK: 4 component temporal KPR evaluation tests passed")
+    test_build_report_writes_competition_and_binds_manifest()
+    test_missing_or_non_cba_competition_fails_closed()
+    print("OK: 6 component temporal KPR evaluation tests passed")

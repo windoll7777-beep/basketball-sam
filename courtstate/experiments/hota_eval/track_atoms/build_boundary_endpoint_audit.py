@@ -224,7 +224,11 @@ def build_package(
     tracklets_path: Path,
     frames_dir: Path,
     output: Path,
+    *,
+    competition: str,
 ) -> dict:
+    if competition != "CBA":
+        raise ValueError("competition must be CBA for this project")
     samples, cases, frames = build_rows(
         load_json(audit_path),
         load_json(gap_path),
@@ -267,6 +271,7 @@ def build_package(
     manifest = {
         "schema_version": 1,
         "advisory_only": True,
+        "competition": competition,
         "training_allowed": False,
         "production_change_allowed": False,
         "policy": {
@@ -328,6 +333,7 @@ def build_package(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--competition", choices=("CBA",), required=True)
     parser.add_argument("--detector-audit", required=True, type=Path)
     parser.add_argument("--gap-predictions", required=True, type=Path)
     parser.add_argument("--continuous-predictions", required=True, type=Path)
@@ -346,6 +352,7 @@ def main() -> int:
         args.tracklets,
         args.frames_dir,
         args.output,
+        competition=args.competition,
     )
     print(
         json.dumps(manifest["summary"], ensure_ascii=False, sort_keys=True), flush=True

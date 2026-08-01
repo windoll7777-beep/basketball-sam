@@ -181,6 +181,7 @@ def test_package_is_deterministic_and_content_bound() -> None:
             paths["tracks"],
             frames,
             first,
+            competition="CBA",
         )
         second_manifest = build_package(
             paths["audit"],
@@ -189,6 +190,7 @@ def test_package_is_deterministic_and_content_bound() -> None:
             paths["tracks"],
             frames,
             second,
+            competition="CBA",
         )
         assert (first / "manifest.json").read_bytes() == (
             second / "manifest.json"
@@ -203,6 +205,7 @@ def test_package_is_deterministic_and_content_bound() -> None:
             second / "pose_tracks.jsonl"
         ).read_bytes()
         assert first_manifest == second_manifest
+        assert first_manifest["competition"] == "CBA"
         assert first_manifest["summary"] == {
             "cases": 4,
             "primary_error_cases": 2,
@@ -224,8 +227,44 @@ def test_package_is_deterministic_and_content_bound() -> None:
         }
 
 
+def test_non_cba_competition_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        frames = root / "frames"
+        make_frames(frames)
+        audit, gap, continuous, tracks = fixtures()
+        paths = {
+            "audit": root / "audit.json",
+            "gap": root / "gap.json",
+            "continuous": root / "continuous.json",
+            "tracks": root / "tracks.json",
+        }
+        for name, payload in (
+            ("audit", audit),
+            ("gap", gap),
+            ("continuous", continuous),
+            ("tracks", tracks),
+        ):
+            write_json(paths[name], payload)
+        try:
+            build_package(
+                paths["audit"],
+                paths["gap"],
+                paths["continuous"],
+                paths["tracks"],
+                frames,
+                root / "out",
+                competition="FIBA",
+            )
+        except ValueError as error:
+            assert "competition must be CBA" in str(error)
+        else:
+            raise AssertionError("non-CBA competition was accepted")
+
+
 if __name__ == "__main__":
     test_rows_separate_labels_from_samples()
     test_missing_endpoint_observation_fails_closed()
     test_package_is_deterministic_and_content_bound()
-    print("OK: 3 boundary endpoint-audit package tests passed")
+    test_non_cba_competition_fails_closed()
+    print("OK: 4 boundary endpoint-audit package tests passed")

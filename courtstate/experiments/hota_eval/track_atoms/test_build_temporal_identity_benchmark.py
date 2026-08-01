@@ -4,8 +4,16 @@ import json
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from build_temporal_identity_benchmark import build_benchmark, main
 from detect_track_atom_boundaries import sha256_file
+
+
+@pytest.fixture()
+def root(tmp_path: Path) -> Path:
+    """pytest 入口的临时目录;python 直跑时由 main_test 显式传入。"""
+    return tmp_path
 
 
 def write_json(path: Path, payload: object) -> None:

@@ -268,8 +268,12 @@ def test_component_package_is_private_safe_and_deterministic() -> None:
         component_result, frames = make_fixture(root)
         first = root / "first"
         second = root / "second"
-        first_manifest = build_package(component_result, frames, first, 2, 5)
-        second_manifest = build_package(component_result, frames, second, 2, 5)
+        first_manifest = build_package(
+            component_result, frames, first, 2, 5, competition="CBA"
+        )
+        second_manifest = build_package(
+            component_result, frames, second, 2, 5, competition="CBA"
+        )
         for name in (
             "manifest.json",
             "samples.jsonl",
@@ -278,6 +282,7 @@ def test_component_package_is_private_safe_and_deterministic() -> None:
         ):
             assert (first / name).read_bytes() == (second / name).read_bytes()
         assert first_manifest == second_manifest
+        assert first_manifest["competition"] == "CBA"
         assert first_manifest["summary"] == {
             "reviewed_relations": 6,
             "eligible_relations": 4,
@@ -322,11 +327,25 @@ def test_component_output_tamper_fails_closed() -> None:
         report_path = component_result / "identity_components.json"
         report_path.write_text(report_path.read_text() + " ", encoding="utf-8")
         try:
-            build_package(component_result, frames, root / "out")
+            build_package(component_result, frames, root / "out", competition="CBA")
         except ValueError as error:
             assert "checksum mismatch" in str(error)
         else:
             raise AssertionError("tampered component result was accepted")
+
+
+def test_non_cba_competition_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        component_result, frames = make_fixture(root)
+        try:
+            build_package(
+                component_result, frames, root / "out", competition="FIBA"
+            )
+        except ValueError as error:
+            assert "competition must be CBA" in str(error)
+        else:
+            raise AssertionError("non-CBA competition was accepted")
 
 
 def test_duplicate_lineage_case_fails_closed() -> None:
@@ -352,5 +371,6 @@ def test_duplicate_lineage_case_fails_closed() -> None:
 if __name__ == "__main__":
     test_component_package_is_private_safe_and_deterministic()
     test_component_output_tamper_fails_closed()
+    test_non_cba_competition_fails_closed()
     test_duplicate_lineage_case_fails_closed()
-    print("OK: 3 component temporal KPR package tests passed")
+    print("OK: 4 component temporal KPR package tests passed")

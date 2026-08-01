@@ -454,7 +454,11 @@ def build_package(
     output: Path,
     samples_per_side: int = 8,
     max_frame_span: int = 24,
+    *,
+    competition: str,
 ) -> dict:
+    if competition != "CBA":
+        raise ValueError("competition must be CBA for this project")
     report, rows = _validate_component_result(component_result)
     samples, cases, frames = build_rows(
         report, rows, frames_dir, samples_per_side, max_frame_span
@@ -498,6 +502,7 @@ def build_package(
     manifest = {
         "schema_version": 1,
         "advisory_only": True,
+        "competition": competition,
         "provisional_single_review": True,
         "gold_eligible": False,
         "production_change_allowed": False,
@@ -569,6 +574,7 @@ def build_package(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--competition", choices=("CBA",), required=True)
     parser.add_argument("--component-result", required=True, type=Path)
     parser.add_argument("--frames-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -585,6 +591,7 @@ def main() -> int:
         args.output,
         args.samples_per_side,
         args.max_frame_span,
+        competition=args.competition,
     )
     print(json.dumps(manifest["summary"], ensure_ascii=False, sort_keys=True))
     return 0
