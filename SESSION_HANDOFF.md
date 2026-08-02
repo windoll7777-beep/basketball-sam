@@ -107,16 +107,30 @@ development_audit、无独立双审 Gold"。
 - 其后按 `2026-07-30-third-game-intake-runbook.md` 第 2 节起:冻结盲选
   (`--exposure-tier unseen`)→ detector bundle → 双审 Gold。
 
+## 2026-08-02 晚间:v3 seed 草稿,Gate 5/8
+
+- Gold pair 链(coder 子代理):_validate_component_result 支持 independent_dual_review
+  tier;gold team 回填两场;simultaneous gold 包 test3(train)=44 对(9 same+35 难负)、
+  test4(test)=33 对(12 same+21 难负),序列全部 8–16;KPR 评估 AUC test3 0.956 /
+  test4 0.770,均 threshold=null(generic KPR 维持 weak evidence)。
+- seed builder 兼容 gold simultaneous 形态(private_pairs/sequences 展开、pair 级
+  review_tier 透传)。`outputs/training-readiness/seed-v3-draft/`:77 对(21 same+
+  56 难负)、1226 样本、154 序列、0 排除。
+- Gate(audit-v3-draft,exit 1):**5/8 过**(cba_scope、gold_review_tier、
+  cross_split_leakage、sequence_frame_readiness、output_hygiene);失败 3 条全是
+  结构性预期:game_separated_splits(缺 tune 第三场)、tune_test_class_composition
+  (tune 空)、training_allowed_closure(人工拍板项)。
+- 测试 268 全过;commits:93a70bd/b6fd517/597107f(+72398c4 Gold 重放扩展)。
+
 ## 阻塞与下一步(严格顺序)
 
-1. **test4 生产链跑完**(bb198 后台,本驱动)→ 冻结盲选 + detector bundle;
-2. **test4 双审**(用户主审 + d0ng 确认审,同 test3 流程);
-3. **v3 seed 打包**:cba-test1 + cba-test3(Gold 组件已就位,KPR/simultaneous
-   审计需在 Gold 组件上重建)+ cba-test4;split 显式分 train/tune/test;
-4. **court 绝对精度 GT 标注**(人工);
-5. **Kali 商用许可确认**(人工拍板);
-6. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
-   放行路径);此前不训练、不调 generic KPR 阈值、不按 pair 随机切 split。
+1. **用户提供第四场 CBA 素材**(tune 用,用户已选此方案)→ 走 test4 同款进场
+   (scripts/production-chain-intake.sh → 冻结盲选 → 双审 → Gold 重放 → gold
+   pair 包 split=tune)→ 并入 v3 config 重建 seed;
+2. **Gate 全过后**:用户显式拍板 training_allowed(人工节点);
+3. **court 绝对精度 GT 标注**(人工,不阻塞训练线);
+4. **Kali 商用许可确认**(人工拍板);
+5. 其后才设计/训练时序身份模型(dataset adapter `--mode training` 唯一放行路径)。
 
 ## 纪律重申
 
