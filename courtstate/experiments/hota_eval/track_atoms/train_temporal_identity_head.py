@@ -1,16 +1,20 @@
 """Train the small temporal aggregation head on frozen KPR part embeddings.
 
-冻结 KPR backbone 的逐帧 9x512 part embedding(见
-build_temporal_identity_embedding_cache.py)之上,只训练一个小型时序聚合头
+v2(motion fusion):冻结 KPR backbone 逐帧 9x512 part embedding(见
+build_temporal_identity_embedding_cache.py)+ 从 seed samples box 坐标直接算出的
+运动/轨迹特征(无需新 GPU 提取),只训练一个小型时序聚合头
 (baseline-anchored residual):base 路径精确复刻 generic KPR 时序池化基线
 (quality 加权帧池化 → part 归一化 → visibility 积加权 part cosine);
-delta 路径 = visibility part 融合 → 线性投影 → 1 层 transformer encoder →
-learned-query attention pooling → 512 维修正,经 tanh(gate) 门控加到
-part 上,gate 初始化为 0(epoch 0 的模型与 generic 基线逐点一致)。
-pair 判定用聚合 part embedding 的加权余弦距离,logit = sim * exp(scale),BCE。
+delta 路径 = (visibility part 融合 ‖ 运动通道投影)→ 线性投影 → 1 层
+transformer encoder → learned-query attention pooling → 512 维修正,经
+tanh(gate) 门控加到 part 上;pair 级运动特征(连接外推误差/运动统计差)
+经小 MLP + tanh(pair_gate) 门控修正相似度。两个 gate 都初始化为 0
+(epoch 0 的模型与 generic 基线逐点一致)。
+pair 判定 = 基线相似度 + 门控修正,distance = clamp(1 - sim, 0, 2),
+logit = sim * exp(scale),BCE。
 
 数据纪律:训练只用 train split;checkpoint 选择与阈值冻结只用 tune split;
-本脚本不读取、不推断 test split(测试推理由 infer 脚本单独执行一次)。
+本脚本不读取、不推断 test split(cba-test4-shot4 已按合同封存,严禁推理)。
 选择规则(开训前冻结,写进 training-record.json):
   checkpoint = tune AUC 最高且 tune 错并=0 的 epoch;并列取错拆少;再并列取早
   epoch;epoch 0(未训练 baseline 锚)同为候选,保证选择结果不劣于基线。
@@ -42,6 +46,9 @@ from temporal_identity_metrics import (
 WINDOW = 16
 PARTS = 9
 PART_DIM = 512
+MOTION_CHANNELS = 12
+MOTION_PROJ_DIM = 32
+PAIR_FEATURES = 8
 DEFAULTS = {
     "dim": 128,
     "dropout": 0.1,
@@ -125,7 +132,8 @@ class TemporalIdentityHead(nn.Module):
         dropout: float = DEFAULTS["dropout"],
     ) -> None:
         super().__init__()
-        self.proj = nn.Linear(PART_DIM, dim)
+        self.motion_proj = nn.Linear(MOTION_CHANNELS, MOTION_PROJ_DIM)
+        self.proj = nn.Linear(PART_DIM + MOTION_PROJ_DIM, dim)
         self.proj_norm = nn.LayerNorm(dim)
         layer = nn.TransformerEncoderLayer(
             d_model=dim,
@@ -141,6 +149,12 @@ class TemporalIdentityHead(nn.Module):
         self.out_norm = nn.LayerNorm(dim)
         self.delta_proj = nn.Linear(dim, PART_DIM)
         self.gate = nn.Parameter(torch.zeros(1))
+        self.pair_mlp = nn.Sequential(
+            nn.Linear(PAIR_FEATURES, MOTION_PROJ_DIM),
+            nn.GELU(),
+            nn.Linear(MOTION_PROJ_DIM, 1),
+        )
+        self.pair_gate = nn.Parameter(torch.zeros(1))
         self.logit_scale = nn.Parameter(torch.log(torch.tensor(10.0)))
         nn.init.trunc_normal_(self.query, std=0.02)
 
@@ -184,11 +198,14 @@ class TemporalIdentityHead(nn.Module):
         visibility: torch.Tensor,
         quality: torch.Tensor,
         mask: torch.Tensor,
+        motion: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """→ (parts [B,P,D] 归一化, vis [B,P]);gate=0 时等于 generic 基线。"""
 
         parts, vis = self.base_pool(features, visibility, quality, mask)
-        frames = self.fuse_parts(features, visibility)
+        kpr_frames = self.fuse_parts(features, visibility)
+        motion_frames = nn.functional.gelu(self.motion_proj(motion))
+        frames = torch.cat([kpr_frames, motion_frames], dim=-1)
         hidden = nn.functional.gelu(self.proj_norm(self.proj(frames)))
         padding = mask <= 0.0
         hidden = self.encoder(hidden, src_key_padding_mask=padding)
@@ -216,20 +233,34 @@ class TemporalIdentityHead(nn.Module):
         fallback = part_scores.mean(dim=-1)
         return torch.where(weight_sum > 0.0, weighted, fallback)
 
+    def final_similarity(
+        self,
+        left: tuple[torch.Tensor, torch.Tensor],
+        right: tuple[torch.Tensor, torch.Tensor],
+        pair_feats: torch.Tensor,
+    ) -> torch.Tensor:
+        """基线相似度 + tanh(pair_gate) 门控的 pair 运动特征修正。"""
+
+        similarity = self.pair_similarity(left[0], left[1], right[0], right[1])
+        adjust = torch.tanh(self.pair_mlp(pair_feats)).squeeze(-1)
+        return similarity + torch.tanh(self.pair_gate) * adjust
+
     def pair_logit(
         self,
         left: tuple[torch.Tensor, torch.Tensor],
         right: tuple[torch.Tensor, torch.Tensor],
+        pair_feats: torch.Tensor,
     ) -> torch.Tensor:
-        similarity = self.pair_similarity(left[0], left[1], right[0], right[1])
-        return similarity * self.logit_scale.exp()
+        return self.final_similarity(left, right, pair_feats) * self.logit_scale.exp()
 
     def pair_distance(
         self,
         left: tuple[torch.Tensor, torch.Tensor],
         right: tuple[torch.Tensor, torch.Tensor],
+        pair_feats: torch.Tensor,
     ) -> torch.Tensor:
-        return 1.0 - self.pair_similarity(left[0], left[1], right[0], right[1])
+        distance = 1.0 - self.final_similarity(left, right, pair_feats)
+        return torch.clamp(distance, 0.0, 2.0)
 
 
 def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
@@ -248,7 +279,12 @@ def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
         raise TrainError("cache npz checksum mismatch")
     adapter_manifest_path = dataset_dir / "manifest.json"
     labels_path = dataset_dir / "private_labels.jsonl"
-    if not adapter_manifest_path.is_file() or not labels_path.is_file():
+    sequences_path = dataset_dir / "dataset_sequences.jsonl"
+    if (
+        not adapter_manifest_path.is_file()
+        or not labels_path.is_file()
+        or not sequences_path.is_file()
+    ):
         raise TrainError(f"adapter dataset is incomplete: {dataset_dir}")
     adapter_manifest = _load_json(adapter_manifest_path, "adapter manifest")
     if adapter_manifest.get("mode") != "training":
@@ -257,6 +293,10 @@ def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
         "private_labels.jsonl"
     ) != sha256_file(labels_path):
         raise TrainError("adapter private_labels checksum mismatch")
+    if (adapter_manifest.get("outputs") or {}).get(
+        "dataset_sequences.jsonl"
+    ) != sha256_file(sequences_path):
+        raise TrainError("adapter dataset_sequences checksum mismatch")
     bound_adapter = (cache_manifest.get("inputs") or {}).get("adapter_manifest") or {}
     if bound_adapter.get("sha256") != sha256_file(adapter_manifest_path):
         raise TrainError("cache manifest does not bind this adapter manifest")
@@ -264,12 +304,182 @@ def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
     for name in ("features", "visibility", "mask", "quality", "sequence_ids"):
         if name not in arrays:
             raise TrainError(f"cache npz lacks array: {name}")
+    motion = build_motion_context(
+        _load_rows(sequences_path, "adapter sequences"), arrays
+    )
     return {
         "adapter_manifest_sha256": sha256_file(adapter_manifest_path),
         "arrays": arrays,
         "cache_manifest_sha256": sha256_file(cache_manifest_path),
         "labels": _load_rows(labels_path, "adapter private labels"),
+        "motion": motion,
     }
+
+
+def _side_state(observations: list[dict]) -> dict:
+    """单侧几何状态:中心/尺寸(中位 box 对角线归一)、帧号、速度。"""
+
+    boxes = np.asarray([obs["bbox"] for obs in observations], dtype=np.float64)
+    frames = np.asarray(
+        [float(obs["frame_idx"]) for obs in observations], dtype=np.float64
+    )
+    if boxes.ndim != 2 or boxes.shape[1] != 4 or (boxes[:, 2:] <= boxes[:, :2]).any():
+        raise TrainError("observation has invalid bbox")
+    if np.diff(frames).min(initial=1.0) <= 0.0:
+        raise TrainError("observation frames are not strictly increasing")
+    width = boxes[:, 2] - boxes[:, 0]
+    height = boxes[:, 3] - boxes[:, 1]
+    scale = float(np.median(np.hypot(width, height)))
+    if not np.isfinite(scale) or scale <= 0.0:
+        raise TrainError("observation bbox scale is degenerate")
+    center = np.stack(
+        [(boxes[:, 0] + boxes[:, 2]) / 2.0, (boxes[:, 1] + boxes[:, 3]) / 2.0], axis=1
+    )
+    dt = np.diff(frames)
+    velocity = np.diff(center, axis=0) / dt[:, None] if len(frames) > 1 else None
+    return {
+        "area": width * height,
+        "center": center,
+        "frames": frames,
+        "height": height,
+        "scale": scale,
+        "velocity": velocity,
+        "width": width,
+    }
+
+
+def sequence_motion_channels(observations: list[dict]) -> np.ndarray:
+    """逐帧运动通道 [WINDOW, 12];掩码帧为 0,速度/加速度按实际帧间隔 dt 加权。
+
+    通道:0-1 相对中心(首帧为原点)/scale,2-3 宽/高 /scale,4-5 速度 vx/vy
+    (首帧 0),6 速率,7-8 加速度(次帧起,前补 0),9 log 面积变化率,
+    10-11 运动方向单位向量(静止为 0)。
+    """
+
+    out = np.zeros((WINDOW, MOTION_CHANNELS), dtype=np.float32)
+    if not 1 <= len(observations) <= WINDOW:
+        raise TrainError("observation count outside window contract")
+    state = _side_state(observations)
+    n = len(observations)
+    pos = state["center"] / state["scale"] - state["center"][0] / state["scale"]
+    out[:n, 0:2] = pos
+    out[:n, 2] = state["width"] / state["scale"]
+    out[:n, 3] = state["height"] / state["scale"]
+    if state["velocity"] is not None:
+        velocity = state["velocity"] / state["scale"]
+        out[1:n, 4:6] = velocity
+        out[1:n, 6] = np.hypot(velocity[:, 0], velocity[:, 1])
+        if n > 2:
+            dt = np.diff(state["frames"])[1:]
+            out[2:n, 7:9] = np.diff(velocity, axis=0) / dt[:, None]
+        log_area = np.log(np.maximum(state["area"], 1e-6))
+        out[1:n, 9] = np.diff(log_area) / np.diff(state["frames"])
+        speed = out[1:n, 6]
+        moving = speed > 1e-9
+        out[1:n, 10:12][moving] = velocity[moving] / speed[moving, None]
+    return out
+
+
+def _mean_velocity(state: dict, tail: int | None = None) -> np.ndarray:
+    velocity = state["velocity"]
+    if velocity is None or velocity.size == 0:
+        return np.zeros(2)
+    if tail is not None:
+        velocity = velocity[-tail:]
+    return velocity.mean(axis=0)
+
+
+def _mean_turning_angle(state: dict) -> float:
+    velocity = state["velocity"]
+    if velocity is None or len(velocity) < 2:
+        return 0.0
+    angles = []
+    for prev, curr in zip(velocity[:-1], velocity[1:]):
+        denom = np.hypot(*prev) * np.hypot(*curr)
+        if denom <= 1e-9:
+            continue
+        cosine = float(np.clip(np.dot(prev, curr) / denom, -1.0, 1.0))
+        angles.append(math.acos(cosine))
+    return float(np.mean(angles)) if angles else 0.0
+
+
+def pair_motion_features(
+    left_observations: list[dict], right_observations: list[dict]
+) -> np.ndarray:
+    """pair 级运动特征 [8]:连接外推误差 + 运动统计差异。
+
+    0 端点距离(左末帧中心→右首帧中心,pair 几何均值尺度归一);
+    1 带符号帧间隔 sign(gap)*log1p(|gap|)(同帧难负 gap≤0);
+    2 连接外推误差(左末段 ≤3 步均速外推 gap 帧预测右首帧位置的偏差,
+      gap≤0 时退化为端点距离);
+    3 平均速率差绝对值(各自尺度归一);4 平均速度方向余弦;
+    5 平均转向角(曲率)差绝对值;6 log 面积比(中位);
+    7 两侧平均速率的均值(上下文)。
+    """
+
+    left = _side_state(left_observations)
+    right = _side_state(right_observations)
+    pair_scale = math.sqrt(left["scale"] * right["scale"])
+    gap = float(right["frames"][0] - left["frames"][-1])
+    start_distance = float(
+        np.hypot(*(left["center"][-1] - right["center"][0])) / pair_scale
+    )
+    if gap > 0.0:
+        extrapolated = left["center"][-1] + _mean_velocity(left, tail=3) * gap
+        extrapolation_error = float(
+            np.hypot(*(extrapolated - right["center"][0])) / pair_scale
+        )
+    else:
+        extrapolation_error = start_distance
+    speed_left = float(np.hypot(*_mean_velocity(left)) / left["scale"])
+    speed_right = float(np.hypot(*_mean_velocity(right)) / right["scale"])
+    vl = _mean_velocity(left)
+    vr = _mean_velocity(right)
+    denom = np.hypot(*vl) * np.hypot(*vr)
+    direction_cosine = float(np.dot(vl, vr) / denom) if denom > 1e-9 else 0.0
+    curvature_diff = abs(_mean_turning_angle(left) - _mean_turning_angle(right))
+    area_ratio = math.log(
+        max(float(np.median(left["area"])), 1e-6)
+        / max(float(np.median(right["area"])), 1e-6)
+    )
+    return np.asarray(
+        [
+            start_distance,
+            math.copysign(math.log1p(abs(gap)), gap),
+            extrapolation_error,
+            abs(speed_left - speed_right),
+            direction_cosine,
+            curvature_diff,
+            area_ratio,
+            (speed_left + speed_right) / 2.0,
+        ],
+        dtype=np.float32,
+    )
+
+
+def build_motion_context(sequences: list[dict], arrays: dict) -> dict:
+    """按 npz sequence_ids 顺序对齐运动通道;帧数与 mask 不一致即失败关闭。"""
+
+    by_id = {}
+    for sequence in sequences:
+        sequence_id = sequence.get("sequence_id")
+        observations = sequence.get("observations")
+        if not isinstance(sequence_id, str) or not isinstance(observations, list):
+            raise TrainError("adapter sequence row is malformed")
+        by_id[sequence_id] = {
+            "channels": sequence_motion_channels(observations),
+            "observations": observations,
+        }
+    context = {}
+    for idx, sequence_id in enumerate(arrays["sequence_ids"].tolist()):
+        entry = by_id.get(str(sequence_id))
+        if entry is None:
+            raise TrainError(f"cache sequence missing from adapter view: {sequence_id}")
+        real = int(arrays["mask"][idx].sum())
+        if real != len(entry["observations"]):
+            raise TrainError(f"motion/mask frame count mismatch: {sequence_id}")
+        context[str(sequence_id)] = entry
+    return context
 
 
 def sequence_index(arrays: dict) -> dict[str, int]:
@@ -323,14 +533,36 @@ def _batch(arrays: dict, indexes: list[int]) -> tuple[torch.Tensor, ...]:
     )
 
 
+def _motion_batch(motion: dict, sequence_ids: list[str]) -> torch.Tensor:
+    return torch.from_numpy(
+        np.stack([motion[sequence_id]["channels"] for sequence_id in sequence_ids])
+    )
+
+
+def _pair_feature_tensor(motion: dict, pairs: list[dict]) -> torch.Tensor:
+    return torch.from_numpy(
+        np.stack(
+            [
+                pair_motion_features(
+                    motion[pair["left_sequence_id"]]["observations"],
+                    motion[pair["right_sequence_id"]]["observations"],
+                )
+                for pair in pairs
+            ]
+        )
+    )
+
+
 def compute_pair_distances(
     model: TemporalIdentityHead,
     arrays: dict,
     pairs: list[dict],
     seq_index: dict[str, int],
+    motion: dict,
 ) -> list[dict]:
     model.eval()
     results = []
+    id_list = [str(sequence_id) for sequence_id in arrays["sequence_ids"].tolist()]
     with torch.inference_mode():
         for pair in pairs:
             left = seq_index.get(pair["left_sequence_id"])
@@ -338,13 +570,27 @@ def compute_pair_distances(
             if left is None or right is None:
                 raise TrainError(f"pair references unknown sequence: {pair['pair_id']}")
             features, visibility, quality, mask = _batch(arrays, [left, right])
+            motion_batch = _motion_batch(
+                motion, [id_list[left], id_list[right]]
+            )
+            pair_feats = _pair_feature_tensor(motion, [pair])
             left_embed = model.embed(
-                features[0:1], visibility[0:1], quality[0:1], mask[0:1]
+                features[0:1],
+                visibility[0:1],
+                quality[0:1],
+                mask[0:1],
+                motion_batch[0:1],
             )
             right_embed = model.embed(
-                features[1:2], visibility[1:2], quality[1:2], mask[1:2]
+                features[1:2],
+                visibility[1:2],
+                quality[1:2],
+                mask[1:2],
+                motion_batch[1:2],
             )
-            distance = float(model.pair_distance(left_embed, right_embed).item())
+            distance = float(
+                model.pair_distance(left_embed, right_embed, pair_feats).item()
+            )
             results.append(
                 {
                     "distance": round(distance, 6),
@@ -421,9 +667,14 @@ def train(args: argparse.Namespace) -> dict:
         train_indexes.append((left, right))
         targets.append(1.0 if pair["label"] == LABEL_SAME else 0.0)
     target_tensor = torch.tensor(targets)
+    motion = inputs["motion"]
+    id_list = [str(sequence_id) for sequence_id in arrays["sequence_ids"].tolist()]
+    train_pair_feats = _pair_feature_tensor(motion, train_pairs)
 
     def tune_row(epoch: int, train_loss: float | None) -> dict:
-        tune_scored = compute_pair_distances(model, arrays, tune_pairs, seq_index)
+        tune_scored = compute_pair_distances(
+            model, arrays, tune_pairs, seq_index, motion
+        )
         frozen = freeze_threshold(tune_scored)
         return {
             "epoch": epoch,
@@ -451,9 +702,15 @@ def train(args: argparse.Namespace) -> dict:
         features_r, visibility_r, quality_r, mask_r = _batch(arrays, right_idx)
         mask_l = augment_mask(mask_l, generator, args.frame_dropout, args.min_frames)
         mask_r = augment_mask(mask_r, generator, args.frame_dropout, args.min_frames)
-        embedding_l = model.embed(features_l, visibility_l, quality_l, mask_l)
-        embedding_r = model.embed(features_r, visibility_r, quality_r, mask_r)
-        logits = model.pair_logit(embedding_l, embedding_r)
+        motion_l = _motion_batch(motion, [id_list[i] for i in left_idx])
+        motion_r = _motion_batch(motion, [id_list[i] for i in right_idx])
+        embedding_l = model.embed(
+            features_l, visibility_l, quality_l, mask_l, motion_l
+        )
+        embedding_r = model.embed(
+            features_r, visibility_r, quality_r, mask_r, motion_r
+        )
+        logits = model.pair_logit(embedding_l, embedding_r, train_pair_feats[order])
         loss = loss_fn(logits, target_tensor[order])
         optimizer.zero_grad()
         loss.backward()
@@ -472,11 +729,60 @@ def train(args: argparse.Namespace) -> dict:
     model.load_state_dict(best_state)
 
     # 冻结阈值:用选中权重在 tune 上重算距离并冻结,保证记录与权重严格一致。
-    tune_scored = compute_pair_distances(model, arrays, tune_pairs, seq_index)
+    tune_scored = compute_pair_distances(model, arrays, tune_pairs, seq_index, motion)
     frozen = freeze_threshold(tune_scored)
     threshold = frozen["distance_threshold"]
     tune_report = metric_report(tune_scored, threshold)
     tune_confusion = confusion_at(tune_scored, threshold)
+
+    # 同口径对比:v2 vs v1 vs generic 基线(阈值规则同为 zero_merge_max_recall,
+    # 各自在 tune 上独立冻结)。
+    generic_pairs = []
+    for pair in tune_pairs:
+        generic = pair.get("generic_kpr_distance")
+        if not isinstance(generic, (int, float)):
+            raise TrainError(f"tune pair lacks generic_kpr_distance: {pair['pair_id']}")
+        generic_pairs.append(
+            {
+                "distance": float(generic),
+                "label": pair["label"],
+                "pair_id": pair["pair_id"],
+            }
+        )
+    generic_frozen = freeze_threshold(generic_pairs)
+    generic_report = metric_report(
+        generic_pairs, generic_frozen["distance_threshold"]
+    )
+    comparison_models = {
+        "generic_kpr_baseline": {
+            "auc": generic_report["auc"],
+            "confusion": generic_report["confusion"],
+            "threshold": generic_frozen["distance_threshold"],
+            "threshold_rule": generic_frozen["rule"],
+        },
+        "v2_motion_head": {
+            "auc": tune_report["auc"],
+            "confusion": tune_confusion,
+            "threshold": threshold,
+            "threshold_rule": frozen["rule"],
+        },
+    }
+    comparison: dict = {
+        "note": "同一 tune 集(cba-test5,36 对)、同一阈值冻结规则;各自独立冻结阈值",
+        "schema_version": 1,
+    }
+    if args.v1_tune_report is not None:
+        if not args.v1_tune_report.is_file():
+            raise TrainError(f"v1 tune report is missing: {args.v1_tune_report}")
+        v1_report = _load_json(args.v1_tune_report, "v1 tune report")
+        comparison_models["v1_kpr_only_head"] = {
+            "auc": v1_report.get("auc"),
+            "confusion": v1_report.get("confusion"),
+            "report_sha256": sha256_file(args.v1_tune_report),
+            "threshold": v1_report.get("threshold"),
+            "threshold_rule": "zero_merge_max_recall",
+        }
+    comparison["models"] = dict(sorted(comparison_models.items()))
 
     output.mkdir(parents=True)
     weights_path = output / "head-weights.pt"
@@ -497,6 +803,7 @@ def train(args: argparse.Namespace) -> dict:
         ],
     )
     write_json(output / "tune-report.json", tune_report)
+    write_json(output / "tune-comparison.json", comparison)
     record = {
         "bindings": {
             "adapter_manifest_sha256": inputs["adapter_manifest_sha256"],
@@ -521,20 +828,46 @@ def train(args: argparse.Namespace) -> dict:
             "weight_decay": args.weight_decay,
         },
         "curve": curve,
-        "data_discipline": "训练只用 train;checkpoint/阈值只用 tune;test 未读取未推断",
+        "data_discipline": (
+            "训练只用 train;checkpoint/阈值只用 tune;"
+            "test(cba-test4-shot4)已按 v3 合同封存,未读取未推断"
+        ),
         "model": {
             "architecture": (
-                "baseline-anchored residual head: base = generic KPR temporal pool "
-                "(quality-weighted frame pool → part L2 normalize → "
-                "visibility-product-weighted part cosine); delta = visibility "
-                "part fusion → Linear(512→d)+LayerNorm+GELU → 1-layer "
-                "TransformerEncoder(norm_first) → learned-query attention "
-                "pooling → Linear(d→512), gated by tanh(gate) with gate init 0 "
-                "(epoch 0 ≡ generic KPR baseline); "
-                "pair logit = similarity * exp(logit_scale), BCE"
+                "baseline-anchored residual head with motion fusion: base = "
+                "generic KPR temporal pool (quality-weighted frame pool → part "
+                "L2 normalize → visibility-product-weighted part cosine); "
+                "delta = (KPR visibility fusion ‖ motion-channel proj 12→32) → "
+                "Linear(544→d)+LayerNorm+GELU → 1-layer TransformerEncoder"
+                "(norm_first) → learned-query attention pooling → "
+                "Linear(d→512), gated by tanh(gate) init 0; pair-level motion "
+                "features (8d: extrapolation error / motion stats) → MLP → "
+                "tanh(pair_gate) init 0 similarity adjustment; "
+                "epoch 0 ≡ generic KPR baseline; "
+                "distance = clamp(1 - sim, 0, 2), logit = sim*exp(scale), BCE"
             ),
+            "motion_channels": [
+                "rel_center_x/scale", "rel_center_y/scale", "width/scale",
+                "height/scale", "v_x", "v_y", "speed", "a_x", "a_y",
+                "dlog_area", "dir_x", "dir_y",
+            ],
+            "pair_features": [
+                "endpoint_distance", "signed_log_frame_gap",
+                "connection_extrapolation_error", "mean_speed_diff",
+                "direction_cosine", "curvature_diff", "log_area_ratio",
+                "mean_speed_context",
+            ],
             "param_count": param_count,
         },
+        "next_evaluation_recommendation": (
+            "test(cba-test4-shot4)已封存。下次考核:(1) 先建新 unseen 素材的 "
+            "seed(新场次 CBA,同双审 Gold 流程),train/tune/test 重新切分;"
+            "(2) 若新 seed 的 train 对数仍在 50 对量级,建议直接以本 v2 权重"
+            "对应的结构重训后一次性考(运动特征在 tune 上的增益见 "
+            "tune-comparison.json,增益有限说明外观+运动仍不够,应优先扩充 "
+            "train 对数而非加容量);(3) 若能合并多场素材把 train 扩到 100+ 对,"
+            "建议 v2 结构 + 扩充 train 重训后再考,选择/阈值规则不变。"
+        ),
         "schema_version": 1,
         "threshold_freeze_rule": frozen["rule"],
         "tune_summary": {
@@ -557,13 +890,14 @@ def train(args: argparse.Namespace) -> dict:
                 "sha256": inputs["cache_manifest_sha256"],
             },
         },
-        "model_mode": "temporal_identity_head_v2",
+        "model_mode": "temporal_identity_motion_head_v1",
         "outputs": {
             name: sha256_file(output / name)
             for name in (
                 "head-weights.pt",
                 "threshold.json",
                 "training-record.json",
+                "tune-comparison.json",
                 "tune-distances.jsonl",
                 "tune-report.json",
             )
@@ -604,6 +938,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--frame-dropout", type=float, default=DEFAULTS["frame_dropout"])
     parser.add_argument("--min-frames", type=int, default=DEFAULTS["min_frames"])
     parser.add_argument("--cpu-threads", type=int, default=4)
+    parser.add_argument("--v1-tune-report", type=Path, default=None)
     return parser.parse_args(argv)
 
 

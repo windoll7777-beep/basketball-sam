@@ -41,9 +41,27 @@ def _sequence_features(rng: np.random.Generator, frames: int = 12) -> np.ndarray
     return features
 
 
+def _observations(start_frame: int, start_x: float, step_x: float = 5.0) -> list[dict]:
+    """12 帧线性运动轨迹(框 40x80)。"""
+    return [
+        {
+            "bbox": [
+                int(start_x + step_x * i),
+                100,
+                int(start_x + step_x * i) + 40,
+                180,
+            ],
+            "frame_idx": start_frame + i,
+            "frame_sha256": f"sha-{start_frame}-{i}",
+        }
+        for i in range(12)
+    ]
+
+
 def _build_fixture(root: Path) -> dict:
     rng = np.random.default_rng(7)
-    # 8 条序列:same 对共享同一份特征,different 对各自独立随机。
+    # 8 条序列:same 对共享同一份特征且运动轨迹平滑衔接,
+    # different 对各自独立随机且轨迹跳变。
     base = [_sequence_features(rng) for _ in range(4)]
     sequences = {
         "seq-t0": base[0],
@@ -54,6 +72,16 @@ def _build_fixture(root: Path) -> dict:
         "seq-u1": base[2].copy(),
         "seq-u2": base[3],
         "seq-u3": _sequence_features(rng),
+    }
+    observations = {
+        "seq-t0": _observations(0, 10.0),
+        "seq-t1": _observations(12, 70.0),   # 衔接 seq-t0 的轨迹
+        "seq-t2": _observations(0, 10.0),
+        "seq-t3": _observations(12, 900.0),  # 远端跳变
+        "seq-u0": _observations(0, 10.0),
+        "seq-u1": _observations(12, 70.0),
+        "seq-u2": _observations(0, 10.0),
+        "seq-u3": _observations(12, 900.0),
     }
     ids = sorted(sequences)
     features = np.stack([sequences[key] for key in ids])
@@ -79,22 +107,42 @@ def _build_fixture(root: Path) -> dict:
     dataset = root / "dataset"
     dataset.mkdir()
     pairs = [
-        {"label": "same_identity", "left_sequence_id": "seq-t0",
+        {"generic_kpr_distance": 0.2, "label": "same_identity",
+         "left_sequence_id": "seq-t0",
          "pair_id": "train-p0", "right_sequence_id": "seq-t1", "split": "train"},
-        {"label": "different_identity", "left_sequence_id": "seq-t2",
+        {"generic_kpr_distance": 0.8, "label": "different_identity",
+         "left_sequence_id": "seq-t2",
          "pair_id": "train-p1", "right_sequence_id": "seq-t3", "split": "train"},
-        {"label": "same_identity", "left_sequence_id": "seq-u0",
+        {"generic_kpr_distance": 0.2, "label": "same_identity",
+         "left_sequence_id": "seq-u0",
          "pair_id": "tune-p0", "right_sequence_id": "seq-u1", "split": "tune"},
-        {"label": "different_identity", "left_sequence_id": "seq-u2",
+        {"generic_kpr_distance": 0.8, "label": "different_identity",
+         "left_sequence_id": "seq-u2",
          "pair_id": "tune-p1", "right_sequence_id": "seq-u3", "split": "tune"},
     ]
     labels = dataset / "private_labels.jsonl"
     _write_jsonl(labels, pairs)
+    public_sequences = [
+        {
+            "attention_mask": [1] * 12 + [0] * 4,
+            "frame_count": 12,
+            "game_id": "game-x",
+            "observations": observations[sequence_id],
+            "sequence_id": sequence_id,
+            "split": "train" if sequence_id.startswith("seq-t") else "tune",
+        }
+        for sequence_id in ids
+    ]
+    sequences_path = dataset / "dataset_sequences.jsonl"
+    _write_jsonl(sequences_path, public_sequences)
     _write_json(
         dataset / "manifest.json",
         {
             "mode": "training",
-            "outputs": {"private_labels.jsonl": sha256_file(labels)},
+            "outputs": {
+                "dataset_sequences.jsonl": sha256_file(sequences_path),
+                "private_labels.jsonl": sha256_file(labels),
+            },
             "training_allowed": True,
         },
     )
@@ -130,11 +178,74 @@ def _args(fixture: dict, epochs: int = 40) -> Namespace:
         frame_dropout=0.1,
         min_frames=4,
         cpu_threads=1,
+        v1_tune_report=None,
     )
 
 
+def test_sequence_motion_channels_linear_motion() -> None:
+    # 匀速直线运动:v 恒定、a≈0、方向 (1,0);dt=2 时速度按 dt 折算。
+    observations = [
+        {"bbox": [10 * i, 100, 10 * i + 40, 180], "frame_idx": 2 * i}
+        for i in range(8)
+    ]
+    channels = train_mod.sequence_motion_channels(observations)
+    assert channels.shape == (WINDOW, 12)
+    scale = float(np.hypot(40, 80))
+    # 首帧速度/加速度为 0;次帧起速度恒为 (10/2)/scale。
+    assert channels[0, 4:9].sum() == pytest.approx(0.0)
+    assert channels[1, 4] == pytest.approx(5.0 / scale)
+    assert channels[1, 5] == pytest.approx(0.0)
+    assert channels[3, 4] == pytest.approx(channels[1, 4])
+    assert channels[1, 6] == pytest.approx(5.0 / scale)  # 速率
+    assert channels[2, 7:9].sum() == pytest.approx(0.0)  # 匀速 → 加速度 0
+    assert channels[1, 10] == pytest.approx(1.0)  # 方向 (1,0)
+    assert channels[1, 11] == pytest.approx(0.0)
+    assert channels[8:].sum() == pytest.approx(0.0)  # 掩码帧全 0
+
+
+def test_sequence_motion_channels_rejects_bad_input() -> None:
+    with pytest.raises(TrainError):
+        train_mod.sequence_motion_channels(
+            [{"bbox": [0, 0, 10, 10], "frame_idx": 0}] * 17
+        )
+    with pytest.raises(TrainError, match="strictly increasing"):
+        train_mod.sequence_motion_channels(
+            [
+                {"bbox": [0, 0, 10, 10], "frame_idx": 1},
+                {"bbox": [0, 0, 10, 10], "frame_idx": 1},
+            ]
+        )
+
+
+def test_pair_motion_features_smooth_vs_jump() -> None:
+    left = _observations(0, 10.0)
+    smooth_right = _observations(12, 70.0)  # 轨迹衔接
+    jump_right = _observations(12, 900.0)   # 远端跳变
+    smooth = train_mod.pair_motion_features(left, smooth_right)
+    jump = train_mod.pair_motion_features(left, jump_right)
+    assert smooth.shape == (8,) and jump.shape == (8,)
+    # 连接外推误差:衔接轨迹 ≈ 0,跳变轨迹大。
+    assert smooth[2] == pytest.approx(0.0, abs=1e-4)
+    assert jump[2] > 1.0
+    assert smooth[2] < jump[2]
+    # gap=1 帧:sign*log1p(1)。
+    assert smooth[1] == pytest.approx(np.log1p(1.0))
+    # 同向匀速:方向余弦 = 1,速率差 = 0。
+    assert smooth[4] == pytest.approx(1.0)
+    assert smooth[3] == pytest.approx(0.0)
+
+
+def test_pair_motion_features_simultaneous_gap() -> None:
+    # 同帧难负(gap ≤ 0):外推误差退化为端点距离,gap 特征 ≤ 0。
+    left = _observations(0, 10.0)
+    right = _observations(5, 500.0)
+    feats = train_mod.pair_motion_features(left, right)
+    assert feats[1] <= 0.0
+    assert feats[2] == pytest.approx(feats[0])
+
+
 def test_epoch_zero_matches_generic_baseline(tmp_path: Path) -> None:
-    """gate=0 的未训练头必须与 generic KPR temporal-pool 基线逐点一致。"""
+    """双 gate=0 的未训练头必须与 generic KPR temporal-pool 基线逐点一致。"""
 
     fixture = _build_fixture(tmp_path)
     inputs = load_bound_inputs(fixture["cache"], fixture["dataset"])
@@ -143,7 +254,9 @@ def test_epoch_zero_matches_generic_baseline(tmp_path: Path) -> None:
     torch.manual_seed(0)
     model = train_mod.TemporalIdentityHead()
     pairs = [row for row in inputs["labels"] if row["split"] == "tune"]
-    scored = train_mod.compute_pair_distances(model, arrays, pairs, seq_index)
+    scored = train_mod.compute_pair_distances(
+        model, arrays, pairs, seq_index, inputs["motion"]
+    )
 
     def baseline_side(sequence_id: str) -> tuple[np.ndarray, np.ndarray]:
         idx = seq_index[sequence_id]
@@ -183,6 +296,11 @@ def test_train_end_to_end(tmp_path: Path) -> None:
     threshold = json.loads((fixture["output"] / "threshold.json").read_text())
     assert threshold["rule"] == "zero_merge_max_recall"
     assert isinstance(threshold["distance_threshold"], float)
+    comparison = json.loads((fixture["output"] / "tune-comparison.json").read_text())
+    assert set(comparison["models"]) == {"generic_kpr_baseline", "v2_motion_head"}
+    assert comparison["models"]["generic_kpr_baseline"]["auc"] == 1.0
+    assert comparison["models"]["v2_motion_head"]["auc"] == summary["tune_auc"]
+    assert record["next_evaluation_recommendation"]
     # manifest 绑定的产物 checksum 真实有效。
     for name, expected in manifest["outputs"].items():
         assert sha256_file(fixture["output"] / name) == expected
@@ -202,6 +320,30 @@ def test_load_bound_inputs_rejects_tampered_npz(tmp_path: Path) -> None:
     arrays["quality"] = arrays["quality"] + 1.0
     np.savez(npz, **arrays)
     with pytest.raises(TrainError, match="npz checksum mismatch"):
+        load_bound_inputs(fixture["cache"], fixture["dataset"])
+
+
+def test_load_bound_inputs_rejects_motion_mask_mismatch(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    sequences_path = fixture["dataset"] / "dataset_sequences.jsonl"
+    rows = [
+        json.loads(line)
+        for line in sequences_path.read_text().splitlines()
+        if line.strip()
+    ]
+    # 砍掉一帧 observation 并刷新 adapter manifest 绑定 → mask 帧数不符。
+    rows[0]["observations"] = rows[0]["observations"][:-1]
+    rows[0]["frame_count"] = 11
+    _write_jsonl(sequences_path, rows)
+    manifest_path = fixture["dataset"] / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["outputs"]["dataset_sequences.jsonl"] = sha256_file(sequences_path)
+    _write_json(manifest_path, manifest)
+    cache_manifest_path = fixture["cache"] / "cache-manifest.json"
+    cache_manifest = json.loads(cache_manifest_path.read_text())
+    cache_manifest["inputs"]["adapter_manifest"]["sha256"] = sha256_file(manifest_path)
+    _write_json(cache_manifest_path, cache_manifest)
+    with pytest.raises(TrainError, match="frame count mismatch"):
         load_bound_inputs(fixture["cache"], fixture["dataset"])
 
 

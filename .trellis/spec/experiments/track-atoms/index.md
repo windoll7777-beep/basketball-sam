@@ -1266,3 +1266,18 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
   motion-only 不接入生产。教训:44 对 train 上 transformer 头迅速过拟合
   (train loss→0.01 时 tune AUC 反降至 0.79),锚定残差只保证不劣于基线,
   小数据泛化缺口是主要瓶颈;产物 `outputs/temporal-identity-model-v1/`。
+
+### 7. v2(运动特征融合)tune 结果(2026-08-02,未考 test)
+
+- 结构:锚定残差不变,delta 路径并联运动通道投影(逐帧 12 通道:相对中心/
+  宽高/速度/速率/加速度/面积变化率/方向,dt 加权),pair 级 8 维运动特征
+  (连接外推误差、帧间隔、速率差/方向余弦/曲率差/面积比)经小 MLP 由
+  tanh(pair_gate) 门控修正相似度;双 gate init 0,epoch 0 ≡ generic 基线
+  (实测 tune AUC 0.936508 再次逐点复现)。269,668 参数,容量未加。
+- tune 同口径对比(阈值规则同 zero_merge_max_recall,各自冻结):
+  v2 AUC 0.9556 / 错并 0 / 错拆 4 > v1 0.9397 / 0 / 5 > generic 0.9365 / 0 / 6。
+- 诚实结论:运动特征在 tune 上有真实但有限的增益;后段 epoch 依旧过拟合
+  (tune AUC 跌至 0.75),增益来自前段 epoch(11)。**test 未跑任何推理**,
+  是否过门槛要等新 unseen 素材进场后一次性考核;训练记录已写入下次考核
+  建议(优先扩 train 对数,而非继续加容量)。产物
+  `outputs/temporal-identity-model-v2/`。

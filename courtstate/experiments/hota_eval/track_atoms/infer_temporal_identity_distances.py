@@ -72,7 +72,9 @@ def infer(args: argparse.Namespace) -> dict:
     )
     state = torch.load(weights_path, map_location="cpu", weights_only=True)
     model.load_state_dict(state)
-    scored = compute_pair_distances(model, arrays, pairs, seq_index)
+    scored = compute_pair_distances(
+        model, arrays, pairs, seq_index, inputs["motion"]
+    )
 
     output.mkdir(parents=True)
     distances_path = output / "distances.jsonl"
