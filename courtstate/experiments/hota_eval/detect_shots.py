@@ -56,6 +56,9 @@ def detect_scenes(video: Path) -> list[tuple[int, int]]:
     sm.add_detector(ContentDetector(threshold=THRESHOLD, min_scene_len=MIN_SCENE_LN))
     sm.detect_scenes(video=v)
     scenes = sm.get_scene_list()
+    if not scenes:
+        # 全片无切点(如按 shot 边界预剪的单段素材):整片视为一个 scene。
+        return [(0, v.duration.get_frames() - 1)]
     out = []
     for s, e in scenes:
         out.append((s.get_frames(), e.get_frames() - 1))
