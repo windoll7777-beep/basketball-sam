@@ -995,6 +995,45 @@ backfill_component_source_team.py
   均 exit 2 不写产物;manifest 以 sha256 绑定 source manifest 与 team 证据源。
 - 派生副本只服务 simultaneous-component benchmark,不回写冻结 review/Gold 链。
 
+## 双审 Gold 重放合同
+
+### 1. Scope / Trigger
+
+- 双审对账与裁决全部完成、Gold 标签账本(`gold-labels-v*`)已冻结后触发;把终版
+  标签重放为 `independent_dual_review` tier 的 identity 组件。
+
+### 2. Signatures
+
+```text
+consolidate_gold_labels.py
+  --reconciliation FAMILY=DIR ... --adjudication-final DIR --output DIR
+
+replay_gold_components.py
+  --gold-labels DIR --component-result DIR --tracklets PATH
+  --review-packages DIR --localized-manifest PATH --output DIR
+```
+
+### 3. Contracts
+
+- 标签唯一来源是冻结 Gold 账本;账本合并必须精确覆盖全部已审题(对账 Gold、裁决
+  落定、held uncertain 三类),held uncertain 永不得标 Gold,断链/漏题/孤儿裁决一律
+  拒绝。
+- 重放规则:Gold pure 叶子/轨迹成组件;`same_identity` join 只在两端均安全时 union;
+  impure 叶子仅在穷举相邻对合同成立(全覆盖 N-1、≥1 different、无 uncertain)时保留
+  终端碎片,否则整叶子 unknown;裁决翻转(pure→impure)的叶子直接落 unknown,不
+  追加深耕。
+- 组件固定 `review_tier="independent_dual_review"`、`provisional_single_review=false`、
+  `identity_eligible=false`、`training_allowed=false`,不写 `global_person_id`;
+  `training_allowed` 只能由 readiness Gate ready 后的显式人工决策打开。
+- 全窗口闭合守恒:assigned + unknown = 窗口观察总数,dropped=0;组件不跨 raw
+  track/root;相同输入双跑逐字节一致。
+
+### 4. Validation & Error Matrix
+
+- 账本任一来源 checksum 断链、题目缺失、uncertain 混入 Gold -> 拒绝。
+- 叶子/轨迹/localized atom 缺 Gold 纯度、same join 跨 root、组件跨轨 -> 拒绝重放。
+- 观察覆盖不全(写出数 != 窗口总数)、守恒不成立 -> 拒绝。
+
 ## 训练就绪 Gate 的失败关闭审计合同
 
 ### 1. Scope / Trigger
