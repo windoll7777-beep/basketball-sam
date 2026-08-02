@@ -21,6 +21,8 @@ from detect_track_atom_boundaries import sha256_file
 
 LABELS = {"same_identity", "different_identity", "uncertain"}
 ALLOWED_SPLITS = {"development_audit", "train", "tune", "test"}
+TRAINING_SPLITS = {"train", "tune", "test"}
+GOLD_REVIEW_TIER = "independent_dual_review"
 PUBLIC_FORBIDDEN_KEYS = {
     "case_id",
     "different_identity",
@@ -68,15 +70,23 @@ def _validate_public_row(row: dict, description: str) -> None:
         raise ValueError(f"{description} leaks private keys: {sorted(leaked)}")
 
 
-def _source_files(source: dict) -> tuple[Path, Path, Path, Path, dict, dict]:
+def _source_files(source: dict) -> tuple[Path, Path, Path, Path, dict, dict, str]:
     package = Path(str(source.get("package", "")))
     manifest_path = package / "manifest.json"
     samples_path = package / "samples.jsonl"
     private_cases_path = package / "private_cases.jsonl"
+    private_pairs_path = package / "private_pairs.jsonl"
     evaluation_path = Path(str(source.get("evaluation", "")))
-    if not all(
-        path.is_file() for path in (manifest_path, samples_path, private_cases_path)
-    ):
+    has_cases = private_cases_path.is_file()
+    has_pairs = private_pairs_path.is_file()
+    if has_cases == has_pairs:
+        raise ValueError(
+            "source package must contain exactly one of "
+            "private_cases.jsonl / private_pairs.jsonl"
+        )
+    ledger_kind = "private_pairs" if has_pairs else "private_cases"
+    ledger_path = private_pairs_path if has_pairs else private_cases_path
+    if not all(path.is_file() for path in (manifest_path, samples_path, ledger_path)):
         raise ValueError("source package is incomplete")
     if not evaluation_path.is_file():
         raise ValueError("source evaluation is missing")
@@ -87,27 +97,36 @@ def _source_files(source: dict) -> tuple[Path, Path, Path, Path, dict, dict]:
         raise ValueError("source manifest has no output bindings")
     _bound_file(samples_path, outputs.get("samples.jsonl"), "source samples")
     _bound_file(
-        private_cases_path,
-        outputs.get("private_cases.jsonl"),
-        "source private cases",
+        ledger_path,
+        outputs.get(f"{ledger_kind}.jsonl"),
+        f"source {ledger_kind}",
     )
     inputs = evaluation.get("inputs")
     if not isinstance(inputs, dict):
         raise ValueError("source evaluation has no input bindings")
-    for name, path in (
-        ("samples", samples_path),
-        ("private_cases", private_cases_path),
-    ):
+    bindings = [("samples", samples_path), (ledger_kind, ledger_path)]
+    if has_pairs:
+        sequences_path = package / "sequences.jsonl"
+        if not sequences_path.is_file():
+            raise ValueError("source package is incomplete")
+        _bound_file(
+            sequences_path,
+            outputs.get("sequences.jsonl"),
+            "source sequences",
+        )
+        bindings.append(("sequences", sequences_path))
+    for name, path in bindings:
         binding = inputs.get(name)
         if not isinstance(binding, dict) or binding.get("sha256") != sha256_file(path):
             raise ValueError(f"evaluation {name} binding mismatch")
     return (
         manifest_path,
         samples_path,
-        private_cases_path,
+        ledger_path,
         evaluation_path,
         manifest,
         evaluation,
+        ledger_kind,
     )
 
 
@@ -134,6 +153,18 @@ def _case_distance(case_id: str, evaluation: dict) -> float:
     return distance
 
 
+def _pair_distance(pair_id: str, evaluation: dict) -> float:
+    matches = [
+        row for row in evaluation.get("pairs", []) if row.get("pair_id") == pair_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("gold pair must have exactly one evaluation row")
+    distance = _evaluation_distance(matches[0])
+    if distance is None:
+        raise ValueError("gold pair evaluation has no generic KPR distance")
+    return distance
+
+
 def _case_eligible(case: dict) -> bool:
     if "provisional_metric_eligible" in case:
         return case.get("provisional_metric_eligible") is True
@@ -141,6 +172,9 @@ def _case_eligible(case: dict) -> bool:
 
 
 def _source_review_tier(manifest: dict) -> str:
+    tier = manifest.get("review_tier")
+    if isinstance(tier, str) and tier:
+        return tier
     if manifest.get("provisional_single_review") is True:
         return "provisional_single_review"
     return "owner_adjudicated_development"
@@ -154,6 +188,7 @@ def _sequence_scope(
         if (
             manifest.get("provisional_single_review") is True
             or manifest.get("sequence_purity_validated") is True
+            or manifest.get("review_tier") == GOLD_REVIEW_TIER
         ):
             return None, None
         raise ValueError("boundary-context source requires an identity-atom scope")
@@ -350,12 +385,14 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
         (
             manifest_path,
             samples_path,
-            private_cases_path,
+            ledger_path,
             evaluation_path,
             manifest,
             evaluation,
+            ledger_kind,
         ) = _source_files(source)
-        fingerprint = (sha256_file(samples_path), sha256_file(private_cases_path))
+        gold_source = ledger_kind == "private_pairs"
+        fingerprint = (sha256_file(samples_path), sha256_file(ledger_path))
         if fingerprint in source_fingerprints:
             raise ValueError("the same source ledgers cannot be assigned twice")
         source_fingerprints.add(fingerprint)
@@ -366,12 +403,22 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
             or evaluation.get("training_allowed") is not False
         ):
             raise ValueError("development source has unsafe flags")
-        if split != "development_audit":
+        if gold_source:
+            if (
+                manifest.get("review_tier") != GOLD_REVIEW_TIER
+                or manifest.get("gold_eligible") is not True
+                or evaluation.get("review_tier") != GOLD_REVIEW_TIER
+                or evaluation.get("gold_eligible") is not True
+            ):
+                raise ValueError("gold simultaneous source has unsafe review flags")
+            if split not in TRAINING_SPLITS:
+                raise ValueError("gold sources require a train/tune/test split")
+        elif split != "development_audit":
             raise ValueError("non-Gold sources may only use development_audit split")
         sequence_scope, scope_binding = _sequence_scope(source, manifest)
 
         source_samples = load_rows(samples_path)
-        source_cases = load_rows(private_cases_path)
+        source_cases = load_rows(ledger_path)
         sample_lookup = {row.get("sample_id"): row for row in source_samples}
         if len(sample_lookup) != len(source_samples) or None in sample_lookup:
             raise ValueError("source sample IDs must be unique and non-null")
@@ -380,7 +427,104 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
         source_eligible = 0
         source_scope_excluded = 0
         source_short = 0
-        for case in source_cases:
+        if gold_source:
+            source_sequences = load_rows(package / "sequences.jsonl")
+            sequence_lookup = {
+                row.get("sequence_id"): row for row in source_sequences
+            }
+            if (
+                len(sequence_lookup) != len(source_sequences)
+                or None in sequence_lookup
+            ):
+                raise ValueError("source sequence IDs must be unique and non-null")
+            for pair in source_cases:
+                case_id = pair.get("pair_id")
+                label = pair.get("label")
+                if (
+                    not isinstance(case_id, str)
+                    or not case_id
+                    or label not in LABELS
+                ):
+                    raise ValueError("gold pair has invalid ID/label")
+                if label == "uncertain":
+                    raise ValueError(f"gold pair must not be uncertain: {case_id}")
+                if (
+                    pair.get("review_tier") != GOLD_REVIEW_TIER
+                    or pair.get("gold_eligible") is not True
+                ):
+                    raise ValueError(f"gold pair has unsafe review flags: {case_id}")
+                hard_negative = pair.get("hard_negative")
+                if not isinstance(hard_negative, bool):
+                    raise ValueError(
+                        f"gold pair hard_negative must be boolean: {case_id}"
+                    )
+                if pair.get("split") != split:
+                    raise ValueError(
+                        f"gold pair split disagrees with source split: {case_id}"
+                    )
+                left_sequence = sequence_lookup.get(pair.get("left_sequence_id"))
+                right_sequence = sequence_lookup.get(pair.get("right_sequence_id"))
+                if left_sequence is None or right_sequence is None:
+                    raise ValueError(
+                        f"gold pair references an unknown sequence: {case_id}"
+                    )
+                left_ids = left_sequence.get("sample_ids")
+                right_ids = right_sequence.get("sample_ids")
+                if (
+                    not isinstance(left_ids, list)
+                    or not isinstance(right_ids, list)
+                    or not 8 <= len(left_ids) <= 16
+                    or not 8 <= len(right_ids) <= 16
+                    or left_sequence.get("split") != split
+                    or right_sequence.get("split") != split
+                ):
+                    raise ValueError(f"gold pair has an invalid sequence side: {case_id}")
+                if any(
+                    sample_id not in sample_lookup
+                    for sample_id in left_ids + right_ids
+                ):
+                    raise ValueError(f"gold pair references an unknown sample: {case_id}")
+                distance = _pair_distance(case_id, evaluation)
+                source_eligible += 1
+                hard_negative_candidates += int(hard_negative)
+                left = _sequence_row(game_id, split, case_id, "left", left_ids)
+                right = _sequence_row(game_id, split, case_id, "right", right_ids)
+                for sequence in (left, right):
+                    existing = sequences.get(sequence["sequence_id"])
+                    if existing is not None and existing != sequence:
+                        raise ValueError("sequence ID collision")
+                    sequences[sequence["sequence_id"]] = sequence
+                for source_sample_id in set(left_ids + right_ids):
+                    normalized = _normalize_sample(
+                        game_id, package, sample_lookup[source_sample_id]
+                    )
+                    dataset_sample_id = normalized["dataset_sample_id"]
+                    existing = public_samples.get(dataset_sample_id)
+                    if existing is not None and existing != normalized:
+                        raise ValueError("dataset sample ID collision")
+                    public_samples[dataset_sample_id] = normalized
+                hard_negatives += int(hard_negative)
+                labels[label] += 1
+                source_pairs += 1
+                private_pairs.append(
+                    {
+                        "game_id": game_id,
+                        "generic_kpr_distance": distance,
+                        "hard_negative": hard_negative,
+                        "hard_negative_reason": (
+                            pair.get("hard_negative_reason") if hard_negative else None
+                        ),
+                        "label": label,
+                        "left_sequence_id": left["sequence_id"],
+                        "pair_id": _stable_id("pair", game_id, case_id),
+                        "review_tier": GOLD_REVIEW_TIER,
+                        "right_sequence_id": right["sequence_id"],
+                        "source_case_id": case_id,
+                        "split": split,
+                        "training_allowed": False,
+                    }
+                )
+        for case in [] if gold_source else source_cases:
             case_id = case.get("case_id")
             label = case.get("label")
             if not isinstance(case_id, str) or label not in LABELS:
@@ -535,8 +679,8 @@ def build_benchmark(config_path: Path, output: Path) -> dict:
                 "sha256": sha256_file(manifest_path),
             },
             "private_cases": {
-                "path": str(private_cases_path),
-                "sha256": sha256_file(private_cases_path),
+                "path": str(ledger_path),
+                "sha256": sha256_file(ledger_path),
             },
             "samples": {
                 "path": str(samples_path),

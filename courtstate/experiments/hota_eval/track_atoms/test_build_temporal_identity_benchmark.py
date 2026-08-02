@@ -427,6 +427,264 @@ def test_identity_atom_scope_excludes_mixed_sequence(root: Path) -> None:
         raise AssertionError("scope row with an active gid was accepted")
 
 
+def make_gold_source(
+    root: Path,
+    name: str,
+    pair_specs: list[tuple[str, bool, int]],
+    *,
+    split: str,
+) -> tuple[Path, Path]:
+    """gold simultaneous 形态:private_pairs.jsonl + sequences.jsonl,8-16 观察。"""
+    package = root / name
+    frames = package / "frames"
+    frames.mkdir(parents=True)
+    samples = []
+    sequences = []
+    pairs = []
+    frame_index = 0
+    for pair_index, (label, hard_negative, count) in enumerate(pair_specs, 1):
+        side_sequence_ids = {}
+        for side in ("left", "right"):
+            sample_ids = []
+            for _ in range(count):
+                frame_index += 1
+                frame = frames / f"f{frame_index:06d}.jpg"
+                frame.write_bytes(f"frame-{name}-{frame_index}".encode())
+                sample_id = f"{name}-p{pair_index}-{side}-{len(sample_ids)}"
+                sample_ids.append(sample_id)
+                samples.append(
+                    {
+                        "bbox": [1, 2, 11, 22],
+                        "detection_score": 0.9,
+                        "frame_idx": frame_index,
+                        "frame_path": f"frames/{frame.name}",
+                        "frame_sha256": sha256_file(frame),
+                        "frame_size": [32, 24],
+                        "game_id": name,
+                        "sample_id": sample_id,
+                        "source_tracklet_id": frame_index,
+                    }
+                )
+            sequence_id = f"{name}-seq-{pair_index}-{side}"
+            sequences.append(
+                {
+                    "frame_count": count,
+                    "game_id": name,
+                    "sample_ids": sample_ids,
+                    "sequence_id": sequence_id,
+                    "split": split,
+                }
+            )
+            side_sequence_ids[side] = sequence_id
+        pairs.append(
+            {
+                "anchor_frame": frame_index if hard_negative else None,
+                "gold_eligible": True,
+                "hard_negative": hard_negative,
+                "hard_negative_reason": (
+                    "simultaneous_spatially_separate_same_team_components"
+                    if hard_negative
+                    else None
+                ),
+                "label": label,
+                "left_component_id": f"{name}-component-left",
+                "left_sequence_id": side_sequence_ids["left"],
+                "pair_id": f"{name}-pair-{pair_index}",
+                "provisional_single_review": False,
+                "review_tier": "independent_dual_review",
+                "right_component_id": f"{name}-component-right",
+                "right_sequence_id": side_sequence_ids["right"],
+                "simultaneous_frames": count if hard_negative else 0,
+                "split": split,
+                "training_allowed": False,
+            }
+        )
+    samples_path = package / "samples.jsonl"
+    sequences_path = package / "sequences.jsonl"
+    pairs_path = package / "private_pairs.jsonl"
+    write_jsonl(samples_path, samples)
+    write_jsonl(sequences_path, sequences)
+    write_jsonl(pairs_path, pairs)
+    manifest = {
+        "advisory_only": True,
+        "competition": "CBA",
+        "gold_eligible": True,
+        "identity_eligible": False,
+        "production_change_allowed": False,
+        "provisional_single_review": False,
+        "review_tier": "independent_dual_review",
+        "training_allowed": False,
+        "outputs": {
+            "private_pairs.jsonl": sha256_file(pairs_path),
+            "samples.jsonl": sha256_file(samples_path),
+            "sequences.jsonl": sha256_file(sequences_path),
+        },
+    }
+    write_json(package / "manifest.json", manifest)
+    evaluation = {
+        "advisory_only": True,
+        "competition": "CBA",
+        "gold_eligible": True,
+        "production_change_allowed": False,
+        "provisional_single_review": False,
+        "review_tier": "independent_dual_review",
+        "training_allowed": False,
+        "pairs": [
+            {
+                "label": pair["label"],
+                "pair_id": pair["pair_id"],
+                "temporal_pool_distance": 0.1 * index,
+            }
+            for index, pair in enumerate(pairs, 1)
+        ],
+        "inputs": {
+            "private_pairs": {"sha256": sha256_file(pairs_path)},
+            "samples": {"sha256": sha256_file(samples_path)},
+            "sequences": {"sha256": sha256_file(sequences_path)},
+        },
+    }
+    evaluation_path = root / f"{name}-evaluation.json"
+    write_json(evaluation_path, evaluation)
+    return package, evaluation_path
+
+
+def rebind_gold(package: Path, evaluation_path: Path) -> None:
+    names = ("samples.jsonl", "sequences.jsonl", "private_pairs.jsonl")
+    manifest_path = package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for name in names:
+        manifest["outputs"][name] = sha256_file(package / name)
+    write_json(manifest_path, manifest)
+    evaluation = json.loads(evaluation_path.read_text())
+    for key, name in (
+        ("samples", "samples.jsonl"),
+        ("private_pairs", "private_pairs.jsonl"),
+        ("sequences", "sequences.jsonl"),
+    ):
+        evaluation["inputs"][key]["sha256"] = sha256_file(package / name)
+    write_json(evaluation_path, evaluation)
+
+
+def gold_config(root: Path, *sources: tuple[Path, Path, str, str]) -> Path:
+    config = root / "gold-config.json"
+    write_config(
+        config,
+        [
+            {
+                "evaluation": str(evaluation),
+                "game_id": game_id,
+                "package": str(package),
+                "split": split,
+            }
+            for package, evaluation, game_id, split in sources
+        ],
+    )
+    return config
+
+
+def test_builds_seed_from_gold_simultaneous_sources(root: Path) -> None:
+    train_package, train_evaluation = make_gold_source(
+        root,
+        "gold-train",
+        [("same_identity", False, 12), ("different_identity", True, 8)],
+        split="train",
+    )
+    test_package, test_evaluation = make_gold_source(
+        root,
+        "gold-test",
+        [("same_identity", False, 16)],
+        split="test",
+    )
+    config = gold_config(
+        root,
+        (train_package, train_evaluation, "cba-test3-500", "train"),
+        (test_package, test_evaluation, "cba-test4-shot4", "test"),
+    )
+    manifest = build_benchmark(config, root / "output")
+    assert manifest["summary"]["pairs"] == 3
+    assert manifest["summary"]["hard_negative_pairs"] == 1
+    assert manifest["summary"]["labels"] == {
+        "different_identity": 1,
+        "same_identity": 2,
+    }
+    assert manifest["summary"]["splits"] == {"test": 1, "train": 1}
+    pairs = read_jsonl(root / "output" / "private_pairs.jsonl")
+    assert all(row["review_tier"] == "independent_dual_review" for row in pairs)
+    assert {row["game_id"]: row["split"] for row in pairs} == {
+        "cba-test3-500": "train",
+        "cba-test4-shot4": "test",
+    }
+    sequences = read_jsonl(root / "output" / "sequences.jsonl")
+    # gold 序列不截断:12/8/16 保持原样(8-16 合同)
+    assert sorted(row["frame_count"] for row in sequences) == [8, 8, 12, 12, 16, 16]
+    samples = read_jsonl(root / "output" / "samples.jsonl")
+    assert len(samples) == manifest["summary"]["samples"] == 72
+    public_text = (root / "output" / "samples.jsonl").read_text() + (
+        root / "output" / "sequences.jsonl"
+    ).read_text()
+    assert "same_identity" not in public_text and "pair_id" not in public_text
+    exclusions = read_jsonl(root / "output" / "private_exclusions.jsonl")
+    assert exclusions == []
+
+
+def gold_pair_failure(root: Path, mutate) -> str:
+    package, evaluation = make_gold_source(
+        root, "gold", [("same_identity", False, 8)], split="train"
+    )
+    pairs_path = package / "private_pairs.jsonl"
+    pairs = read_jsonl(pairs_path)
+    mutate(pairs[0])
+    write_jsonl(pairs_path, pairs)
+    rebind_gold(package, evaluation)
+    config = gold_config(root, (package, evaluation, "game", "train"))
+    try:
+        build_benchmark(config, root / "output")
+    except ValueError as error:
+        return str(error)
+    raise AssertionError("mutated gold pair was accepted")
+
+
+def test_gold_pair_split_mismatch_fails_closed(root: Path) -> None:
+    message = gold_pair_failure(root, lambda pair: pair.update(split="test"))
+    assert "split" in message
+
+
+def test_gold_pair_wrong_tier_fails_closed(root: Path) -> None:
+    message = gold_pair_failure(
+        root, lambda pair: pair.update(review_tier="provisional_single_review")
+    )
+    assert "review flags" in message
+
+
+def test_gold_pair_missing_sequence_fails_closed(root: Path) -> None:
+    message = gold_pair_failure(
+        root, lambda pair: pair.update(left_sequence_id="missing-sequence")
+    )
+    assert "unknown sequence" in message
+
+
+def test_gold_pair_non_boolean_hard_negative_fails_closed(root: Path) -> None:
+    message = gold_pair_failure(root, lambda pair: pair.update(hard_negative="yes"))
+    assert "boolean" in message
+
+
+def test_gold_source_without_tier_fails_closed(root: Path) -> None:
+    package, evaluation = make_gold_source(
+        root, "gold", [("same_identity", False, 8)], split="train"
+    )
+    manifest_path = package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    del manifest["review_tier"]
+    write_json(manifest_path, manifest)
+    config = gold_config(root, (package, evaluation, "game", "train"))
+    try:
+        build_benchmark(config, root / "output")
+    except ValueError as error:
+        assert "unsafe review flags" in str(error)
+    else:
+        raise AssertionError("gold source without review_tier was accepted")
+
+
 def main_test() -> None:
     tests = (
         test_builds_label_isolated_cross_game_seed,
