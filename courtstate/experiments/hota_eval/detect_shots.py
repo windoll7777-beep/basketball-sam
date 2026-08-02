@@ -61,7 +61,11 @@ def detect_scenes(video: Path) -> list[tuple[int, int]]:
         return [(0, v.duration.get_frames() - 1)]
     out = []
     for s, e in scenes:
-        out.append((s.get_frames(), e.get_frames() - 1))
+        start = max(0, s.get_frames())
+        end = min(e.get_frames() - 1, v.duration.get_frames() - 1)
+        if end < start:
+            continue
+        out.append((start, end))
     return out
 
 
