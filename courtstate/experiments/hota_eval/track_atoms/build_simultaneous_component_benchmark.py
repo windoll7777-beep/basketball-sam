@@ -28,6 +28,9 @@ from build_temporal_identity_benchmark import (
 )
 from detect_track_atom_boundaries import resolve_frame, sha256_file
 
+TRAINING_SPLITS = ("train", "tune", "test")
+GOLD_REVIEW_TIER = "independent_dual_review"
+
 
 def box_iou(left: dict, right: dict) -> float:
     intersection_width = max(
@@ -74,22 +77,26 @@ def context_rows(
     return sorted(selected, key=lambda row: int(row["frame_idx"]))
 
 
-def same_halves(rows: list[dict], max_samples: int) -> tuple[list[dict], list[dict]]:
+def same_halves(
+    rows: list[dict], max_samples: int, min_samples: int
+) -> tuple[list[dict], list[dict]]:
     ordered = sorted(rows, key=lambda row: int(row["frame_idx"]))
     side_count = min(max_samples, len(ordered) // 2)
-    if side_count < 4:
+    if side_count < min_samples:
         return [], []
     return ordered[:side_count], ordered[-side_count:]
 
 
-def _sequence(game_id: str, case_key: str, side: str, sample_ids: list[str]) -> dict:
+def _sequence(
+    game_id: str, case_key: str, side: str, sample_ids: list[str], split: str
+) -> dict:
     sequence_id = _stable_id("sequence", game_id, case_key, side, *sample_ids)
     return {
         "frame_count": len(sample_ids),
         "game_id": game_id,
         "sample_ids": sample_ids,
         "sequence_id": sequence_id,
-        "split": "development_audit",
+        "split": split,
     }
 
 
@@ -107,11 +114,32 @@ def build_benchmark(
     max_samples: int = 8,
     max_frame_distance: int = 24,
     max_simultaneous_iou: float = 0.10,
+    min_samples: int = 4,
+    review_tier: str | None = None,
+    split: str = "development_audit",
 ) -> dict:
     if competition != "CBA":
         raise ValueError("competition must be CBA for this project")
     if not game_id:
         raise ValueError("game_id is required")
+    gold = review_tier is not None
+    if gold:
+        if review_tier != GOLD_REVIEW_TIER:
+            raise ValueError(f"unsupported review tier: {review_tier}")
+        if split not in TRAINING_SPLITS:
+            raise ValueError("gold-tier benchmark split must be train/tune/test")
+        if not 8 <= min_samples <= max_samples <= 16:
+            raise ValueError(
+                "gold-tier sequences need 8-16 observations per side: "
+                "require 8 <= min_samples <= max_samples <= 16"
+            )
+    else:
+        if split != "development_audit":
+            raise ValueError(
+                "provisional benchmark split must be development_audit"
+            )
+        if not 4 <= min_samples <= max_samples:
+            raise ValueError("min_samples must be >=4 and <= max_samples")
     if max_samples < 4 or max_frame_distance < 0:
         raise ValueError("max_samples must be >=4 and max_frame_distance non-negative")
     if not 0.0 <= max_simultaneous_iou < 1.0:
@@ -119,7 +147,9 @@ def build_benchmark(
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
 
-    report, rows = _validate_component_result(component_result)
+    report, rows = _validate_component_result(
+        component_result, require_review_tier=review_tier
+    )
     assigned_rows = [
         row for row in rows if isinstance(row.get("identity_component_id"), str)
     ]
@@ -160,7 +190,7 @@ def build_benchmark(
 
     pair_specs = []
     for component_id, component_rows in sorted(by_component.items()):
-        left_rows, right_rows = same_halves(component_rows, max_samples)
+        left_rows, right_rows = same_halves(component_rows, max_samples, min_samples)
         if not left_rows:
             continue
         pair_specs.append(
@@ -200,7 +230,7 @@ def build_benchmark(
             max_frame_distance=max_frame_distance,
             max_samples=max_samples,
         )
-        if min(len(left_rows), len(right_rows)) < 4:
+        if min(len(left_rows), len(right_rows)) < min_samples:
             continue
         pair_specs.append(
             {
@@ -270,7 +300,9 @@ def build_benchmark(
                     raise ValueError("sample ID collision")
                 sample_rows[dataset_sample_id] = sample
                 dataset_sample_ids.append(dataset_sample_id)
-            sequence = _sequence(game_id, spec["case_key"], side, dataset_sample_ids)
+            sequence = _sequence(
+                game_id, spec["case_key"], side, dataset_sample_ids, split
+            )
             _validate_public_row(sequence, "simultaneous benchmark sequence")
             previous_sequence = sequence_rows.get(sequence["sequence_id"])
             if previous_sequence is not None and previous_sequence != sequence:
@@ -278,29 +310,30 @@ def build_benchmark(
             sequence_rows[sequence["sequence_id"]] = sequence
             side_sequences[side] = sequence
         pair_id = _stable_id("pair", game_id, spec["case_key"])
-        private_pairs.append(
-            {
-                "anchor_frame": spec["anchor_frame"],
-                "gold_eligible": False,
-                "hard_negative": spec["hard_negative"],
-                "hard_negative_reason": spec["reason"]
-                if spec["hard_negative"]
-                else None,
-                "label": spec["label"],
-                "left_component_id": spec["left_component_id"],
-                "left_sequence_id": side_sequences["left"]["sequence_id"],
-                "observed_team": spec["observed_team"],
-                "pair_id": pair_id,
-                "provisional_single_review": True,
-                "right_component_id": spec["right_component_id"],
-                "right_sequence_id": side_sequences["right"]["sequence_id"],
-                "selection_reason": spec["reason"],
-                "simultaneous_frames": spec["simultaneous_frames"],
-                "simultaneous_iou": spec["simultaneous_iou"],
-                "split": "development_audit",
-                "training_allowed": False,
-            }
-        )
+        private_pair = {
+            "anchor_frame": spec["anchor_frame"],
+            "gold_eligible": gold,
+            "hard_negative": spec["hard_negative"],
+            "hard_negative_reason": spec["reason"]
+            if spec["hard_negative"]
+            else None,
+            "label": spec["label"],
+            "left_component_id": spec["left_component_id"],
+            "left_sequence_id": side_sequences["left"]["sequence_id"],
+            "observed_team": spec["observed_team"],
+            "pair_id": pair_id,
+            "provisional_single_review": not gold,
+            "right_component_id": spec["right_component_id"],
+            "right_sequence_id": side_sequences["right"]["sequence_id"],
+            "selection_reason": spec["reason"],
+            "simultaneous_frames": spec["simultaneous_frames"],
+            "simultaneous_iou": spec["simultaneous_iou"],
+            "split": split,
+            "training_allowed": False,
+        }
+        if gold:
+            private_pair["review_tier"] = review_tier
+        private_pairs.append(private_pair)
 
     public_samples = sorted(sample_rows.values(), key=lambda row: row["sample_id"])
     public_sequences = sorted(
@@ -336,11 +369,11 @@ def build_benchmark(
         "schema_version": 1,
         "advisory_only": True,
         "competition": competition,
-        "evaluation_scope": "development_audit",
-        "gold_eligible": False,
+        "evaluation_scope": split,
+        "gold_eligible": gold,
         "identity_eligible": False,
         "production_change_allowed": False,
-        "provisional_single_review": True,
+        "provisional_single_review": not gold,
         "training_allowed": False,
         "inputs": {
             "component_manifest": {
@@ -367,7 +400,7 @@ def build_benchmark(
             "max_frame_distance": max_frame_distance,
             "max_samples": max_samples,
             "max_simultaneous_iou": max_simultaneous_iou,
-            "minimum_samples_per_sequence": 4,
+            "minimum_samples_per_sequence": min_samples,
         },
         "privacy": {
             "component_membership": "private_pairs only",
@@ -390,6 +423,8 @@ def build_benchmark(
             "source_unknown_observations": report["summary"]["unknown_observations"],
         },
     }
+    if gold:
+        manifest["review_tier"] = review_tier
     write_json(output / "manifest.json", manifest)
     return manifest
 
@@ -404,6 +439,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-samples", type=int, default=8)
     parser.add_argument("--max-frame-distance", type=int, default=24)
     parser.add_argument("--max-simultaneous-iou", type=float, default=0.10)
+    parser.add_argument("--min-samples", type=int, default=4)
+    parser.add_argument("--review-tier", choices=("independent_dual_review",))
+    parser.add_argument(
+        "--split",
+        choices=("development_audit", "train", "tune", "test"),
+        default="development_audit",
+    )
     return parser.parse_args(argv)
 
 
@@ -419,6 +461,9 @@ def main(argv: list[str] | None = None) -> int:
             max_samples=args.max_samples,
             max_frame_distance=args.max_frame_distance,
             max_simultaneous_iou=args.max_simultaneous_iou,
+            min_samples=args.min_samples,
+            review_tier=args.review_tier,
+            split=args.split,
         )
     except (
         FileExistsError,

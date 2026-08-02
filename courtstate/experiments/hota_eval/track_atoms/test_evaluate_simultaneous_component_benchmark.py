@@ -19,12 +19,16 @@ def write_rows(path: Path, rows: list[dict]) -> None:
     )
 
 
-def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
+def fixture(
+    root: Path, *, competition: str = "CBA", gold: bool = False
+) -> dict[str, Path]:
     benchmark = root / "benchmark"
     run = root / "run"
     materialized = run / "materialized"
     benchmark.mkdir()
     materialized.mkdir(parents=True)
+    frames_per_sequence = 8 if gold else 4
+    split = "test" if gold else "development_audit"
     samples = []
     sequences = []
     embeddings = []
@@ -32,7 +36,7 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
     tracks = []
     for sequence_index, direction in enumerate((1.0, 1.0, 0.0)):
         sample_ids = []
-        for frame_offset in range(4):
+        for frame_offset in range(frames_per_sequence):
             sample_id = f"sample-{sequence_index}-{frame_offset}"
             frame_idx = sequence_index * 10 + frame_offset
             handle = sequence_index * 100 + frame_offset
@@ -82,45 +86,53 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
             )
         sequences.append(
             {
-                "frame_count": 4,
+                "frame_count": frames_per_sequence,
                 "game_id": "cba-test",
                 "sample_ids": sample_ids,
                 "sequence_id": f"sequence-{sequence_index}",
-                "split": "development_audit",
+                "split": split,
             }
         )
+    pair_flags = (
+        {
+            "gold_eligible": True,
+            "provisional_single_review": False,
+            "review_tier": "independent_dual_review",
+        }
+        if gold
+        else {"gold_eligible": False, "provisional_single_review": True}
+    )
     pairs = [
         {
             "anchor_frame": None,
-            "gold_eligible": False,
             "hard_negative": False,
             "label": "same_identity",
             "left_component_id": "component-a",
             "left_sequence_id": "sequence-0",
             "pair_id": "pair-same",
-            "provisional_single_review": True,
             "right_component_id": "component-a",
             "right_sequence_id": "sequence-1",
             "simultaneous_frames": 0,
-            "split": "development_audit",
+            "split": split,
             "training_allowed": False,
+            **pair_flags,
         },
         {
             "anchor_frame": 20,
-            "gold_eligible": False,
             "hard_negative": True,
             "label": "different_identity",
             "left_component_id": "component-a",
             "left_sequence_id": "sequence-0",
             "pair_id": "pair-different",
-            "provisional_single_review": True,
             "right_component_id": "component-b",
             "right_sequence_id": "sequence-2",
-            "simultaneous_frames": 4,
-            "split": "development_audit",
+            "simultaneous_frames": frames_per_sequence,
+            "split": split,
             "training_allowed": False,
+            **pair_flags,
         },
     ]
+    sample_count = len(samples)
     paths = {
         "samples": benchmark / "samples.jsonl",
         "tracks": benchmark / "pose_tracks.jsonl",
@@ -151,14 +163,15 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
         {
             "advisory_only": True,
             "competition": competition,
-            "gold_eligible": False,
+            "gold_eligible": gold,
             "identity_eligible": False,
             "outputs": outputs,
             "production_change_allowed": False,
-            "provisional_single_review": True,
-            "summary": {"pairs": 2, "samples": 12, "sequences": 3},
+            "provisional_single_review": not gold,
+            "summary": {"pairs": 2, "samples": sample_count, "sequences": 3},
             "training_allowed": False,
-        },
+        }
+        | ({"review_tier": "independent_dual_review"} if gold else {}),
     )
     rebound = [row | {"frame_sha256": "b" * 64} for row in samples]
     write_rows(paths["materialized_samples"], rebound)
@@ -174,7 +187,7 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
             "output": {
                 "samples": {"sha256": sha256_file(paths["materialized_samples"])}
             },
-            "summary": {"samples": 12},
+            "summary": {"samples": sample_count},
             "training_allowed": False,
         },
     )
@@ -191,7 +204,7 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
                 "tracks": {"sha256": sha256_file(paths["tracks"])},
             },
             "output": {"sha256": sha256_file(paths["poses"])},
-            "summary": {"samples": 12, "written": 12},
+            "summary": {"samples": sample_count, "written": sample_count},
             "training_allowed": False,
         },
     )
@@ -206,7 +219,7 @@ def fixture(root: Path, *, competition: str = "CBA") -> dict[str, Path]:
                 "samples": {"sha256": sha256_file(paths["materialized_samples"])},
             },
             "output": {"sha256": sha256_file(paths["embeddings"])},
-            "summary": {"samples": 12, "written": 12},
+            "summary": {"samples": sample_count, "written": sample_count},
             "training_allowed": False,
         },
     )
@@ -274,6 +287,78 @@ def test_private_embedding_field_fails_closed() -> None:
             assert "embedding leaks private fields" in str(error)
         else:
             raise AssertionError("private embedding field was accepted")
+
+
+def rebind(paths: dict[str, Path], name: str) -> None:
+    manifest = json.loads(paths["manifest"].read_text())
+    manifest["outputs"][name] = sha256_file(paths["manifest"].parent / name)
+    write_json(paths["manifest"], manifest)
+
+
+def test_gold_report_flags_and_no_threshold() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        report = run(fixture(Path(directory), gold=True))
+        assert report["summary"]["hard_negative_rank_auc"] == 1.0
+        assert report["summary"]["complete_same_different_separation"] is True
+        assert report["summary"]["proposed_threshold"] is None
+        assert report["summary"]["status"].startswith("gold_complete_separation")
+        assert report["gold_eligible"] is True
+        assert report["provisional_single_review"] is False
+        assert report["review_tier"] == "independent_dual_review"
+        assert report["competition"] == "CBA"
+        assert report["training_allowed"] is False
+        assert report["advisory_only"] is True
+
+
+def test_gold_rejects_short_sequences() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        paths = fixture(Path(directory), gold=True)
+        sequences = [
+            json.loads(line)
+            for line in paths["sequences"].read_text().splitlines()
+        ]
+        for sequence in sequences:
+            sequence["sample_ids"] = sequence["sample_ids"][:4]
+            sequence["frame_count"] = 4
+        write_rows(paths["sequences"], sequences)
+        rebind(paths, "sequences.jsonl")
+        try:
+            run(paths)
+        except ValueError as error:
+            assert "invalid temporal sequence" in str(error)
+        else:
+            raise AssertionError("4-frame gold sequence was accepted")
+
+
+def test_gold_rejects_pair_without_review_tier() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        paths = fixture(Path(directory), gold=True)
+        pairs = [
+            json.loads(line) for line in paths["pairs"].read_text().splitlines()
+        ]
+        del pairs[0]["review_tier"]
+        write_rows(paths["pairs"], pairs)
+        rebind(paths, "private_pairs.jsonl")
+        try:
+            run(paths)
+        except ValueError as error:
+            assert "unsafe private pair" in str(error)
+        else:
+            raise AssertionError("gold pair without review_tier was accepted")
+
+
+def test_gold_manifest_flag_mismatch_fails_closed() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        paths = fixture(Path(directory), gold=True)
+        manifest = json.loads(paths["manifest"].read_text())
+        manifest["gold_eligible"] = False
+        write_json(paths["manifest"], manifest)
+        try:
+            run(paths)
+        except ValueError as error:
+            assert "safe CBA gold audit" in str(error)
+        else:
+            raise AssertionError("gold tier with gold_eligible=false was accepted")
 
 
 if __name__ == "__main__":

@@ -30,9 +30,13 @@ PRIVATE_KEYS = {
     "label",
     "left_component_id",
     "pair_id",
+    "review_tier",
     "right_component_id",
     "training_allowed",
 }
+
+TRAINING_SPLITS = ("train", "tune", "test")
+GOLD_REVIEW_TIER = "independent_dual_review"
 
 
 def read_json(path: Path) -> dict:
@@ -61,7 +65,7 @@ def _safe_manifest(manifest: dict, description: str, *, cpu: bool = False) -> No
 
 def _validate_benchmark(
     benchmark: Path,
-) -> tuple[dict, list[dict], list[dict], list[dict], Path]:
+) -> tuple[dict, list[dict], list[dict], list[dict], Path, str | None]:
     manifest_path = benchmark / "manifest.json"
     samples_path = benchmark / "samples.jsonl"
     tracks_path = benchmark / "pose_tracks.jsonl"
@@ -69,14 +73,27 @@ def _validate_benchmark(
     pairs_path = benchmark / "private_pairs.jsonl"
     manifest = read_json(manifest_path)
     _safe_manifest(manifest, "benchmark")
-    if (
-        manifest.get("competition") != "CBA"
-        or manifest.get("gold_eligible") is not False
-        or manifest.get("identity_eligible") is not False
-        or manifest.get("production_change_allowed") is not False
-        or manifest.get("provisional_single_review") is not True
-    ):
-        raise ValueError("benchmark is not a safe CBA development audit")
+    review_tier = manifest.get("review_tier")
+    if review_tier is None:
+        if (
+            manifest.get("competition") != "CBA"
+            or manifest.get("gold_eligible") is not False
+            or manifest.get("identity_eligible") is not False
+            or manifest.get("production_change_allowed") is not False
+            or manifest.get("provisional_single_review") is not True
+        ):
+            raise ValueError("benchmark is not a safe CBA development audit")
+    elif review_tier == GOLD_REVIEW_TIER:
+        if (
+            manifest.get("competition") != "CBA"
+            or manifest.get("gold_eligible") is not True
+            or manifest.get("identity_eligible") is not False
+            or manifest.get("production_change_allowed") is not False
+            or manifest.get("provisional_single_review") is not False
+        ):
+            raise ValueError("benchmark is not a safe CBA gold audit")
+    else:
+        raise ValueError(f"unknown benchmark review tier: {review_tier}")
     outputs = manifest.get("outputs")
     if not isinstance(outputs, dict):
         raise ValueError("benchmark output bindings are missing")
@@ -102,7 +119,7 @@ def _validate_benchmark(
         leaked = PRIVATE_KEYS & set(row)
         if leaked:
             raise ValueError(f"public benchmark row leaks private fields: {sorted(leaked)}")
-    return manifest, samples, sequences, pairs, tracks_path
+    return manifest, samples, sequences, pairs, tracks_path, review_tier
 
 
 def _validate_materialization(
@@ -214,16 +231,23 @@ def _validate_gpu_chain(
 
 
 def _validate_sequences(
-    samples: list[dict], sequences: list[dict], pairs: list[dict]
+    samples: list[dict],
+    sequences: list[dict],
+    pairs: list[dict],
+    review_tier: str | None = None,
 ) -> tuple[dict[str, dict], dict[str, dict]]:
+    gold = review_tier is not None
+    min_frames, max_frames = (8, 16) if gold else (4, 8)
     sample_by_id = index_unique(samples, "sample_id", "sample")
     sequence_by_id = index_unique(sequences, "sequence_id", "sequence")
     for sequence in sequences:
         sample_ids = sequence.get("sample_ids")
+        split = sequence.get("split")
+        valid_split = split in TRAINING_SPLITS if gold else split == "development_audit"
         if (
-            sequence.get("split") != "development_audit"
+            not valid_split
             or not isinstance(sample_ids, list)
-            or not 4 <= len(sample_ids) <= 8
+            or not min_frames <= len(sample_ids) <= max_frames
             or sequence.get("frame_count") != len(sample_ids)
             or len(set(sample_ids)) != len(sample_ids)
             or any(sample_id not in sample_by_id for sample_id in sample_ids)
@@ -240,14 +264,30 @@ def _validate_sequences(
         if not isinstance(pair_id, str) or pair_id in seen_pairs:
             raise ValueError("duplicate or invalid private pair")
         seen_pairs.add(pair_id)
+        left_sequence = sequence_by_id.get(pair.get("left_sequence_id"))
+        right_sequence = sequence_by_id.get(pair.get("right_sequence_id"))
+        if gold:
+            safe_flags = (
+                pair.get("split") in TRAINING_SPLITS
+                and pair.get("gold_eligible") is True
+                and pair.get("training_allowed") is False
+                and pair.get("provisional_single_review") is False
+                and pair.get("review_tier") == review_tier
+            )
+        else:
+            safe_flags = (
+                pair.get("split") == "development_audit"
+                and pair.get("gold_eligible") is False
+                and pair.get("training_allowed") is False
+                and pair.get("provisional_single_review") is True
+            )
         if (
             label not in {"same_identity", "different_identity"}
-            or pair.get("split") != "development_audit"
-            or pair.get("gold_eligible") is not False
-            or pair.get("training_allowed") is not False
-            or pair.get("provisional_single_review") is not True
-            or pair.get("left_sequence_id") not in sequence_by_id
-            or pair.get("right_sequence_id") not in sequence_by_id
+            or not safe_flags
+            or left_sequence is None
+            or right_sequence is None
+            or left_sequence["split"] != pair.get("split")
+            or right_sequence["split"] != pair.get("split")
         ):
             raise ValueError(f"unsafe private pair: {pair_id}")
         same_component = pair.get("left_component_id") == pair.get(
@@ -273,8 +313,12 @@ def evaluate(
     sequences: list[dict],
     pairs: list[dict],
     embedding_rows: list[dict],
+    review_tier: str | None = None,
 ) -> dict:
-    sample_by_id, sequence_by_id = _validate_sequences(samples, sequences, pairs)
+    gold = review_tier is not None
+    sample_by_id, sequence_by_id = _validate_sequences(
+        samples, sequences, pairs, review_tier
+    )
     embedding_by_id = index_unique(embedding_rows, "sample_id", "embedding")
     if set(sample_by_id) != set(embedding_by_id):
         raise ValueError("embedding sample coverage mismatch")
@@ -338,23 +382,37 @@ def evaluate(
     confusing_different = sum(value <= max(same) for value in different) if same else 0
     confusing_same = sum(value >= min(different) for value in same) if different else 0
     all_prompts = bool(prompt_values) and all(value == 1.0 for value in prompt_values)
-    status = (
-        "provisional_complete_separation_requires_double_review_and_heldout"
-        if complete and unavailable == 0 and all_prompts
-        else "generic_kpr_temporal_signal_insufficient"
-    )
-    decision = (
-        "freeze this audit only; obtain independent CBA review and held-out games before training"
-        if status.startswith("provisional_complete")
-        else "keep generic KPR as weak evidence and collect CBA Gold for a basketball temporal encoder"
-    )
-    return {
+    if gold:
+        status = (
+            "gold_complete_separation_no_threshold_without_readiness_gate"
+            if complete and unavailable == 0 and all_prompts
+            else "gold_kpr_temporal_signal_insufficient"
+        )
+        decision = (
+            "generic KPR separates these Gold pairs; still no production threshold — "
+            "the v3 seed must pass the readiness Gate before any training"
+            if status.startswith("gold_complete")
+            else "keep generic KPR as weak evidence; these Gold pairs feed the v3 "
+            "seed for a basketball temporal encoder"
+        )
+    else:
+        status = (
+            "provisional_complete_separation_requires_double_review_and_heldout"
+            if complete and unavailable == 0 and all_prompts
+            else "generic_kpr_temporal_signal_insufficient"
+        )
+        decision = (
+            "freeze this audit only; obtain independent CBA review and held-out games before training"
+            if status.startswith("provisional_complete")
+            else "keep generic KPR as weak evidence and collect CBA Gold for a basketball temporal encoder"
+        )
+    report = {
         "schema_version": 1,
         "advisory_only": True,
         "contains_private_labels": True,
-        "gold_eligible": False,
+        "gold_eligible": gold,
         "production_change_allowed": False,
-        "provisional_single_review": True,
+        "provisional_single_review": not gold,
         "training_allowed": False,
         "metric_scope": "CBA3 provisional component sequences and simultaneous same-team hard negatives",
         "summary": {
@@ -375,6 +433,14 @@ def evaluate(
         },
         "pairs": scored,
     }
+    if gold:
+        report["competition"] = "CBA"
+        report["metric_scope"] = (
+            "CBA independent dual-review Gold component sequences and "
+            "simultaneous same-team hard negatives"
+        )
+        report["review_tier"] = review_tier
+    return report
 
 
 def build_report(
@@ -388,8 +454,8 @@ def build_report(
     kpr_manifest: Path,
     output: Path,
 ) -> dict:
-    manifest, source_samples, sequences, pairs, tracks_path = _validate_benchmark(
-        benchmark
+    manifest, source_samples, sequences, pairs, tracks_path, review_tier = (
+        _validate_benchmark(benchmark)
     )
     source_samples_path = benchmark / "samples.jsonl"
     rebound, materialization = _validate_materialization(
@@ -419,7 +485,7 @@ def build_report(
         ):
             raise ValueError(f"pose observation binding mismatch: {sample_id}")
 
-    report = evaluate(rebound, sequences, pairs, embedding_rows)
+    report = evaluate(rebound, sequences, pairs, embedding_rows, review_tier)
     report["inputs"] = {
         "benchmark_manifest": {
             "path": str(benchmark / "manifest.json"),
