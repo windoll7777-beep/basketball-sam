@@ -1250,3 +1250,19 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
 - 输入:模型对 test 全部 33 对的 distance jsonl + tune 冻结的阈值;脚本逐对重算
   判定,复算 AUC,校验绑定(seed-v3 manifest 与 test source checksum)。
 - 输出:三项硬指标 pass/fail + 明细,fail-closed(输入缺对/绑定不符拒绝判分)。
+
+### 6. v1 考核结果(2026-08-02,一次性,已封存)
+
+- 链路:`build_temporal_identity_embedding_cache.py`(复用三场 freeze 的 frozen-KPR
+  逐帧 9x512 part embedding,checkpoint sha 绑定)→ `train_temporal_identity_head.py`
+  (baseline-anchored residual head,264,834 参数;epoch 0 ≡ generic 基线;
+  checkpoint/阈值只用 tune)→ `infer_temporal_identity_distances.py` +
+  `evaluate_temporal_identity_model.py`(fail-closed)。
+- tune(chosen epoch 8):AUC 0.9397(基线 0.9365)、错并 0/21、错拆 5/15,
+  阈值 0.201356(zero_merge_max_recall,无回退)。
+- **test(cba-test4-shot4):overall_pass=false** —— AUC 0.7857(<0.90,>基线
+  0.7698)、错并 1/21、错拆 7/12,三条硬指标全挂。
+- 后果(按合同 §2):test 已看即作废,下次考核必须用新 unseen 素材;维持
+  motion-only 不接入生产。教训:44 对 train 上 transformer 头迅速过拟合
+  (train loss→0.01 时 tune AUC 反降至 0.79),锚定残差只保证不劣于基线,
+  小数据泛化缺口是主要瓶颈;产物 `outputs/temporal-identity-model-v1/`。
