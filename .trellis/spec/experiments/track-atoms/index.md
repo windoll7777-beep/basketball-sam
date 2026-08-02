@@ -1213,3 +1213,40 @@ checksum 不符、package checksum 篡改、`--mode training` 遇到 ready=false
 Wrong:  拿着某份 ready 报告就加载任意 package,或把 4 帧复制成 8 帧凑目标窗口
 Correct: 先核对 report 链绑定本 package manifest checksum 再加载;不足窗口只 mask 不复制
 ```
+
+## v3 时序身份模型验收合同(2026-08-02 冻结)
+
+### 1. Scope / Trigger
+
+- v3 seed readiness Gate ready=true 且 training_allowed 已开闸后,训练任何时序身份
+  模型前的验收门槛;开训前冻结,任何人不得在看过 test 结果后修改本合同。
+
+### 2. 考核协议
+
+- 数据纪律:模型架构、checkpoint、超参、决策阈值的选择只许用 train(cba-test3-500)
+  与 tune(cba-test5);test(cba-test4-shot4,33 对=12 same+21 同队难负)只在最终
+  考一次。
+- 决策阈值在 tune 上冻结(选取规则开训前写进训练记录),原样应用到 test,不得在
+  test 上重选。
+- **考不过即 test 作废**:test 一旦被评估即视为已看,下一次考核必须使用新的
+  unseen 素材重新进场;禁止"看一眼再调"。
+- 不达标不接入生产,维持 motion-only 现状,无降级。
+
+### 3. 硬指标(test 一次性,全部满足才算过)
+
+| 指标 | 定义 | 门槛 |
+|---|---|---|
+| 错并 | different_identity 对被判 same 的数量 | **0 / 21** |
+| 错拆 | same_identity 对被判 different 的数量 | **≤ 1 / 12** |
+| pair AUC | test 对距离排序 AUC | **≥ 0.90 且 > 0.7698**(generic KPR 同集基线) |
+
+### 4. 报告项(不卡线,必须产出)
+
+tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、模型/阈值选择过程
+记录(只用 train/tune 的证据)。
+
+### 5. 评估脚本契约
+
+- 输入:模型对 test 全部 33 对的 distance jsonl + tune 冻结的阈值;脚本逐对重算
+  判定,复算 AUC,校验绑定(seed-v3 manifest 与 test source checksum)。
+- 输出:三项硬指标 pass/fail + 明细,fail-closed(输入缺对/绑定不符拒绝判分)。
