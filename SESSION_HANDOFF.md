@@ -107,7 +107,24 @@ development_audit、无独立双审 Gold"。
 - 其后按 `2026-07-30-third-game-intake-runbook.md` 第 2 节起:冻结盲选
   (`--exposure-tier unseen`)→ detector bundle → 双审 Gold。
 
-## 2026-08-02 晚间:v3 seed 草稿,Gate 5/8
+## 2026-08-02 深夜:v3 ready=true,训练解锁
+
+- test5 全链完成:A 侧 85 题(5 轮二分+终端+谱系,一次链不全重答 22)→ d0ng B 审
+  85 题 → 对账 69 Gold/14 双 unc/2 真分歧 → 用户裁决 2 题(均 uncertain held)→
+  Gold 账本 + 重放 25 组件(983+80=1063 守恒)→ tune pair 包 36 对(15 same+21
+  难负)→ KPR AUC 0.937(threshold=null)。
+- v3 三场 seed:train=cba-test3(44)、tune=cba-test5(36)、test=cba-test4-shot4(33),
+  113 对(36 same+77 难负)、226 序列 8–16 全合规、0 排除。
+- Gate 7/8 后用户明确批准开闸 → `open_training_allowed.py`(测试 3 个,checksum
+  级联重绑 + 决策留痕 training-decision-v1.json)→ **audit-v3-final:8/8 全过,
+  ready=true**。
+- **下一步:设计并训练篮球时序身份模型**(dataset adapter `--mode training` 是唯一
+  放行路径;generic KPR 只作 weak evidence baseline)。test=cba-test4-shot4 是
+  unseen final test,训练/调参不许碰。
+- 剩余人工节点(不阻塞训练):court 绝对精度 GT 标注、Kali 商用许可拍板。
+- 测试 272 全过。
+
+### 附:v3 草稿过程记录(被上节取代)
 
 - Gold pair 链(coder 子代理):_validate_component_result 支持 independent_dual_review
   tier;gold team 回填两场;simultaneous gold 包 test3(train)=44 对(9 same+35 难负)、
@@ -124,13 +141,11 @@ development_audit、无独立双审 Gold"。
 
 ## 阻塞与下一步(严格顺序)
 
-1. **用户提供第四场 CBA 素材**(tune 用,用户已选此方案)→ 走 test4 同款进场
-   (scripts/production-chain-intake.sh → 冻结盲选 → 双审 → Gold 重放 → gold
-   pair 包 split=tune)→ 并入 v3 config 重建 seed;
-2. **Gate 全过后**:用户显式拍板 training_allowed(人工节点);
-3. **court 绝对精度 GT 标注**(人工,不阻塞训练线);
-4. **Kali 商用许可确认**(人工拍板);
-5. 其后才设计/训练时序身份模型(dataset adapter `--mode training` 唯一放行路径)。
+1. **设计并训练时序身份模型**(已解锁):dataset adapter `--mode training` 读
+   seed-v3;tune 只在 cba-test5 上调,test=cba-test4-shot4 只在最终考一次;
+   验收门槛先冻结再开训;
+2. **court 绝对精度 GT 标注**(人工,不阻塞训练线);
+3. **Kali 商用许可确认**(人工拍板)。
 
 ## 纪律重申
 
