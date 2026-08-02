@@ -94,16 +94,28 @@ development_audit、无独立双审 Gold"。
 - 可选后续(方案 B,未执行):为翻转的 3 叶子 + 1:1(共 ~155 obs)追加二分 +
   新一轮双审救回 Gold。
 
+## 2026-08-02 第三场进场:test4(unseen)
+
+- 素材:`~/Downloads/test4.mov`(1280x720、25fps、269s/约 6720 帧、h264),用户确认
+  competition=CBA、**暴露等级 unseen**(可作 final_test 候选)。
+- 已上传 bb198 `~/basketball-sam/input_video/cba_test4.mov`,双侧 sha256 一致
+  (`c19cb1dc4bf60481e535284eac3f54fb517e629eab462d592a63e31aa7c0691d`)。
+- 生产链驱动 `scripts/production-chain-intake.sh`(复刻 07-14 链:dump_detections
+  NMS 0.70 → detect_shots(sam3_venv scenedetect)→ run_tracklets_per_shot
+  occluboost → team_cluster),产物目录 `/home/d0ng/basketball-artifacts/
+  production-chain-test4-<ts>`(记录于 bb198 `/tmp/intake-test4-outdir`)。
+- 其后按 `2026-07-30-third-game-intake-runbook.md` 第 2 节起:冻结盲选
+  (`--exposure-tier unseen`)→ detector bundle → 双审 Gold。
+
 ## 阻塞与下一步(严格顺序)
 
-1. **用户提供第三场 CBA 素材**(unseen final test)→ 按
-   `.trellis/tasks/07-26-continuous-self-improving-tracking/research/2026-07-30-third-game-intake-runbook.md`
-   照单执行(含暴露等级判定、冻结盲选、双审 Gold、v3 seed、Gate 重审);
-2. **v3 seed 打包**(素材齐后):cba-test1 + cba-test3(Gold 组件已就位,
-   KPR/simultaneous 审计需在 Gold 组件上重建)+ 第三场;
-3. **court 绝对精度 GT 标注**(人工);
-4. **Kali 商用许可确认**(人工拍板);
-5. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
+1. **test4 生产链跑完**(bb198 后台,本驱动)→ 冻结盲选 + detector bundle;
+2. **test4 双审**(用户主审 + d0ng 确认审,同 test3 流程);
+3. **v3 seed 打包**:cba-test1 + cba-test3(Gold 组件已就位,KPR/simultaneous
+   审计需在 Gold 组件上重建)+ cba-test4;split 显式分 train/tune/test;
+4. **court 绝对精度 GT 标注**(人工);
+5. **Kali 商用许可确认**(人工拍板);
+6. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
    放行路径);此前不训练、不调 generic KPR 阈值、不按 pair 随机切 split。
 
 ## 纪律重申
