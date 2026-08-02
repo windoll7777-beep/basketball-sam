@@ -51,13 +51,16 @@ def backfill_source_team(
     component_result: Path,
     tracks_team: Path,
     output: Path,
+    review_tier: str | None = None,
 ) -> dict:
     if competition != "CBA":
         raise ValueError("competition must be CBA for this project")
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
 
-    report, rows = _validate_component_result(component_result)
+    report, rows = _validate_component_result(
+        component_result, require_review_tier=review_tier
+    )
     manifest = load_json(component_result / "manifest.json")
     assignments = _team_assignments(tracks_team)
 
@@ -102,11 +105,16 @@ def backfill_source_team(
             "component_tracklets.jsonl": sha256_file(rows_output),
             "identity_components.json": sha256_file(report_output),
         },
-        "provisional_single_review": True,
         "schema_version": 1,
         "summary": manifest["summary"],
         "training_allowed": False,
     }
+    if review_tier is not None:
+        derived_manifest["gold_eligible"] = True
+        derived_manifest["provisional_single_review"] = False
+        derived_manifest["review_tier"] = review_tier
+    else:
+        derived_manifest["provisional_single_review"] = True
     write_json(output / "manifest.json", derived_manifest)
     return derived_manifest
 
@@ -117,6 +125,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--component-result", required=True, type=Path)
     parser.add_argument("--tracks-team", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--review-tier", choices=("independent_dual_review",))
     return parser.parse_args(argv)
 
 
@@ -128,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
             component_result=args.component_result,
             tracks_team=args.tracks_team,
             output=args.output,
+            review_tier=args.review_tier,
         )
     except (
         FileExistsError,

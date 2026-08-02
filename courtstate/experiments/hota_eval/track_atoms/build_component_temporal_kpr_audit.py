@@ -69,9 +69,16 @@ def _validate_safety(payload: dict, description: str, mode: str) -> None:
         raise ValueError(f"{description} has the wrong review mode")
 
 
+GOLD_REVIEW_TIER = "independent_dual_review"
+
+
 def _validate_component_result(
     component_result: Path,
+    require_review_tier: str | None = None,
 ) -> tuple[dict, list[dict]]:
+    if require_review_tier is not None and require_review_tier != GOLD_REVIEW_TIER:
+        raise ValueError(f"unsupported review tier: {require_review_tier}")
+    gold = require_review_tier is not None
     manifest_path = component_result / "manifest.json"
     report_path = component_result / "identity_components.json"
     rows_path = component_result / "component_tracklets.jsonl"
@@ -79,27 +86,59 @@ def _validate_component_result(
     report = load_json(report_path)
     rows = load_rows(rows_path)
     outputs = manifest.get("outputs")
-    required_flags = {
-        "advisory_only": True,
-        "provisional_single_review": True,
-        "identity_eligible": False,
-        "training_allowed": False,
-    }
-    if any(manifest.get(key) is not value for key, value in required_flags.items()):
-        raise ValueError("component manifest has unsafe flags")
+    if gold:
+        required_flags = {
+            "advisory_only": True,
+            "provisional_single_review": False,
+            "training_allowed": False,
+        }
+        if any(
+            manifest.get(key) is not value for key, value in required_flags.items()
+        ):
+            raise ValueError("component manifest has unsafe flags")
+        if manifest.get("review_tier") != require_review_tier:
+            raise ValueError("component manifest review tier mismatch")
+        if (
+            manifest.get("identity_eligible") is True
+            or manifest.get("gold_eligible") is False
+        ):
+            raise ValueError("component manifest has unsafe flags")
+    else:
+        required_flags = {
+            "advisory_only": True,
+            "provisional_single_review": True,
+            "identity_eligible": False,
+            "training_allowed": False,
+        }
+        if any(
+            manifest.get(key) is not value for key, value in required_flags.items()
+        ):
+            raise ValueError("component manifest has unsafe flags")
     if (
         not isinstance(outputs, dict)
         or outputs.get("identity_components.json") != sha256_file(report_path)
         or outputs.get("component_tracklets.jsonl") != sha256_file(rows_path)
     ):
         raise ValueError("component manifest output checksum mismatch")
-    report_flags = {
-        **required_flags,
-        "gold_eligible": False,
-        "production_change_allowed": False,
-    }
-    if any(report.get(key) is not value for key, value in report_flags.items()):
-        raise ValueError("component report has unsafe flags")
+    if gold:
+        report_flags = {
+            **required_flags,
+            "gold_eligible": True,
+            "identity_eligible": False,
+            "production_change_allowed": False,
+        }
+        if any(report.get(key) is not value for key, value in report_flags.items()):
+            raise ValueError("component report has unsafe flags")
+        if report.get("review_tier") != require_review_tier:
+            raise ValueError("component report review tier mismatch")
+    else:
+        report_flags = {
+            **required_flags,
+            "gold_eligible": False,
+            "production_change_allowed": False,
+        }
+        if any(report.get(key) is not value for key, value in report_flags.items()):
+            raise ValueError("component report has unsafe flags")
     if report.get("summary") != manifest.get("summary"):
         raise ValueError("component report/manifest summary mismatch")
 
@@ -113,7 +152,16 @@ def _validate_component_result(
             raise ValueError("component lacks identity_component_id")
         if component_id in component_by_id:
             raise ValueError(f"duplicate component: {component_id}")
-        if (
+        if gold:
+            if (
+                component.get("identity_eligible") is not False
+                or component.get("training_allowed") is not False
+                or component.get("provisional_single_review") is not False
+                or component.get("gold_eligible") is not True
+                or component.get("review_tier") != require_review_tier
+            ):
+                raise ValueError(f"component has unsafe flags: {component_id}")
+        elif (
             component.get("identity_eligible") is not False
             or component.get("training_allowed") is not False
             or component.get("provisional_single_review") is not True
@@ -123,6 +171,7 @@ def _validate_component_result(
 
     frames_by_component: dict[str, list[int]] = defaultdict(list)
     roots_by_component: dict[str, set[str]] = defaultdict(set)
+    tracklet_keys_by_component: dict[str, set[str]] = defaultdict(set)
     seen_tokens = set()
     assigned = 0
     unknown = 0
@@ -154,21 +203,40 @@ def _validate_component_result(
             raise ValueError(f"observation references missing component: {component_id}")
         if row.get("tracklet_key") != component_id:
             raise ValueError(f"assigned observation has inconsistent component: {token}")
+        if gold and row.get("review_tier", require_review_tier) != require_review_tier:
+            raise ValueError(f"component observation review tier mismatch: {token}")
         frames_by_component[component_id].append(frame_idx)
         roots_by_component[component_id].add(root_key)
+        tracklet_keys_by_component[component_id].add(
+            str(row.get("source_tracklet_key", ""))
+        )
         assigned += 1
 
     for component_id, component in component_by_id.items():
         frames = sorted(frames_by_component.get(component_id, []))
         if frames != component.get("frame_indices"):
             raise ValueError(f"component frame coverage mismatch: {component_id}")
-        if roots_by_component[component_id] != {component.get("root_track_atom_id")}:
+        if gold:
+            source_tracklet_keys = component.get("source_tracklet_keys")
+            if (
+                not isinstance(source_tracklet_keys, list)
+                or not all(isinstance(key, str) and key for key in source_tracklet_keys)
+                or set(source_tracklet_keys)
+                != tracklet_keys_by_component[component_id] - {""}
+            ):
+                raise ValueError(
+                    f"component source tracklet coverage mismatch: {component_id}"
+                )
+        elif roots_by_component[component_id] != {component.get("root_track_atom_id")}:
             raise ValueError(f"component root coverage mismatch: {component_id}")
         if len(frames) != component.get("observation_count"):
             raise ValueError(f"component observation count mismatch: {component_id}")
     summary = report.get("summary", {})
+    components_key = (
+        "gold_identity_components" if gold else "provisional_identity_components"
+    )
     if (
-        summary.get("provisional_identity_components") != len(components)
+        summary.get(components_key) != len(components)
         or summary.get("assigned_observations") != assigned
         or summary.get("unknown_observations") != unknown
         or summary.get("total_observations") != len(rows)

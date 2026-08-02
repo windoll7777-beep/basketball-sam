@@ -110,6 +110,140 @@ def fixture(root: Path, *, team: str = "A") -> tuple[Path, Path]:
     return result, tracks_team
 
 
+def gold_fixture(root: Path) -> tuple[Path, Path]:
+    result = root / "components"
+    result.mkdir()
+    rows = []
+    for frame_idx in range(4):
+        rows.append(
+            component_row(frame_idx)
+            | {
+                "identity_assignment_status": "gold_reviewed_component",
+                "review_tier": "independent_dual_review",
+                "source_tracklet_key": "1:7",
+            }
+        )
+    rows_path = result / "component_tracklets.jsonl"
+    report_path = result / "identity_components.json"
+    write_rows(rows_path, rows)
+    summary = {
+        "assigned_observations": 4,
+        "dropped_observations": 0,
+        "gold_identity_components": 1,
+        "total_observations": 4,
+        "unknown_observations": 0,
+    }
+    write_json(
+        report_path,
+        {
+            "advisory_only": True,
+            "components": [
+                {
+                    "first_frame": 0,
+                    "frame_indices": [0, 1, 2, 3],
+                    "gold_eligible": True,
+                    "identity_component_id": "component-a",
+                    "identity_eligible": False,
+                    "last_frame": 3,
+                    "observation_count": 4,
+                    "provisional_single_review": False,
+                    "review_tier": "independent_dual_review",
+                    "source_tracklet_keys": ["1:7"],
+                    "training_allowed": False,
+                }
+            ],
+            "gold_eligible": True,
+            "identity_eligible": False,
+            "production_change_allowed": False,
+            "provisional_single_review": False,
+            "review_tier": "independent_dual_review",
+            "summary": summary,
+            "training_allowed": False,
+        },
+    )
+    write_json(
+        result / "manifest.json",
+        {
+            "advisory_only": True,
+            "outputs": {
+                "component_tracklets.jsonl": sha256_file(rows_path),
+                "identity_components.json": sha256_file(report_path),
+            },
+            "provisional_single_review": False,
+            "review_tier": "independent_dual_review",
+            "summary": summary,
+            "training_allowed": False,
+        },
+    )
+    tracks_team = root / "tracks_team.jsonl"
+    write_rows(
+        tracks_team,
+        [
+            {
+                "frame_idx": frame_idx,
+                "shot_id": 1,
+                "team": "A",
+                "tracklet_id": 7,
+            }
+            for frame_idx in range(4)
+        ],
+    )
+    return result, tracks_team
+
+
+def test_gold_backfill_joins_source_team_and_flags(tmp_path: Path) -> None:
+    result, tracks_team = gold_fixture(tmp_path)
+    output = tmp_path / "out"
+    manifest = backfill_source_team(
+        competition="CBA",
+        component_result=result,
+        tracks_team=tracks_team,
+        output=output,
+        review_tier="independent_dual_review",
+    )
+    rows = [
+        json.loads(line)
+        for line in (output / "component_tracklets.jsonl").read_text().splitlines()
+    ]
+    assert all(row["source_team"] == "A" for row in rows)
+    assert all(row["review_tier"] == "independent_dual_review" for row in rows)
+    assert manifest["review_tier"] == "independent_dual_review"
+    assert manifest["gold_eligible"] is True
+    assert manifest["provisional_single_review"] is False
+    assert manifest["identity_eligible"] is False
+    assert manifest["training_allowed"] is False
+    assert manifest["advisory_only"] is True
+    assert manifest["competition"] == "CBA"
+    assert manifest["derived_from"]["team_evidence_source"]["sha256"] == sha256_file(
+        tracks_team
+    )
+
+
+def test_gold_backfill_rejects_provisional_input(tmp_path: Path) -> None:
+    result, tracks_team = fixture(tmp_path)
+    with pytest.raises(ValueError, match="unsafe flags"):
+        backfill_source_team(
+            competition="CBA",
+            component_result=result,
+            tracks_team=tracks_team,
+            output=tmp_path / "out",
+            review_tier="independent_dual_review",
+        )
+    assert not (tmp_path / "out").exists()
+
+
+def test_provisional_backfill_rejects_gold_input(tmp_path: Path) -> None:
+    result, tracks_team = gold_fixture(tmp_path)
+    with pytest.raises(ValueError, match="unsafe flags"):
+        backfill_source_team(
+            competition="CBA",
+            component_result=result,
+            tracks_team=tracks_team,
+            output=tmp_path / "out",
+        )
+    assert not (tmp_path / "out").exists()
+
+
 def test_backfill_joins_source_team(tmp_path: Path) -> None:
     result, tracks_team = fixture(tmp_path)
     output = tmp_path / "out"
