@@ -89,6 +89,13 @@
     function reviewedCount() { return CASES.filter(row => labels[row.review_id]).length; }
     function firstUnreviewed(after) { for(let offset=1;offset<=CASES.length;offset++){const index=(after+offset)%CASES.length;if(!labels[CASES[index].review_id])return index;}return after; }
     function currentEvidence() { return CASES[cursor] ? CASES[cursor].evidence : []; }
+    const imageCache = new Map();
+    let sliderTimer = null;
+    function preloadEvidence() {
+      for (const item of currentEvidence()) {
+        if (!imageCache.has(item.path)) { const img = new Image(); img.src = item.path; imageCache.set(item.path, img); }
+      }
+    }
     function renderEvidence() {
       const evidence=currentEvidence();
       evidenceCursor=Math.min(Math.max(evidenceCursor,0),Math.max(0,evidence.length-1));
@@ -108,7 +115,7 @@
       document.getElementById('status').textContent=selected?`已选：${LABEL_TEXT[selected.label]}`:'尚未判断 · 可直接按键盘 1 / 2 / 3';
       document.querySelectorAll('[data-label]').forEach(button=>button.classList.toggle('chosen',!!selected&&selected.label===button.dataset.label));
       document.getElementById('done').hidden=reviewed!==total;
-      evidenceCursor=0; shownAt=Date.now(); renderEvidence(); restartTimer(); save();
+      evidenceCursor=0; shownAt=Date.now(); preloadEvidence(); renderEvidence(); restartTimer(); save();
     }
     function mark(label) { if(!CASES.length)return;const row=CASES[cursor];history.push({cursor,previous:labels[row.review_id]||null});labels[row.review_id]={schema_version:1,review_id:row.review_id,review_order:row.review_order,label,reviewer:'owner_track_integrity_review',review_seconds:Math.max(1,Math.round((Date.now()-shownAt)/1000)),source_binding_sha256:BINDING};cursor=firstUnreviewed(cursor);render(); }
     function move(delta){if(!CASES.length)return;cursor=Math.min(Math.max(cursor+delta,0),CASES.length-1);render();}
@@ -117,7 +124,12 @@
     document.querySelectorAll('[data-label]').forEach(button=>button.addEventListener('click',()=>mark(button.dataset.label)));
     document.getElementById('prev').addEventListener('click',()=>move(-1)); document.getElementById('next').addEventListener('click',()=>move(1));
     document.getElementById('stepBack').addEventListener('click',()=>step(-1)); document.getElementById('stepNext').addEventListener('click',()=>step(1));
-    document.getElementById('slider').addEventListener('input',event=>{playing=false;evidenceCursor=Number(event.target.value);renderEvidence();restartTimer();});
+    document.getElementById('slider').addEventListener('input',event=>{
+      playing=false;evidenceCursor=Number(event.target.value);
+      document.getElementById('frameCount').textContent=`观察 ${evidenceCursor+1} / ${currentEvidence().length}`;
+      if(sliderTimer)window.clearTimeout(sliderTimer);
+      sliderTimer=window.setTimeout(()=>{renderEvidence();restartTimer();},90);
+    });
     document.getElementById('play').addEventListener('click',()=>{playing=!playing;restartTimer();});
     document.getElementById('speed').addEventListener('click',()=>{speedIndex=(speedIndex+1)%SPEEDS.length;document.getElementById('speed').textContent=`速度 ${SPEEDS[speedIndex]} 帧/秒`;restartTimer();});
     document.getElementById('undo').addEventListener('click',undoLast);

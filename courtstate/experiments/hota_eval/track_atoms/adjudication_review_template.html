@@ -60,11 +60,19 @@ function flushTime() {
   shownAt = Date.now();
 }
 function answeredCount() { return CASES.filter(c => labels[c.review_id]).length; }
+const imageCache = new Map();
+let sliderTimer = null;
+function preloadEvidence() {
+  for (const item of q().evidence) {
+    if (!imageCache.has(item.path)) { const img = new Image(); img.src = item.path; imageCache.set(item.path, img); }
+  }
+}
 function show() {
   const c = q();
   document.getElementById("qpos").textContent = "第 " + (cursor + 1) + "/" + CASES.length + " 题";
   document.getElementById("prog").textContent = "已答 " + answeredCount() + "/" + CASES.length;
   frame = 0;
+  preloadEvidence();
   showFrame();
   const box = document.getElementById("btns");
   box.innerHTML = "";
@@ -91,7 +99,14 @@ document.getElementById("prevQ").onclick = () => jump(-1);
 document.getElementById("nextQ").onclick = () => jump(1);
 document.getElementById("prevF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; step(-1); };
 document.getElementById("nextF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; step(1); };
-document.getElementById("slider").oninput = e => { playing = false; document.getElementById("play").textContent = "播放"; frame = Number(e.target.value); showFrame(); };
+document.getElementById("slider").oninput = e => {
+  playing = false;
+  document.getElementById("play").textContent = "播放";
+  frame = Number(e.target.value);
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + q().evidence.length;
+  if (sliderTimer) window.clearTimeout(sliderTimer);
+  sliderTimer = window.setTimeout(showFrame, 90);
+};
 document.getElementById("play").onclick = () => { playing = !playing; document.getElementById("play").textContent = playing ? "暂停" : "播放"; };
 timer = setInterval(() => { if (playing) step(1); }, 1000);
 document.getElementById("export").onclick = () => {
