@@ -85,20 +85,23 @@ def replay_gold_components(
         return row["final_label"]
 
     leaf_purity: dict[str, str] = {}
-    for version in (1, 2, 3, 4):
-        package = review_packages / f"review-atom-purity-v{version}"
+    for package in sorted(review_packages.glob("review-atom-purity-v*")):
         if not (package / "private_manifest.jsonl").is_file():
             continue
-        for row in _private_rows(review_packages, f"review-atom-purity-v{version}"):
+        for row in load_jsonl(package / "private_manifest.jsonl"):
             leaf_purity[row["tracklet_key"]] = final_label(row["review_id"])
     track_purity: dict[str, str] = {}
     for row in _private_rows(review_packages, "review-whole-track-v1"):
         track_purity[row["tracklet_key"]] = final_label(row["review_id"])
     edge_labels: list[tuple[str, str, str]] = []
-    lineage_package = review_packages / "review-lineage-followup-pkg-v1"
+    lineage_packages = sorted(
+        review_packages.glob("review-lineage-followup-pkg-v*")
+    )
+    lineage_package = lineage_packages[-1] if lineage_packages else None
     for row in (
-        _private_rows(review_packages, "review-lineage-followup-pkg-v1")
-        if (lineage_package / "private_manifest.jsonl").is_file()
+        load_jsonl(lineage_package / "private_manifest.jsonl")
+        if lineage_package is not None
+        and (lineage_package / "private_manifest.jsonl").is_file()
         else []
     ):
         event = row["source_event"]

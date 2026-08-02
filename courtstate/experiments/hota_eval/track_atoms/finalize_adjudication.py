@@ -80,6 +80,8 @@ def finalize_adjudication(
     expected_sources = set()
     for _family, directory in reconciliation_dirs:
         for row in load_jsonl(directory / "disagreements.jsonl"):
+            if row.get("first_label") == row.get("second_label"):
+                continue  # 双方一致的 uncertain 是终态,不在裁决覆盖范围
             expected_sources.add(row["review_id"])
     answered_sources = set()
     final_rows = []

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -188,6 +189,8 @@ def _question_rows(disagreement_dirs: list[tuple[str, Path]]) -> list[dict]:
         for line in (directory / "disagreements.jsonl").read_text().splitlines():
             if line.strip():
                 row = json.loads(line)
+                if row.get("first_label") == row.get("second_label"):
+                    continue  # 双方一致的 uncertain 是终态,无需裁决
                 rows.append({"family_dir": family_dir, **row})
     return rows
 
@@ -199,7 +202,7 @@ def build_adjudication_package(
     package_map: dict[str, str],
     package_families: dict[str, str],
     extra_questions: list[dict],
-    pose_path: Path,
+    pose_path: Path | None,
     atom_tracklets: list[Path],
     frames_dir: Path,
     template_path: Path,
@@ -208,7 +211,7 @@ def build_adjudication_package(
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
 
-    pose_index = load_pose_index(pose_path)
+    pose_index = load_pose_index(pose_path) if pose_path is not None else {}
     pose_by_frame = _frame_pose_index(pose_index)
     atom_obj_ids = load_atom_obj_ids(atom_tracklets)
     questions = _question_rows(reconciliation_dirs) + extra_questions
@@ -248,8 +251,28 @@ def build_adjudication_package(
         for index, source in enumerate(private["evidence"], start=1):
             frame_idx = int(source["source_frame_idx"])
             pose_row = pose_index.get((obj_id, frame_idx))
+            source_rel = source.get("path")
+            source_image = (
+                review_packages / source_package / source_rel
+                if isinstance(source_rel, str) and source_rel
+                else None
+            )
             if pose_row is None:
-                raise ValueError(f"no pose row for obj {obj_id} frame {frame_idx}")
+                if source_image is None or not source_image.is_file():
+                    raise ValueError(
+                        f"no pose row for obj {obj_id} frame {frame_idx}"
+                    )
+                name = f"observation_{index:04d}.jpg"
+                shutil.copyfile(source_image, item_dir / name)
+                evidence.append(
+                    {
+                        "gap_before": bool(source.get("gap_before")),
+                        "order": index,
+                        "path": f"sequences/{review_id}/{name}",
+                        "side": source.get("side"),
+                    }
+                )
+                continue
             frame_path = resolve_frame(frames_dir, frame_idx)
             if frame_path is None:
                 raise FileNotFoundError(f"no frame image for {frame_idx}")
@@ -349,7 +372,11 @@ def build_adjudication_package(
         "advisory_only": True,
         "binding_sha256": binding,
         "inputs": {
-            "pose": {"path": str(pose_path), "sha256": sha256_file(pose_path)},
+            "pose": (
+                {"path": str(pose_path), "sha256": sha256_file(pose_path)}
+                if pose_path is not None
+                else None
+            ),
             "reconciliations": [
                 {
                     "family": family,
@@ -390,10 +417,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--review-packages", required=True, type=Path)
     parser.add_argument("--extra-questions", type=Path, default=None)
-    parser.add_argument("--pose", required=True, type=Path)
+    parser.add_argument("--pose", type=Path, default=None)
     parser.add_argument("--atom-tracklets", required=True, type=Path, action="append")
     parser.add_argument("--frames-dir", required=True, type=Path)
     parser.add_argument("--template", required=True, type=Path)
+    parser.add_argument(
+        "--package-map",
+        action="append",
+        default=[],
+        metavar="FAMILY=PACKAGE",
+        help="override the default family-to-package mapping",
+    )
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args(argv)
 
@@ -415,10 +449,16 @@ def main(argv: list[str] | None = None) -> int:
             if not separator or not family:
                 raise ValueError(f"--reconciliation must be FAMILY=DIR: {spec}")
             reconciliation_dirs.append((family, Path(path)))
+        package_map = dict(PACKAGE_MAP)
+        for spec in args.package_map:
+            family, separator, package = spec.partition("=")
+            if not separator or not family or not package:
+                raise ValueError(f"--package-map must be FAMILY=PACKAGE: {spec}")
+            package_map[family] = package
         manifest = build_adjudication_package(
             reconciliation_dirs=reconciliation_dirs,
             review_packages=args.review_packages,
-            package_map=PACKAGE_MAP,
+            package_map=package_map,
             package_families=PACKAGE_FAMILIES,
             extra_questions=extra,
             pose_path=args.pose,

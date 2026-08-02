@@ -79,7 +79,14 @@ def fixture(root: Path) -> dict:
     reconciliation.mkdir()
     _write_jsonl(
         reconciliation / "disagreements.jsonl",
-        [{"review_id": "atom-x", "review_order": 3}],
+        [
+            {
+                "first_label": "same_identity",
+                "review_id": "atom-x",
+                "review_order": 3,
+                "second_label": "uncertain",
+            }
+        ],
     )
     localized = root / "packages" / "review-localized"
     localized.mkdir(parents=True)
