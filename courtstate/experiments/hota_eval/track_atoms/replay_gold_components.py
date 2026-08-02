@@ -61,11 +61,13 @@ class _UnionFind:
 def replay_gold_components(
     *,
     gold_labels: Path,
-    component_result: Path,
+    component_result: Path | None,
     tracklets: Path,
     review_packages: Path,
-    localized_manifest: Path,
+    localized_manifest: Path | None,
     output: Path,
+    frame_start: int | None = None,
+    frame_end: int | None = None,
 ) -> dict:
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
@@ -84,13 +86,21 @@ def replay_gold_components(
 
     leaf_purity: dict[str, str] = {}
     for version in (1, 2, 3, 4):
+        package = review_packages / f"review-atom-purity-v{version}"
+        if not (package / "private_manifest.jsonl").is_file():
+            continue
         for row in _private_rows(review_packages, f"review-atom-purity-v{version}"):
             leaf_purity[row["tracklet_key"]] = final_label(row["review_id"])
     track_purity: dict[str, str] = {}
     for row in _private_rows(review_packages, "review-whole-track-v1"):
         track_purity[row["tracklet_key"]] = final_label(row["review_id"])
     edge_labels: list[tuple[str, str, str]] = []
-    for row in _private_rows(review_packages, "review-lineage-followup-pkg-v1"):
+    lineage_package = review_packages / "review-lineage-followup-pkg-v1"
+    for row in (
+        _private_rows(review_packages, "review-lineage-followup-pkg-v1")
+        if (lineage_package / "private_manifest.jsonl").is_file()
+        else []
+    ):
         event = row["source_event"]
         edge_labels.append(
             (
@@ -100,24 +110,50 @@ def replay_gold_components(
             )
         )
     terminal_labels: dict[str, list[str]] = {}
-    for row in _private_rows(review_packages, "review-terminal-adjacent-pkg-v1"):
+    terminal_package = review_packages / "review-terminal-adjacent-pkg-v1"
+    for row in (
+        _private_rows(review_packages, "review-terminal-adjacent-pkg-v1")
+        if (terminal_package / "private_manifest.jsonl").is_file()
+        else []
+    ):
         terminal_labels.setdefault(row["tracklet_key"], []).append(
             final_label(row["review_id"])
         )
-    localized = _read_json(localized_manifest)
-    localized_atoms = {
-        atom["track_atom_id"]: atom for atom in localized["atoms"]
-    }
-    localized_purity: dict[str, str] = {}
-    for row in _private_rows(review_packages, "review-localized-atom-purity-v1"):
-        localized_purity[row["tracklet_key"]] = final_label(row["review_id"])
-    window = localized["frame_window"]
-    window_start, window_end = int(window["start"]), int(window["end"])
+    if localized_manifest is not None:
+        localized = _read_json(localized_manifest)
+        localized_atoms = {
+            atom["track_atom_id"]: atom for atom in localized["atoms"]
+        }
+        localized_package = review_packages / "review-localized-atom-purity-v1"
+        localized_purity: dict[str, str] = {}
+        if (localized_package / "private_manifest.jsonl").is_file():
+            for row in _private_rows(
+                review_packages, "review-localized-atom-purity-v1"
+            ):
+                localized_purity[row["tracklet_key"]] = final_label(row["review_id"])
+        window = localized["frame_window"]
+        window_start, window_end = int(window["start"]), int(window["end"])
+    else:
+        if frame_start is None or frame_end is None:
+            raise ValueError(
+                "frame-start/frame-end are required without a localized manifest"
+            )
+        localized_atoms = {}
+        localized_purity = {}
+        window_start, window_end = frame_start, frame_end
 
-    provisional_rows = load_jsonl(component_result / "component_tracklets.jsonl")
-    root_tracks = sorted({str(row["source_tracklet_key"]) for row in provisional_rows})
-    if len(root_tracks) < 1:
-        raise ValueError("provisional component result is empty")
+    if component_result is not None:
+        provisional_rows = load_jsonl(
+            component_result / "component_tracklets.jsonl"
+        )
+        root_tracks = sorted(
+            {str(row["source_tracklet_key"]) for row in provisional_rows}
+        )
+        if len(root_tracks) < 1:
+            raise ValueError("provisional component result is empty")
+    else:
+        provisional_rows = []
+        root_tracks = []
     localized_tracks = sorted(
         {str(atom["source_tracklet_key"]) for atom in localized_atoms.values()}
     )
@@ -440,18 +476,28 @@ def replay_gold_components(
     manifest = {
         "advisory_only": True,
         "inputs": {
-            "component_result": {
-                "path": str(component_result / "component_tracklets.jsonl"),
-                "sha256": sha256_file(component_result / "component_tracklets.jsonl"),
-            },
+            "component_result": (
+                {
+                    "path": str(component_result / "component_tracklets.jsonl"),
+                    "sha256": sha256_file(
+                        component_result / "component_tracklets.jsonl"
+                    ),
+                }
+                if component_result is not None
+                else None
+            ),
             "gold_labels": {
                 "path": str(gold_labels / "gold_labels.jsonl"),
                 "sha256": sha256_file(gold_labels / "gold_labels.jsonl"),
             },
-            "localized_manifest": {
-                "path": str(localized_manifest),
-                "sha256": sha256_file(localized_manifest),
-            },
+            "localized_manifest": (
+                {
+                    "path": str(localized_manifest),
+                    "sha256": sha256_file(localized_manifest),
+                }
+                if localized_manifest is not None
+                else None
+            ),
             "tracklets": {"path": str(tracklets), "sha256": sha256_file(tracklets)},
         },
         "outputs": {
@@ -471,10 +517,12 @@ def replay_gold_components(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold-labels", required=True, type=Path)
-    parser.add_argument("--component-result", required=True, type=Path)
+    parser.add_argument("--component-result", type=Path, default=None)
     parser.add_argument("--tracklets", required=True, type=Path)
     parser.add_argument("--review-packages", required=True, type=Path)
-    parser.add_argument("--localized-manifest", required=True, type=Path)
+    parser.add_argument("--localized-manifest", type=Path, default=None)
+    parser.add_argument("--frame-start", type=int, default=None)
+    parser.add_argument("--frame-end", type=int, default=None)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args(argv)
 
@@ -489,6 +537,8 @@ def main(argv: list[str] | None = None) -> int:
             review_packages=args.review_packages,
             localized_manifest=args.localized_manifest,
             output=args.output,
+            frame_start=args.frame_start,
+            frame_end=args.frame_end,
         )
     except (
         FileExistsError,

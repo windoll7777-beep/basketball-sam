@@ -36,7 +36,7 @@ def _check_bound_file(directory: Path, name: str) -> str:
 def consolidate_gold_labels(
     *,
     reconciliation_dirs: list[tuple[str, Path]],
-    adjudication_final: Path,
+    adjudication_final: Path | None,
     output: Path,
 ) -> dict:
     if output.exists():
@@ -54,50 +54,67 @@ def consolidate_gold_labels(
             review_id = question["review_id"]
             if review_id in final_by_source:
                 raise ValueError(f"duplicate question across reconciliations: {review_id}")
+            agreed_uncertain = (
+                question["agreed"] and question["first_label"] == UNCERTAIN
+            )
             final_by_source[review_id] = {
                 "adjudicated_label": None,
                 "family": family,
                 "final_label": question["first_label"]
-                if question["gold_eligible"]
+                if (question["gold_eligible"] or agreed_uncertain)
                 else None,
                 "first_label": question["first_label"],
                 "gold_eligible": bool(question["gold_eligible"]),
-                "resolution": "agreed" if question["gold_eligible"] else None,
+                "resolution": "agreed"
+                if (question["gold_eligible"] or agreed_uncertain)
+                else None,
                 "review_id": review_id,
                 "review_order": question["review_order"],
                 "second_label": question["second_label"],
                 "source_binding_sha256": report["source_binding_sha256"],
             }
 
-    _check_bound_file(adjudication_final, "final_labels.jsonl")
     queued = {
         review_id
         for review_id, row in final_by_source.items()
         if row["resolution"] is None
     }
-    answered = set()
-    for row in load_jsonl(adjudication_final / "final_labels.jsonl"):
-        source_review_id = row["source_review_id"]
-        if row.get("resolution") == "first_review_completion":
-            continue  # 首审补答已由其 reconciliation 覆盖
-        if source_review_id not in queued:
+    upgradable = {
+        review_id
+        for review_id, row in final_by_source.items()
+        if row["resolution"] == "agreed" and not row["gold_eligible"]
+    }
+    if adjudication_final is None:
+        if queued:
             raise ValueError(
-                f"adjudication row has no queued question: {source_review_id}"
+                f"queued questions lack adjudication: {sorted(queued)}"
             )
-        answered.add(source_review_id)
-        target = final_by_source[source_review_id]
-        target["adjudicated_label"] = row["final_label"]
-        if row["gold_eligible"]:
-            target["final_label"] = row["final_label"]
-            target["gold_eligible"] = True
-            target["resolution"] = "adjudicated"
-        else:
-            target["final_label"] = UNCERTAIN
-            target["gold_eligible"] = False
-            target["resolution"] = "held_uncertain"
-    missing = sorted(queued - answered)
-    if missing:
-        raise ValueError(f"queued questions lack adjudication: {missing}")
+        answered = set()
+    else:
+        _check_bound_file(adjudication_final, "final_labels.jsonl")
+        answered = set()
+        for row in load_jsonl(adjudication_final / "final_labels.jsonl"):
+            source_review_id = row["source_review_id"]
+            if row.get("resolution") == "first_review_completion":
+                continue  # 首审补答已由其 reconciliation 覆盖
+            if source_review_id not in queued and source_review_id not in upgradable:
+                raise ValueError(
+                    f"adjudication row has no queued question: {source_review_id}"
+                )
+            answered.add(source_review_id)
+            target = final_by_source[source_review_id]
+            target["adjudicated_label"] = row["final_label"]
+            if row["gold_eligible"]:
+                target["final_label"] = row["final_label"]
+                target["gold_eligible"] = True
+                target["resolution"] = "adjudicated"
+            else:
+                target["final_label"] = UNCERTAIN
+                target["gold_eligible"] = False
+                target["resolution"] = "held_uncertain"
+        missing = sorted(queued - answered)
+        if missing:
+            raise ValueError(f"queued questions lack adjudication: {missing}")
 
     rows = [
         final_by_source[review_id]
@@ -128,12 +145,16 @@ def consolidate_gold_labels(
     manifest = {
         "advisory_only": True,
         "inputs": {
-            "adjudication_final": {
-                "final_labels_sha256": sha256_file(
-                    adjudication_final / "final_labels.jsonl"
-                ),
-                "path": str(adjudication_final),
-            },
+            "adjudication_final": (
+                {
+                    "final_labels_sha256": sha256_file(
+                        adjudication_final / "final_labels.jsonl"
+                    ),
+                    "path": str(adjudication_final),
+                }
+                if adjudication_final is not None
+                else None
+            ),
             "reconciliations": final_shas,
         },
         "outputs": {"gold_labels.jsonl": sha256_file(labels_path)},
@@ -153,7 +174,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="append",
         metavar="FAMILY=DIR",
     )
-    parser.add_argument("--adjudication-final", required=True, type=Path)
+    parser.add_argument("--adjudication-final", type=Path, default=None)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args(argv)
 

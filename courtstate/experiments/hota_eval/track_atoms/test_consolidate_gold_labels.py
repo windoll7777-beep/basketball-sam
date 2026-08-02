@@ -139,9 +139,13 @@ def test_first_review_completion_row_is_skipped(tmp_path: Path) -> None:
 def test_missing_adjudication_fails(tmp_path: Path) -> None:
     fx = fixture(tmp_path)
     rows = [
-        json.loads(line)
-        for line in (fx["adj"] / "final_labels.jsonl").read_text().splitlines()
-    ][:1]
+        row
+        for row in (
+            json.loads(line)
+            for line in (fx["adj"] / "final_labels.jsonl").read_text().splitlines()
+        )
+        if row["source_review_id"] != "atom-2"
+    ]
     _write_jsonl(fx["adj"] / "final_labels.jsonl", rows)
     _write_json(
         fx["adj"] / "manifest.json",
@@ -149,6 +153,47 @@ def test_missing_adjudication_fails(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="lack adjudication"):
         run(tmp_path, fx)
+
+
+def test_agreed_uncertain_needs_no_adjudication(tmp_path: Path) -> None:
+    recon = reconciliation(
+        tmp_path,
+        "whole-track",
+        [
+            question("trk-1", 1, "pure_track", "pure_track"),
+            question("trk-2", 2, "uncertain", "uncertain"),
+        ],
+    )
+    manifest = consolidate_gold_labels(
+        reconciliation_dirs=[("whole-track", recon)],
+        adjudication_final=None,
+        output=tmp_path / "out",
+    )
+    assert manifest["summary"] == {
+        "adjudicated": 0,
+        "agreed": 2,
+        "gold_eligible": 1,
+        "held_uncertain": 0,
+        "questions": 2,
+    }
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "out" / "gold_labels.jsonl").read_text().splitlines()
+    ]
+    by_id = {row["review_id"]: row for row in rows}
+    assert by_id["trk-2"]["final_label"] == "uncertain"
+    assert by_id["trk-2"]["resolution"] == "agreed"
+    assert by_id["trk-2"]["gold_eligible"] is False
+
+
+def test_disagreement_without_adjudication_final_fails(tmp_path: Path) -> None:
+    fx = fixture(tmp_path)
+    with pytest.raises(ValueError, match="lack adjudication"):
+        consolidate_gold_labels(
+            reconciliation_dirs=[("lineage-followup", fx["recon"])],
+            adjudication_final=None,
+            output=tmp_path / "out",
+        )
 
 
 def test_orphan_adjudication_fails(tmp_path: Path) -> None:
