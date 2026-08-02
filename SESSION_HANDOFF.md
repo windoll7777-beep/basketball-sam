@@ -77,19 +77,33 @@ development_audit、无独立双审 Gold"。
   simultaneous-component-benchmark-v1,simultaneous-component-benchmark-eval-v1}/`
   (manifest/评估 JSON;frames、pose、embeddings 留 bb198)。
 
-## 阻塞与下一步（严格顺序）
+## 2026-08-02 接续:双审 Gold 冻结完成(cba-test3-500)
 
-1. **Reviewer B(d0ng)独立盲答 59 题**:包在
-   `outputs/gold-cba-test3-500/review-packages/`(README-ReviewerB.md 已备好,
-   A uncertain 10 题跳过)→ 导出后双审对账,一致且非 uncertain 才冻结 Gold;
-2. **localized 3 帧题**(`review-localized-atom-purity-v1`,integrity-ef948b4dffa056e9)
-   仍待用户补答,1:35 链 replay 随之解锁;
-3. **用户提供第三场 CBA 素材**(unseen final test)→ 按
+- Reviewer B(d0ng)69 题确认审导出,与 A 对账 67 题:50 一致 Gold、17 进裁决
+  (10 软分歧 + 7 双 uncertain,零迎面冲突);用户裁决 18 题(含 localized 补答):
+  12 落定、6 held uncertain。localized 双审 2/2 Gold。
+- **Gold 标签账本** `gold-labels-v1/`(consolidate_gold_labels.py):69 题全覆盖,
+  63 Gold-eligible(52 agreed + 11 adjudicated)、6 held。
+- **Gold 组件重放** `lineage-components-gold-v1/`(replay_gold_components.py):
+  review_tier=independent_dual_review、provisional_single_review=false;
+  全窗口 1083 观察闭合守恒(849 assigned + 234 unknown、dropped=0)、23 个 Gold
+  组件(8 lineage + 3 终端碎片 + 10 纯轨迹 + 2 localized)、双跑逐字节一致。
+  裁决翻转的 acd7 叶子(28 obs)按合同落 unknown,1:11 组件 111→83 obs。
+- 私有标签(gold_labels、对账/裁决归档)只留本机;公开组件产物已归档 bb198
+  freeze 目录。
+- 可选后续(方案 B,未执行):为翻转的 3 叶子 + 1:1(共 ~155 obs)追加二分 +
+  新一轮双审救回 Gold。
+
+## 阻塞与下一步(严格顺序)
+
+1. **用户提供第三场 CBA 素材**(unseen final test)→ 按
    `.trellis/tasks/07-26-continuous-self-improving-tracking/research/2026-07-30-third-game-intake-runbook.md`
    照单执行(含暴露等级判定、冻结盲选、双审 Gold、v3 seed、Gate 重审);
-4. **court 绝对精度 GT 标注**(人工);
-5. **Kali 商用许可确认**(人工拍板);
-6. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
+2. **v3 seed 打包**(素材齐后):cba-test1 + cba-test3(Gold 组件已就位,
+   KPR/simultaneous 审计需在 Gold 组件上重建)+ 第三场;
+3. **court 绝对精度 GT 标注**(人工);
+4. **Kali 商用许可确认**(人工拍板);
+5. **Gate ready 后**才设计/训练时序身份模型(dataset adapter `--mode training` 是唯一
    放行路径);此前不训练、不调 generic KPR 阈值、不按 pair 随机切 split。
 
 ## 纪律重申
