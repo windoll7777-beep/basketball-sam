@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>合并审核队列</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 19px; } .pkg { color: #337ab7; font-weight: 600; }
+  .bar { margin: 10px 0; }
+  button { font-size: 15px; padding: 8px 14px; margin-right: 8px; border: 1px solid #888; border-radius: 6px; background: #f6f6f6; cursor: pointer; }
+  button.sel { background: #337ab7; color: #fff; border-color: #337ab7; }
+  button.ctl { padding: 5px 10px; font-size: 13px; }
+  #stage { text-align: center; margin: 12px 0; }
+  #ev { max-width: 100%; border: 1px solid #ccc; }
+  #export { background: #2d8a4e; color: #fff; border-color: #2d8a4e; }
+  .note { font-size: 13px; color: #777; }
+</style>
+</head>
+<body>
+<h1>合并审核队列 <span id="qpos" class="pkg"></span></h1>
+<div class="bar">
+  <button class="ctl" id="prevQ">上一题</button>
+  <span id="prog"></span>
+  <button class="ctl" id="nextQ">下一题</button>
+  &nbsp; <span class="note" id="pkgname"></span>
+</div>
+<div id="stage"><img id="ev" alt="evidence"></div>
+<div class="bar">
+  <button class="ctl" id="play">暂停</button>
+  <button class="ctl" id="prevF">上一帧</button>
+  <button class="ctl" id="nextF">下一帧</button>
+  <input type="range" id="slider" min="0" max="0" value="0" style="width:280px;vertical-align:middle">
+  <span id="fpos"></span>
+</div>
+<div class="bar" id="btns"></div>
+<div class="bar"><button id="export">全部答完 · 一键导出</button> <span id="msg" class="note"></span></div>
+<script>
+const NS = "merged_review_" + "__MERGED_NAMESPACE__" + "_";
+const QUEUE = __MERGED_DATA__;
+const NAMES = {"same_identity":"同一人","different_identity":"不同人","pure_track":"整段同一人","impure_track":"中途换人","uncertain":"看不清"};
+let labels = {}, seconds = {};
+try { labels = JSON.parse(localStorage.getItem(NS + "labels") || "{}"); } catch (_) {}
+try { seconds = JSON.parse(localStorage.getItem(NS + "seconds") || "{}"); } catch (_) {}
+let cursor = Math.min(Math.max(Number(localStorage.getItem(NS + "cursor") || 0), 0), QUEUE.length - 1);
+let frame = 0, playing = true, shownAt = Date.now(), sliderTimer = null;
+const imageCache = new Map();
+
+function save() {
+  localStorage.setItem(NS + "labels", JSON.stringify(labels));
+  localStorage.setItem(NS + "seconds", JSON.stringify(seconds));
+  localStorage.setItem(NS + "cursor", String(cursor));
+}
+function q() { return QUEUE[cursor]; }
+function flushTime() {
+  const id = q().review_id;
+  seconds[id] = (seconds[id] || 0) + Math.max(1, Math.round((Date.now() - shownAt) / 1000));
+  shownAt = Date.now();
+}
+function answeredCount() { return QUEUE.filter(c => labels[c.review_id]).length; }
+function preload() {
+  for (const item of q().evidence) {
+    if (!imageCache.has(item.path)) { const img = new Image(); img.src = item.path; imageCache.set(item.path, img); }
+  }
+}
+function show() {
+  const c = q();
+  document.getElementById("qpos").textContent = "第 " + (cursor + 1) + "/" + QUEUE.length + " 题";
+  document.getElementById("prog").textContent = "已答 " + answeredCount() + "/" + QUEUE.length;
+  document.getElementById("pkgname").textContent = c.package_game + " · " + c.package;
+  frame = 0; preload(); showFrame();
+  const box = document.getElementById("btns");
+  box.innerHTML = "";
+  c.labels.forEach(lb => {
+    const b = document.createElement("button");
+    b.textContent = NAMES[lb] || lb;
+    if (labels[c.review_id] === lb) b.className = "sel";
+    b.onclick = () => { flushTime(); labels[c.review_id] = lb; save(); jump(1); };
+    box.appendChild(b);
+  });
+}
+function showFrame() {
+  const ev = q().evidence;
+  frame = Math.min(Math.max(frame, 0), ev.length - 1);
+  document.getElementById("ev").src = ev[frame].path;
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + ev.length;
+  const s = document.getElementById("slider");
+  s.max = ev.length - 1; s.value = frame;
+}
+function jump(d) {
+  if (d !== 0) { flushTime(); save(); cursor = (cursor + d + QUEUE.length) % QUEUE.length; shownAt = Date.now(); playing = true; document.getElementById("play").textContent = "暂停"; }
+  show();
+}
+document.getElementById("prevQ").onclick = () => jump(-1);
+document.getElementById("nextQ").onclick = () => jump(1);
+document.getElementById("prevF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; frame -= 1; showFrame(); };
+document.getElementById("nextF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; frame += 1; showFrame(); };
+document.getElementById("slider").oninput = e => {
+  playing = false; document.getElementById("play").textContent = "播放";
+  frame = Number(e.target.value);
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + q().evidence.length;
+  if (sliderTimer) window.clearTimeout(sliderTimer);
+  sliderTimer = window.setTimeout(showFrame, 90);
+};
+document.getElementById("play").onclick = () => { playing = !playing; document.getElementById("play").textContent = playing ? "暂停" : "播放"; };
+setInterval(() => { if (playing) { frame = (frame + 1) % q().evidence.length; showFrame(); } }, 1000);
+document.getElementById("export").onclick = () => {
+  flushTime(); save();
+  if (answeredCount() < QUEUE.length) { document.getElementById("msg").textContent = "还有 " + (QUEUE.length - answeredCount()) + " 题未答,不能导出。"; return; }
+  const rows = QUEUE.map(c => ({
+    schema_version: 1,
+    review_id: c.review_id,
+    review_order: c.review_order,
+    label: labels[c.review_id],
+    reviewer: "owner_second_review",
+    review_seconds: Math.max(1, seconds[c.review_id] || 1),
+    source_binding_sha256: c.binding
+  }));
+  const blob = new Blob([rows.map(r => JSON.stringify(r)).join("\n") + "\n"], {type: "application/jsonl"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "merged_review.jsonl";
+  a.click();
+  document.getElementById("msg").textContent = "已导出 merged_review.jsonl,交给 agent 即可。";
+};
+show();
+</script>
+</body>
+</html>

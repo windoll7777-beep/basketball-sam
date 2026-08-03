@@ -112,16 +112,20 @@ def replay_gold_components(
                 final_label(row["review_id"]),
             )
         )
-    terminal_labels: dict[str, list[str]] = {}
-    terminal_package = review_packages / "review-terminal-adjacent-pkg-v1"
-    for row in (
-        _private_rows(review_packages, "review-terminal-adjacent-pkg-v1")
-        if (terminal_package / "private_manifest.jsonl").is_file()
-        else []
+    terminal_pairs: dict[str, list[tuple[int, int, str]]] = {}
+    for terminal_package in sorted(
+        review_packages.glob("review-terminal-adjacent-pkg-v*")
     ):
-        terminal_labels.setdefault(row["tracklet_key"], []).append(
-            final_label(row["review_id"])
-        )
+        if not (terminal_package / "private_manifest.jsonl").is_file():
+            continue
+        for row in load_jsonl(terminal_package / "private_manifest.jsonl"):
+            terminal_pairs.setdefault(row["tracklet_key"], []).append(
+                (
+                    int(row["left_anchor"]),
+                    int(row["right_anchor"]),
+                    final_label(row["review_id"]),
+                )
+            )
     if localized_manifest is not None:
         localized = _read_json(localized_manifest)
         localized_atoms = {
@@ -177,8 +181,12 @@ def replay_gold_components(
         if purity == PURE:
             safe_leaves.add(leaf)
         elif purity == IMPURE:
-            pairs = terminal_labels.get(leaf)
-            if pairs and SAME not in pairs and "uncertain" not in pairs:
+            pairs = terminal_pairs.get(leaf)
+            if (
+                pairs
+                and any(label == "different_identity" for _, _, label in pairs)
+                and all(label != "uncertain" for _, _, label in pairs)
+            ):
                 fragment_leaves.add(leaf)
             else:
                 unknown_leaves.add(leaf)
@@ -201,26 +209,36 @@ def replay_gold_components(
             if unions.find(candidate) == unions.find(leaf)
         )
         leaf_component[leaf] = _stable_id("lineage", *members)
-    fragment_counters: dict[str, int] = {}
-    for row in provisional_rows:
-        leaf = str(row["source_leaf_track_atom_id"])
-        if leaf in fragment_leaves:
-            fragment_counters[leaf] = fragment_counters.get(leaf, 0) + 1
-    fragment_component: dict[tuple[str, str], str] = {}
+    fragment_runs: dict[str, list[tuple[str, list[int]]]] = {}
     for leaf in sorted(fragment_leaves):
-        fragment_ids = sorted(
-            {
-                str(row["identity_component_id"])
-                for row in provisional_rows
-                if str(row["source_leaf_track_atom_id"]) == leaf
-            }
+        leaf_rows = sorted(
+            (row for row in provisional_rows if str(row["source_leaf_track_atom_id"]) == leaf),
+            key=lambda row: int(row["frame_idx"]),
         )
-        if len(fragment_ids) < 2:
+        pairs = sorted(terminal_pairs[leaf])
+        if len(leaf_rows) != len(pairs) + 1:
+            raise ValueError(f"terminal pair coverage mismatch: {leaf}")
+        runs: list[tuple[str, list[int]]] = []
+        current = [int(leaf_rows[0]["frame_idx"])]
+        for index, (left, right, label) in enumerate(pairs):
+            if (
+                left != int(leaf_rows[index]["frame_idx"])
+                or right != int(leaf_rows[index + 1]["frame_idx"])
+            ):
+                raise ValueError(f"terminal pair anchors mismatch: {leaf}")
+            if label == "different_identity":
+                runs.append(("split", current))
+                current = [int(leaf_rows[index + 1]["frame_idx"])]
+            elif label == "same_identity":
+                current.append(int(leaf_rows[index + 1]["frame_idx"]))
+            else:
+                raise ValueError(f"terminal pair has unsafe label: {leaf}")
+        runs.append(("split", current))
+        if len(runs) < 2:
             raise ValueError(f"terminal-split leaf lacks fragments: {leaf}")
-        for index, old_id in enumerate(fragment_ids, start=1):
-            fragment_component[(leaf, old_id)] = _stable_id(
-                "terminal", leaf, index, fragment_ids
-            )
+        fragment_runs[leaf] = [
+            (_stable_id("terminal", leaf, *frames), frames) for _, frames in runs
+        ]
 
     out_rows: list[dict] = []
     component_members: dict[str, dict] = {}
@@ -270,11 +288,14 @@ def replay_gold_components(
         if leaf in safe_leaves:
             assign(row, leaf_component[leaf], "lineage")
         elif leaf in fragment_leaves:
-            old_id = row.get("identity_component_id")
-            if old_id is None:
-                to_unknown(row)
-            else:
-                assign(row, fragment_component[(leaf, str(old_id))], "terminal_fragment")
+            frame_idx = int(row["frame_idx"])
+            run_id = next(
+                (run[0] for run in fragment_runs[leaf] if frame_idx in run[1]),
+                None,
+            )
+            if run_id is None:
+                raise ValueError(f"terminal fragment lacks frame: {leaf} {frame_idx}")
+            assign(row, run_id, "terminal_fragment")
         else:
             to_unknown(row)
 

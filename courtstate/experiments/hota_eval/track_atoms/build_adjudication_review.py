@@ -228,7 +228,14 @@ def build_adjudication_package(
         family_dir = question.get("family_dir")
         if family_dir:
             source_package = package_map[family_dir]
-            family = package_families[family_dir]
+            family = package_families.get(family_dir) or (
+                "integrity"
+                if any(
+                    token in source_package
+                    for token in ("whole-track", "atom-purity", "localized")
+                )
+                else "boundary"
+            )
             source_review_id = question["review_id"]
         else:
             source_package = question["source_package"]
