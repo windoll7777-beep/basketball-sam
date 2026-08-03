@@ -214,7 +214,6 @@ def fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     monkeypatch.setattr(
         cache_mod, "REQUIRED_CHECKPOINT_SHA256", sha256_file(checkpoint)
     )
-    monkeypatch.setattr(cache_mod, "EXPECTED_GAMES", GAMES)
     monkeypatch.setattr(cache_mod, "EXPECTED_PARTS", PARTS)
     monkeypatch.setattr(cache_mod, "EXPECTED_DIM", DIM)
     return {
@@ -326,6 +325,52 @@ def test_build_cache_rejects_missing_game(fixture: dict) -> None:
             fixture["dataset"],
             fixture["package"],
             fixture["manifests"][:2],
+            fixture["output"],
+        )
+
+
+def test_build_cache_rejects_game_outside_package(fixture: dict) -> None:
+    # 游戏集合从 package 派生:多给一场 package 没有的 game 必须拒绝。
+    artifacts = fixture["root"] / "artifacts-game-d"
+    artifacts.mkdir()
+    checkpoint = fixture["root"] / f"artifacts-{GAMES[0]}" / "checkpoint.pth.tar"
+    samples_file = artifacts / "kpr-samples.jsonl"
+    samples_file.write_text("{}\n", encoding="utf-8")
+    embeddings = artifacts / "embeddings.jsonl"
+    _write_jsonl(
+        embeddings,
+        [
+            {
+                "embedding": _embedding(),
+                "frame_idx": 1,
+                "quality_score": 0.5,
+                "sample_id": "game-d::component-sample-x",
+                "visibility_scores": [1.0, 0.0],
+            }
+        ],
+    )
+    manifest = artifacts / "kpr-manifest.json"
+    _write_json(
+        manifest,
+        {
+            "inputs": {
+                "checkpoint": {
+                    "path": str(checkpoint),
+                    "sha256": sha256_file(checkpoint),
+                },
+                "samples": {
+                    "path": str(samples_file),
+                    "sha256": sha256_file(samples_file),
+                },
+            },
+            "output": {"path": str(embeddings), "sha256": sha256_file(embeddings)},
+        },
+    )
+    with pytest.raises(CacheError, match="cover exactly"):
+        build_cache(
+            fixture["dataset"],
+            fixture["package"],
+            fixture["manifests"] + [manifest],
             fixture["output"],
         )
 

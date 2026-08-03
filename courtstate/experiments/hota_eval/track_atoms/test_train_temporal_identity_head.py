@@ -179,6 +179,7 @@ def _args(fixture: dict, epochs: int = 40) -> Namespace:
         min_frames=4,
         cpu_threads=1,
         v1_tune_report=None,
+        comparison_label="v1_kpr_only_head",
     )
 
 

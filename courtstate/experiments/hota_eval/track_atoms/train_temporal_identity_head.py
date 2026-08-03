@@ -775,7 +775,7 @@ def train(args: argparse.Namespace) -> dict:
         if not args.v1_tune_report.is_file():
             raise TrainError(f"v1 tune report is missing: {args.v1_tune_report}")
         v1_report = _load_json(args.v1_tune_report, "v1 tune report")
-        comparison_models["v1_kpr_only_head"] = {
+        comparison_models[args.comparison_label] = {
             "auc": v1_report.get("auc"),
             "confusion": v1_report.get("confusion"),
             "report_sha256": sha256_file(args.v1_tune_report),
@@ -860,13 +860,12 @@ def train(args: argparse.Namespace) -> dict:
             "param_count": param_count,
         },
         "next_evaluation_recommendation": (
-            "test(cba-test4-shot4)已封存。下次考核:(1) 先建新 unseen 素材的 "
-            "seed(新场次 CBA,同双审 Gold 流程),train/tune/test 重新切分;"
-            "(2) 若新 seed 的 train 对数仍在 50 对量级,建议直接以本 v2 权重"
-            "对应的结构重训后一次性考(运动特征在 tune 上的增益见 "
-            "tune-comparison.json,增益有限说明外观+运动仍不够,应优先扩充 "
-            "train 对数而非加容量);(3) 若能合并多场素材把 train 扩到 100+ 对,"
-            "建议 v2 结构 + 扩充 train 重训后再考,选择/阈值规则不变。"
+            "若本次 run 的正式考核未过:按合同 test 已看即封存,下次必须新 "
+            "unseen 素材进场(train/tune/test 重新切分);选择/阈值规则不变。"
+            "历次 run 显示 44-75 对 train 下后段 epoch 必过拟合、增益只来自"
+            "前段 epoch,瓶颈在训练对数而非容量——能合并多场把 train 扩到 "
+            "100+ 对之前,不建议再加结构;新素材就绪后直接用本结构"
+            "(锚定残差 + 运动融合)重训并一次性考核。"
         ),
         "schema_version": 1,
         "threshold_freeze_rule": frozen["rule"],
@@ -939,6 +938,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--min-frames", type=int, default=DEFAULTS["min_frames"])
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--v1-tune-report", type=Path, default=None)
+    parser.add_argument("--comparison-label", default="v1_kpr_only_head")
     return parser.parse_args(argv)
 
 

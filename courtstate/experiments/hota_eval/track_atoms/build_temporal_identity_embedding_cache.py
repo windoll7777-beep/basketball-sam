@@ -23,7 +23,6 @@ import numpy as np
 REQUIRED_CHECKPOINT_SHA256 = (
     "9bea1e6dd887fb7af8c2f154912cce846c8c809c4c2357df4b89282889b31a20"
 )
-EXPECTED_GAMES = ("cba-test3-500", "cba-test4-shot4", "cba-test5")
 EXPECTED_PARTS = 9
 EXPECTED_DIM = 512
 TARGET_WINDOW_MAX = 16
@@ -214,15 +213,19 @@ def build_cache(
         raise FileExistsError(f"output already exists: {output}")
     package = _load_bound_package(package_dir)
     dataset = _load_bound_dataset(dataset_dir, package["manifest_sha256"])
+    # 期望游戏集合从 seed package samples 派生(v3=3 场,v4=4 场),不再硬编码。
+    expected_games = {row.get("game_id") for row in package["samples"]}
+    if not expected_games or any(not isinstance(g, str) for g in expected_games):
+        raise CacheError("package samples have invalid game_id set")
     games = {}
     for path in kpr_manifest_paths:
         game = _load_bound_game(path)
         if game["game_id"] in games:
             raise CacheError(f"duplicate kpr manifest for game: {game['game_id']}")
         games[game["game_id"]] = game
-    if set(games) != set(EXPECTED_GAMES):
+    if set(games) != expected_games:
         raise CacheError(
-            f"kpr manifests must cover exactly {sorted(EXPECTED_GAMES)};"
+            f"kpr manifests must cover exactly {sorted(expected_games)};"
             f" got {sorted(games)}"
         )
 

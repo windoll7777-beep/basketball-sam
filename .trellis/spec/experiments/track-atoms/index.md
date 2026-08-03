@@ -1281,3 +1281,20 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
   是否过门槛要等新 unseen 素材进场后一次性考核;训练记录已写入下次考核
   建议(优先扩 train 对数,而非继续加容量)。产物
   `outputs/temporal-identity-model-v2/`。
+
+### 8. v4(seed-v4 扩 train)第二次正式考核结果(2026-08-02,一次性,已封存)
+
+- seed-v4:train 75 对(cba-test3-500 44 + cba-test6 31)、tune 36(cba-test5)、
+  test 23 对(cba-test7,9 same+14 难负);结构同 v2(运动融合锚定残差,
+  269,668 参数),cache builder 游戏集合改为 package 派生(4 场)。
+- tune 同口径:v4 AUC 0.9556/错并 0/错拆 5 vs v2@v3 0.9556/0/4 vs generic
+  0.9365/0/6 —— **train 44→75 对在 tune 上零增益**(AUC 持平,错拆 +1 属噪声)。
+- **test(cba-test7):overall_pass=false** —— AUC 0.7540(<0.90,>基线
+  0.7381)、错并 3/14、错拆 5/9,三条硬指标全挂;阈值 0.214297(tune 冻结,
+  zero_merge_max_recall)。
+- 后果(按合同 §2):test(cba-test7)已看即作废,下次考核须用新 unseen
+  素材;维持 motion-only。结论:外观+运动的 pair 判定在难负上依然重叠,
+  扩 31 对 train 不解决问题;v4 training-record 建议仍是可以继续扩 train
+  到 100+ 对,但本次证据表明同方略小增量无效,下次进场前应评估是否需要
+  判别目标/监督信号层面的新思路(更大标注量、序列级对比学习、显式时序
+  一致性约束)。产物 `outputs/temporal-identity-model-v4/`。
