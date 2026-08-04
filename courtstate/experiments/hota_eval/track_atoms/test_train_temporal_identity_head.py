@@ -180,6 +180,10 @@ def _args(fixture: dict, epochs: int = 40) -> Namespace:
         cpu_threads=1,
         v1_tune_report=None,
         comparison_label="v1_kpr_only_head",
+        self_label="v2_motion_head",
+        delta_cache=None,
+        package=None,
+        number_assignments=None,
     )
 
 
@@ -224,7 +228,7 @@ def test_pair_motion_features_smooth_vs_jump() -> None:
     jump_right = _observations(12, 900.0)   # 远端跳变
     smooth = train_mod.pair_motion_features(left, smooth_right)
     jump = train_mod.pair_motion_features(left, jump_right)
-    assert smooth.shape == (8,) and jump.shape == (8,)
+    assert smooth.shape == (11,) and jump.shape == (11,)
     # 连接外推误差:衔接轨迹 ≈ 0,跳变轨迹大。
     assert smooth[2] == pytest.approx(0.0, abs=1e-4)
     assert jump[2] > 1.0
@@ -389,6 +393,10 @@ def test_infer_tune_distances(tmp_path: Path) -> None:
             training_manifest=fixture["output"] / "manifest.json",
             split="tune",
             output=infer_output,
+            delta_cache=None,
+            package=None,
+            number_assignments=None,
+            unbound_cache=False,
         )
     )
     assert manifest["summary"] == {"pairs": 2}
@@ -416,5 +424,135 @@ def test_infer_rejects_tampered_weights(tmp_path: Path) -> None:
                 training_manifest=fixture["output"] / "manifest.json",
                 split="tune",
                 output=tmp_path / "infer-x",
+                delta_cache=None,
+                package=None,
+                number_assignments=None,
+                unbound_cache=False,
             )
         )
+
+
+def test_sequence_number_rules() -> None:
+    assert train_mod.sequence_number([None, None]) is None
+    assert train_mod.sequence_number([7, 7, None]) == 7
+    assert train_mod.sequence_number([7, 9]) is None  # 冲突不采信
+    assert train_mod.sequence_number([-1, -1]) is None
+    assert train_mod.pair_number_flags(None, 7) == (0.0, 0.0, 0.0)
+    assert train_mod.pair_number_flags(7, 7) == (1.0, 1.0, 0.0)
+    assert train_mod.pair_number_flags(7, 9) == (1.0, 0.0, 1.0)
+
+
+def _mini_package(root: Path, adapter_manifest: dict) -> tuple[Path, Path]:
+    package = root / "mini-package"
+    package.mkdir()
+    _write_jsonl(
+        package / "samples.jsonl",
+        [
+            {"dataset_sample_id": "ds-0", "source_sample_id": "src-0"},
+            {"dataset_sample_id": "ds-1", "source_sample_id": "src-1"},
+        ],
+    )
+    _write_jsonl(
+        package / "sequences.jsonl",
+        [{"sample_ids": ["ds-0", "ds-1"], "sequence_id": "seq-0"}],
+    )
+    _write_json(
+        package / "manifest.json",
+        {
+            "outputs": {
+                "samples.jsonl": sha256_file(package / "samples.jsonl"),
+                "sequences.jsonl": sha256_file(package / "sequences.jsonl"),
+            }
+        },
+    )
+    adapter = dict(adapter_manifest)
+    adapter["inputs"] = {
+        "package": {"manifest_sha256": sha256_file(package / "manifest.json")}
+    }
+    return package, adapter
+
+
+def test_load_number_map_happy(tmp_path: Path) -> None:
+    package, adapter_inputs = _mini_package(tmp_path, {})
+    assignments = tmp_path / "assignments.json"
+    _write_json(assignments, {"src-0": {"number": 7}, "src-1": {"number": 7}})
+    numbers = train_mod.load_number_map(package, assignments, adapter_inputs)
+    assert numbers == {"seq-0": 7}
+
+
+def test_load_number_map_rejects_unbound_package(tmp_path: Path) -> None:
+    package, adapter_inputs = _mini_package(tmp_path, {})
+    adapter_inputs["inputs"]["package"]["manifest_sha256"] = "0" * 64
+    assignments = tmp_path / "assignments.json"
+    _write_json(assignments, {})
+    with pytest.raises(TrainError, match="adapter-bound seed"):
+        train_mod.load_number_map(package, assignments, adapter_inputs)
+
+
+def _delta_cache(fixture: dict, root: Path, scale: float = 2.0) -> Path:
+    src = fixture["cache"] / "sequence_features.npz"
+    arrays = dict(np.load(src))
+    arrays["features"] = arrays["features"] * scale
+    delta = root / "delta-cache"
+    delta.mkdir()
+    np.savez(delta / "sequence_features.npz", **arrays)
+    manifest = json.loads((fixture["cache"] / "cache-manifest.json").read_text())
+    manifest["outputs"]["sequence_features.npz"] = sha256_file(
+        delta / "sequence_features.npz"
+    )
+    _write_json(delta / "cache-manifest.json", manifest)
+    return delta
+
+
+def test_train_with_delta_cache(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    delta = _delta_cache(fixture, tmp_path)
+    args = _args(fixture)
+    args.delta_cache = delta
+    args.output = tmp_path / "run-delta"
+    manifest = train(args)
+    record = json.loads((args.output / "training-record.json").read_text())
+    assert record["bindings"]["delta_cache_manifest_sha256"] is not None
+    assert "delta_cache_manifest" in manifest["inputs"]
+    # epoch 0 仍 ≡ generic 基线(base 路径吃冻结特征)。
+    assert record["curve"][0]["tune_auc"] == 1.0
+
+
+def test_delta_cache_rejects_sequence_mismatch(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    delta = _delta_cache(fixture, tmp_path)
+    arrays = dict(np.load(delta / "sequence_features.npz"))
+    arrays["sequence_ids"] = np.asarray(["zzz"] * len(arrays["sequence_ids"]))
+    np.savez(delta / "sequence_features.npz", **arrays)
+    manifest = json.loads((delta / "cache-manifest.json").read_text())
+    manifest["outputs"]["sequence_features.npz"] = sha256_file(
+        delta / "sequence_features.npz"
+    )
+    _write_json(delta / "cache-manifest.json", manifest)
+    with pytest.raises(TrainError, match="sequence_ids do not match"):
+        load_bound_inputs(fixture["cache"], fixture["dataset"], delta_cache_dir=delta)
+
+
+def test_infer_unbound_cache_override(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    train(_args(fixture))
+    # 另一个合法但不等于训练绑定的 cache:默认拒绝,显式 --unbound-cache 放行。
+    other = _delta_cache(fixture, tmp_path, scale=3.0)
+
+    def ns(unbound: bool, out: Path) -> Namespace:
+        return Namespace(
+            cache=other,
+            dataset=fixture["dataset"],
+            training_manifest=fixture["output"] / "manifest.json",
+            split="tune",
+            output=out,
+            delta_cache=None,
+            package=None,
+            number_assignments=None,
+            unbound_cache=unbound,
+        )
+
+    with pytest.raises(TrainError, match="unbound-cache"):
+        infer(ns(False, tmp_path / "infer-bound"))
+    manifest = infer(ns(True, tmp_path / "infer-unbound"))
+    assert manifest["cache_binding"] == "unbound_override(cross-seed development preview)"

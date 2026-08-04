@@ -43,6 +43,9 @@ def infer(args: argparse.Namespace) -> dict:
     ):
         raise TrainError("frozen head weights checksum mismatch")
     bound_cache = (training_manifest.get("inputs") or {}).get("cache_manifest") or {}
+    bound_delta = (training_manifest.get("inputs") or {}).get(
+        "delta_cache_manifest"
+    ) or {}
     record_path = training_manifest_path.parent / "training-record.json"
     if not record_path.is_file() or outputs.get(
         "training-record.json"
@@ -50,10 +53,30 @@ def infer(args: argparse.Namespace) -> dict:
         raise TrainError("training record checksum mismatch")
     record = _load_json(record_path, "training record")
     config = record.get("config") or {}
+    if bound_delta and args.delta_cache is None:
+        raise TrainError("training used a delta cache; --delta-cache is required")
 
-    inputs = load_bound_inputs(args.cache, args.dataset)
+    inputs = load_bound_inputs(
+        args.cache,
+        args.dataset,
+        delta_cache_dir=args.delta_cache,
+        package_dir=args.package,
+        number_assignments_path=args.number_assignments,
+    )
     if bound_cache.get("sha256") != inputs["cache_manifest_sha256"]:
-        raise TrainError("training manifest does not bind this cache")
+        if not args.unbound_cache:
+            raise TrainError(
+                "training manifest does not bind this cache"
+                "(cross-seed preview 须显式 --unbound-cache)"
+            )
+    if bound_delta and bound_delta.get("sha256") != inputs.get(
+        "delta_cache_manifest_sha256"
+    ):
+        if not args.unbound_cache:
+            raise TrainError(
+                "training manifest does not bind this delta cache"
+                "(cross-seed preview 须显式 --unbound-cache)"
+            )
 
     arrays = inputs["arrays"]
     seq_index = sequence_index(arrays)
@@ -73,7 +96,7 @@ def infer(args: argparse.Namespace) -> dict:
     state = torch.load(weights_path, map_location="cpu", weights_only=True)
     model.load_state_dict(state)
     scored = compute_pair_distances(
-        model, arrays, pairs, seq_index, inputs["motion"]
+        model, arrays, pairs, seq_index, inputs["motion"], inputs["delta_arrays"]
     )
 
     output.mkdir(parents=True)
@@ -81,30 +104,51 @@ def infer(args: argparse.Namespace) -> dict:
     write_jsonl(
         distances_path,
         [
-            {"distance": row["distance"], "pair_id": row["pair_id"], "split": args.split}
+            {
+                "distance": row["distance"],
+                "number_flags": row["number_flags"],
+                "pair_id": row["pair_id"],
+                "split": args.split,
+            }
             for row in scored
         ],
     )
-    manifest = {
-        "infer_mode": "temporal_identity_head_inference",
-        "inputs": {
-            "adapter_manifest": {
-                "path": str(args.dataset / "manifest.json"),
-                "sha256": inputs["adapter_manifest_sha256"],
-            },
-            "cache_manifest": {
-                "path": str(args.cache / "cache-manifest.json"),
-                "sha256": inputs["cache_manifest_sha256"],
-            },
-            "training_manifest": {
-                "path": str(training_manifest_path),
-                "sha256": sha256_file(training_manifest_path),
-            },
-            "weights": {
-                "path": str(weights_path),
-                "sha256": sha256_file(weights_path),
-            },
+    manifest_inputs = {
+        "adapter_manifest": {
+            "path": str(args.dataset / "manifest.json"),
+            "sha256": inputs["adapter_manifest_sha256"],
         },
+        "cache_manifest": {
+            "path": str(args.cache / "cache-manifest.json"),
+            "sha256": inputs["cache_manifest_sha256"],
+        },
+        "training_manifest": {
+            "path": str(training_manifest_path),
+            "sha256": sha256_file(training_manifest_path),
+        },
+        "weights": {
+            "path": str(weights_path),
+            "sha256": sha256_file(weights_path),
+        },
+    }
+    if inputs.get("delta_cache_manifest_sha256") is not None:
+        manifest_inputs["delta_cache_manifest"] = {
+            "path": str(args.delta_cache / "cache-manifest.json"),
+            "sha256": inputs["delta_cache_manifest_sha256"],
+        }
+    if inputs.get("number_assignments_sha256") is not None:
+        manifest_inputs["number_assignments"] = {
+            "path": str(args.number_assignments),
+            "sha256": inputs["number_assignments_sha256"],
+        }
+    manifest = {
+        "cache_binding": (
+            "unbound_override(cross-seed development preview)"
+            if args.unbound_cache
+            else "training_manifest_bound"
+        ),
+        "infer_mode": "temporal_identity_head_inference",
+        "inputs": manifest_inputs,
         "outputs": {"distances.jsonl": sha256_file(distances_path)},
         "runtime": {"device": "cpu", "torch": torch.__version__},
         "schema_version": 1,
@@ -122,6 +166,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--training-manifest", required=True, type=Path)
     parser.add_argument("--split", choices=SPLITS, required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--delta-cache", type=Path, default=None)
+    parser.add_argument("--package", type=Path, default=None)
+    parser.add_argument("--number-assignments", type=Path, default=None)
+    parser.add_argument(
+        "--unbound-cache",
+        action="store_true",
+        help="允许 cache 与训练 manifest 不绑定(仅限 cross-seed development preview)",
+    )
     return parser.parse_args(argv)
 
 

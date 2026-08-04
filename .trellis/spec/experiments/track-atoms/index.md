@@ -1298,3 +1298,22 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
   到 100+ 对,但本次证据表明同方略小增量无效,下次进场前应评估是否需要
   判别目标/监督信号层面的新思路(更大标注量、序列级对比学习、显式时序
   一致性约束)。产物 `outputs/temporal-identity-model-v4/`。
+
+### 9. v3(backbone 微调 + 号码通道)开发结论(2026-08-02,preview 不作验收)
+
+- 外观主线:KPR backbone 篮球域 SupCon 微调(32 组件/1113 样本/54 难负边,
+  冻结 Swin 前 3 级 + patch_embed,31.4M 可训,lr 1e-5,6 epoch,难负边优先
+  PK 采样);epoch 0 锚定校验通过;tune temporal-pool AUC 0.9365→0.9429
+  (best epoch 3)。头结构不变:base 吃冻结特征、微调特征只走门控 delta,
+  epoch 0 ≡ generic 基线的硬保证成立(chosen epoch 141)。
+- tune 同口径:v3 0.9460/错并 0/错拆 3 vs v2 0.9556/0/4 vs generic 0.9365/0/6
+  —— **tune AUC 反降 0.01,错拆略好**。
+- development preview(**已作废集,不作验收证据**):test7 v3 AUC 0.508
+  (v4 0.754,基线 0.738)、test4 v3 AUC 0.623(v1 0.786,基线 0.770)——
+  **微调 backbone 跨场次泛化失败**,tune(单场 36 对)选择规则保不住
+  cross-game。训练曲线后段不再崩到 0.75(0.90 上下)但无实际意义。
+- 号码通道:test7 双模型一致 55/459 样本,pair 面仅 2/23 对两侧有号,
+  生效范围过小,无结论;train/tune 场次读号未补齐,通道在训练中全 0。
+- 对 test8 的诚实预期:当前任何配置(KPR-only/运动/微调)在 unseen 集上
+  预计仍难过 0.90;v3 证据表明小数据域微调方向在当前标注量下无效,
+  维持 motion-only。产物 `outputs/temporal-identity-model-v3/`。

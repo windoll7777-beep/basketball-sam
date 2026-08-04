@@ -202,6 +202,11 @@ def evaluate(args: argparse.Namespace) -> dict:
                 "source_case_id": label_row.get("source_case_id"),
             }
         )
+    number_flags_by_pair = {
+        row["pair_id"]: row["number_flags"]
+        for row in rows
+        if isinstance(row.get("number_flags"), list) and len(row["number_flags"]) == 3
+    }
     report = metric_report(scored, float(threshold))
     baseline_pairs = []
     for row in scored:
@@ -273,6 +278,32 @@ def evaluate(args: argparse.Namespace) -> dict:
         )
     tune_report = metric_report(tune_scored, float(threshold))
 
+    # 号码通道生效范围统计(仅统计,不改判定):三档 × 标签/正误。
+    number_channel = None
+    if number_flags_by_pair:
+        tiers = {"present_same": 0, "present_different": 0, "absent": 0}
+        tier_correct = {"present_same": 0, "present_different": 0}
+        tier_label_match = {"present_same": 0, "present_different": 0}
+        verdicts = {row["pair_id"]: row for row in report["pairs"]}
+        for pair in scored:
+            flags = number_flags_by_pair.get(pair["pair_id"])
+            if not flags or not flags[0]:
+                tiers["absent"] += 1
+                continue
+            tier = "present_same" if flags[1] else "present_different"
+            tiers[tier] += 1
+            expected_label = LABEL_SAME if flags[1] else "different_identity"
+            if pair["label"] == expected_label:
+                tier_label_match[tier] += 1
+            if verdicts[pair["pair_id"]]["correct"]:
+                tier_correct[tier] += 1
+        number_channel = {
+            "label_match": tier_label_match,
+            "model_correct": tier_correct,
+            "note": "号码三档只做特征与统计,判定仍以模型距离+冻结阈值为准",
+            "tiers": tiers,
+        }
+
     evaluation = {
         "contract": "v3 时序身份模型验收合同(2026-08-02 冻结)",
         "data_discipline": "test 仅此一次评估;阈值/权重/选择全部来自 train+tune",
@@ -300,6 +331,15 @@ def evaluate(args: argparse.Namespace) -> dict:
             "threshold": threshold,
         },
     }
+    if number_channel is not None:
+        evaluation["number_channel"] = number_channel
+    if args.development_preview:
+        # development preview:已作废测试集的开发预测试,数字不得当验收证据。
+        evaluation.pop("overall_pass")
+        evaluation.pop("contract")
+        evaluation["acceptance_verdict"] = "not_an_acceptance_run"
+        evaluation["development_preview"] = True
+        evaluation["evaluation_mode"] = "temporal_identity_development_preview"
     output.mkdir(parents=True)
     write_json(output / "test-evaluation.json", evaluation)
     manifest = {
@@ -335,7 +375,11 @@ def evaluate(args: argparse.Namespace) -> dict:
         "outputs": {"test-evaluation.json": sha256_file(output / "test-evaluation.json")},
         "production_change_allowed": False,
         "schema_version": 1,
-        "summary": {"overall_pass": overall_pass, "pairs": len(scored)},
+        "summary": {
+            "development_preview": bool(args.development_preview),
+            "overall_pass": None if args.development_preview else overall_pass,
+            "pairs": len(scored),
+        },
     }
     write_json(output / "manifest.json", manifest)
     return evaluation
@@ -349,6 +393,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dataset", required=True, type=Path)
     parser.add_argument("--package", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--development-preview", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -366,10 +411,11 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     summary = {
-        "overall_pass": evaluation["overall_pass"],
+        "development_preview": evaluation.get("development_preview", False),
         "gates": {
             name: gate["passed"] for name, gate in evaluation["gates"].items()
         },
+        "overall_pass": evaluation.get("overall_pass"),
     }
     print(json.dumps(summary, sort_keys=True))
     return 0

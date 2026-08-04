@@ -127,18 +127,18 @@ def _load_bound_dataset(dataset_dir: Path, package_manifest_sha256: str) -> dict
     }
 
 
-def _load_bound_game(kpr_manifest_path: Path) -> dict:
+def _load_bound_game(kpr_manifest_path: Path, checkpoint_sha256: str) -> dict:
     """核对单场 kpr manifest:checkpoint 哈希、embeddings/samples 绑定。"""
 
     kpr_manifest = _load_json(kpr_manifest_path, "kpr manifest")
     inputs = kpr_manifest.get("inputs") or {}
     checkpoint = inputs.get("checkpoint") or {}
-    if checkpoint.get("sha256") != REQUIRED_CHECKPOINT_SHA256:
+    if checkpoint.get("sha256") != checkpoint_sha256:
         raise CacheError(
             f"kpr manifest binds an unexpected checkpoint: {kpr_manifest_path}"
         )
     checkpoint_path = Path(str(checkpoint.get("path", "")))
-    if not checkpoint_path.is_file() or sha256_file(checkpoint_path) != REQUIRED_CHECKPOINT_SHA256:
+    if not checkpoint_path.is_file() or sha256_file(checkpoint_path) != checkpoint_sha256:
         raise CacheError(f"KPR checkpoint file mismatch: {checkpoint_path}")
     output = kpr_manifest.get("output") or {}
     embeddings_path = Path(str(output.get("path", "")))
@@ -208,9 +208,12 @@ def build_cache(
     package_dir: Path,
     kpr_manifest_paths: list[Path],
     output: Path,
+    checkpoint_sha256: str | None = None,
 ) -> dict:
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
+    if checkpoint_sha256 is None:
+        checkpoint_sha256 = REQUIRED_CHECKPOINT_SHA256
     package = _load_bound_package(package_dir)
     dataset = _load_bound_dataset(dataset_dir, package["manifest_sha256"])
     # 期望游戏集合从 seed package samples 派生(v3=3 场,v4=4 场),不再硬编码。
@@ -219,7 +222,7 @@ def build_cache(
         raise CacheError("package samples have invalid game_id set")
     games = {}
     for path in kpr_manifest_paths:
-        game = _load_bound_game(path)
+        game = _load_bound_game(path, checkpoint_sha256)
         if game["game_id"] in games:
             raise CacheError(f"duplicate kpr manifest for game: {game['game_id']}")
         games[game["game_id"]] = game
@@ -306,6 +309,7 @@ def build_cache(
     )
     manifest = {
         "cache_mode": "temporal_identity_embedding_cache",
+        "checkpoint_sha256": checkpoint_sha256,
         "competition": "CBA",
         "games": {
             game_id: {
@@ -357,6 +361,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--kpr-manifest", required=True, type=Path, action="append", dest="kpr_manifests"
     )
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--checkpoint-sha256",
+        default=None,
+        help="期望的 backbone checkpoint sha256(缺省=冻结 KPR;微调产物须显式传入微调权重 sha)",
+    )
     return parser.parse_args(argv)
 
 
@@ -364,7 +373,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         manifest = build_cache(
-            args.dataset, args.package, args.kpr_manifests, args.output
+            args.dataset,
+            args.package,
+            args.kpr_manifests,
+            args.output,
+            args.checkpoint_sha256,
         )
     except (
         CacheError,

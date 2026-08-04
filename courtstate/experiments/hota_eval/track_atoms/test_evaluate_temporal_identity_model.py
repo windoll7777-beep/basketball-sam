@@ -194,6 +194,7 @@ def _args(fixture: dict, distances: Path, output: Path | None = None) -> Namespa
         dataset=fixture["dataset"],
         package=fixture["package"],
         output=output or fixture["output"],
+        development_preview=False,
     )
 
 
@@ -296,3 +297,64 @@ def test_evaluate_rejects_existing_output(tmp_path: Path) -> None:
     fixture["output"].mkdir()
     with pytest.raises(FileExistsError):
         evaluate(_args(fixture, distances))
+
+
+def test_evaluate_development_preview_marks_non_acceptance(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    distances = _write_distances(fixture, GOOD_DISTANCES)
+    args = _args(fixture, distances)
+    args.development_preview = True
+    evaluation = evaluate(args)
+    assert evaluation["development_preview"] is True
+    assert evaluation["acceptance_verdict"] == "not_an_acceptance_run"
+    assert evaluation["evaluation_mode"] == "temporal_identity_development_preview"
+    assert "overall_pass" not in evaluation
+    assert "contract" not in evaluation
+    # 门槛数字仍作为信息给出。
+    assert evaluation["gates"]["auc"]["actual"] == 1.0
+
+
+def test_evaluate_number_channel_stats(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    distances_path = fixture["distances_dir"]
+    distances_path.mkdir()
+    path = distances_path / "distances.jsonl"
+    rows = [
+        {"distance": 0.10, "number_flags": [1, 1, 0], "pair_id": "test-p0",
+         "split": "test"},
+        {"distance": 0.20, "number_flags": [1, 1, 0], "pair_id": "test-p1",
+         "split": "test"},
+        {"distance": 0.80, "number_flags": [1, 0, 1], "pair_id": "test-p2",
+         "split": "test"},
+        {"distance": 0.90, "number_flags": [0, 0, 0], "pair_id": "test-p3",
+         "split": "test"},
+    ]
+    _write_jsonl(path, rows)
+    _write_json(
+        distances_path / "infer-manifest.json",
+        {
+            "infer_mode": "temporal_identity_head_inference",
+            "inputs": {
+                "training_manifest": {
+                    "path": str(fixture["training"] / "manifest.json"),
+                    "sha256": sha256_file(fixture["training"] / "manifest.json"),
+                },
+                "weights": {
+                    "path": str(fixture["training"] / "head-weights.pt"),
+                    "sha256": sha256_file(fixture["training"] / "head-weights.pt"),
+                },
+            },
+            "outputs": {"distances.jsonl": sha256_file(path)},
+            "split": "test",
+        },
+    )
+    evaluation = evaluate(_args(fixture, path))
+    channel = evaluation["number_channel"]
+    assert channel["tiers"] == {
+        "absent": 1,
+        "present_different": 1,
+        "present_same": 2,
+    }
+    # 同号档两对都是 same_identity,异号档是 different_identity → 全部命中。
+    assert channel["label_match"] == {"present_different": 1, "present_same": 2}
+    assert channel["model_correct"] == {"present_different": 1, "present_same": 2}

@@ -48,7 +48,7 @@ PARTS = 9
 PART_DIM = 512
 MOTION_CHANNELS = 12
 MOTION_PROJ_DIM = 32
-PAIR_FEATURES = 8
+PAIR_FEATURES = 11
 DEFAULTS = {
     "dim": 128,
     "dropout": 0.1,
@@ -199,11 +199,17 @@ class TemporalIdentityHead(nn.Module):
         quality: torch.Tensor,
         mask: torch.Tensor,
         motion: torch.Tensor,
+        delta_features: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """→ (parts [B,P,D] 归一化, vis [B,P]);gate=0 时等于 generic 基线。"""
+        """→ (parts [B,P,D] 归一化, vis [B,P]);gate=0 时等于 generic 基线。
+
+        base 路径永远吃冻结 generic 特征(features);delta 路径吃
+        delta_features(微调 backbone 特征,缺省回退 features = 纯 KPR delta)。
+        """
 
         parts, vis = self.base_pool(features, visibility, quality, mask)
-        kpr_frames = self.fuse_parts(features, visibility)
+        source = features if delta_features is None else delta_features
+        kpr_frames = self.fuse_parts(source, visibility)
         motion_frames = nn.functional.gelu(self.motion_proj(motion))
         frames = torch.cat([kpr_frames, motion_frames], dim=-1)
         hidden = nn.functional.gelu(self.proj_norm(self.proj(frames)))
@@ -263,8 +269,8 @@ class TemporalIdentityHead(nn.Module):
         return torch.clamp(distance, 0.0, 2.0)
 
 
-def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
-    """核对 cache manifest 与 adapter 输出的 checksum 绑定链。"""
+def _load_bound_cache(cache_dir: Path, adapter_manifest_sha256: str) -> tuple[dict, str]:
+    """核对单个 cache 的 npz checksum 与它对 adapter manifest 的绑定。"""
 
     cache_manifest_path = cache_dir / "cache-manifest.json"
     npz_path = cache_dir / "sequence_features.npz"
@@ -277,6 +283,69 @@ def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
         "sequence_features.npz"
     ) != sha256_file(npz_path):
         raise TrainError("cache npz checksum mismatch")
+    bound_adapter = (cache_manifest.get("inputs") or {}).get("adapter_manifest") or {}
+    if bound_adapter.get("sha256") != adapter_manifest_sha256:
+        raise TrainError("cache manifest does not bind this adapter manifest")
+    arrays = np.load(npz_path)
+    for name in ("features", "visibility", "mask", "quality", "sequence_ids"):
+        if name not in arrays:
+            raise TrainError(f"cache npz lacks array: {name}")
+    return arrays, sha256_file(cache_manifest_path)
+
+
+def load_number_map(
+    package_dir: Path,
+    number_assignments_path: Path,
+    adapter_manifest: dict,
+) -> dict[str, int | None]:
+    """sequence → 采信号码;package 绑定 adapter 声明的 seed,assignments 记录 sha。
+
+    assignments 格式:{sample_id: {"number": int|null, ...}};sequence 号码 =
+    有效票全体一致才采信(sequence_number 规则)。
+    """
+
+    package_manifest_path = package_dir / "manifest.json"
+    if not package_manifest_path.is_file():
+        raise TrainError(f"package manifest is missing: {package_manifest_path}")
+    bound = (adapter_manifest.get("inputs") or {}).get("package") or {}
+    if bound.get("manifest_sha256") != sha256_file(package_manifest_path):
+        raise TrainError("package does not match the adapter-bound seed manifest")
+    package_manifest = _load_json(package_manifest_path, "package manifest")
+    outputs = package_manifest.get("outputs") or {}
+    sequences_path = package_dir / "sequences.jsonl"
+    samples_path = package_dir / "samples.jsonl"
+    for name, path in (("sequences.jsonl", sequences_path), ("samples.jsonl", samples_path)):
+        if outputs.get(name) != sha256_file(path):
+            raise TrainError(f"package output checksum mismatch: {name}")
+    if not number_assignments_path.is_file():
+        raise TrainError(f"number assignments are missing: {number_assignments_path}")
+    assignments = _load_json(number_assignments_path, "number assignments")
+    sample_numbers = {}
+    for row in _load_rows(samples_path, "package samples"):
+        source_id = row.get("source_sample_id")
+        entry = assignments.get(source_id)
+        number = entry.get("number") if isinstance(entry, dict) else None
+        if not isinstance(number, int) or number < 0:
+            number = None
+        sample_numbers[row.get("dataset_sample_id")] = number
+    numbers: dict[str, int | None] = {}
+    for row in _load_rows(sequences_path, "package sequences"):
+        sequence_id = row.get("sequence_id")
+        numbers[sequence_id] = sequence_number(
+            [sample_numbers.get(sample_id) for sample_id in row.get("sample_ids") or []]
+        )
+    return numbers
+
+
+def load_bound_inputs(
+    cache_dir: Path,
+    dataset_dir: Path,
+    delta_cache_dir: Path | None = None,
+    package_dir: Path | None = None,
+    number_assignments_path: Path | None = None,
+) -> dict:
+    """核对 cache(+可选 delta cache/号码)与 adapter 输出的 checksum 绑定链。"""
+
     adapter_manifest_path = dataset_dir / "manifest.json"
     labels_path = dataset_dir / "private_labels.jsonl"
     sequences_path = dataset_dir / "dataset_sequences.jsonl"
@@ -297,22 +366,43 @@ def load_bound_inputs(cache_dir: Path, dataset_dir: Path) -> dict:
         "dataset_sequences.jsonl"
     ) != sha256_file(sequences_path):
         raise TrainError("adapter dataset_sequences checksum mismatch")
-    bound_adapter = (cache_manifest.get("inputs") or {}).get("adapter_manifest") or {}
-    if bound_adapter.get("sha256") != sha256_file(adapter_manifest_path):
-        raise TrainError("cache manifest does not bind this adapter manifest")
-    arrays = np.load(npz_path)
-    for name in ("features", "visibility", "mask", "quality", "sequence_ids"):
-        if name not in arrays:
-            raise TrainError(f"cache npz lacks array: {name}")
+    adapter_sha256 = sha256_file(adapter_manifest_path)
+    arrays, cache_manifest_sha256 = _load_bound_cache(cache_dir, adapter_sha256)
+    delta_arrays = None
+    delta_cache_manifest_sha256 = None
+    if delta_cache_dir is not None:
+        delta_arrays, delta_cache_manifest_sha256 = _load_bound_cache(
+            delta_cache_dir, adapter_sha256
+        )
+        if delta_arrays["sequence_ids"].tolist() != arrays["sequence_ids"].tolist():
+            raise TrainError("delta cache sequence_ids do not match base cache")
+        if not np.array_equal(delta_arrays["mask"], arrays["mask"]):
+            raise TrainError("delta cache mask does not match base cache")
     motion = build_motion_context(
         _load_rows(sequences_path, "adapter sequences"), arrays
     )
+    numbers: dict[str, int | None] = {}
+    if package_dir is not None or number_assignments_path is not None:
+        if package_dir is None or number_assignments_path is None:
+            raise TrainError("package and number-assignments must be given together")
+        numbers = load_number_map(
+            package_dir, number_assignments_path, adapter_manifest
+        )
+    for sequence_id, entry in motion.items():
+        entry["number"] = numbers.get(sequence_id)
     return {
-        "adapter_manifest_sha256": sha256_file(adapter_manifest_path),
+        "adapter_manifest_sha256": adapter_sha256,
         "arrays": arrays,
-        "cache_manifest_sha256": sha256_file(cache_manifest_path),
+        "cache_manifest_sha256": cache_manifest_sha256,
+        "delta_arrays": delta_arrays,
+        "delta_cache_manifest_sha256": delta_cache_manifest_sha256,
         "labels": _load_rows(labels_path, "adapter private labels"),
         "motion": motion,
+        "number_assignments_sha256": (
+            sha256_file(number_assignments_path)
+            if number_assignments_path is not None
+            else None
+        ),
     }
 
 
@@ -404,9 +494,11 @@ def _mean_turning_angle(state: dict) -> float:
 
 
 def pair_motion_features(
-    left_observations: list[dict], right_observations: list[dict]
+    left_observations: list[dict],
+    right_observations: list[dict],
+    number_flags: tuple[float, float, float] = (0.0, 0.0, 0.0),
 ) -> np.ndarray:
-    """pair 级运动特征 [8]:连接外推误差 + 运动统计差异。
+    """pair 级运动特征 [11]:连接外推误差 + 运动统计差异 + 号码三档。
 
     0 端点距离(左末帧中心→右首帧中心,pair 几何均值尺度归一);
     1 带符号帧间隔 sign(gap)*log1p(|gap|)(同帧难负 gap≤0);
@@ -414,7 +506,9 @@ def pair_motion_features(
       gap≤0 时退化为端点距离);
     3 平均速率差绝对值(各自尺度归一);4 平均速度方向余弦;
     5 平均转向角(曲率)差绝对值;6 log 面积比(中位);
-    7 两侧平均速率的均值(上下文)。
+    7 两侧平均速率的均值(上下文);
+    8-10 号码三档 one-hot:[两侧均有可信号码, 同号(强 same 证据),
+      异号(强 different 证据)];无号码/无数据 → (0,0,0) 回退外观。
     """
 
     left = _side_state(left_observations)
@@ -442,6 +536,8 @@ def pair_motion_features(
         max(float(np.median(left["area"])), 1e-6)
         / max(float(np.median(right["area"])), 1e-6)
     )
+    if len(number_flags) != 3:
+        raise TrainError("number_flags must be a 3-tuple")
     return np.asarray(
         [
             start_distance,
@@ -452,9 +548,35 @@ def pair_motion_features(
             curvature_diff,
             area_ratio,
             (speed_left + speed_right) / 2.0,
+            float(number_flags[0]),
+            float(number_flags[1]),
+            float(number_flags[2]),
         ],
         dtype=np.float32,
     )
+
+
+def sequence_number(sample_numbers: list[int | None]) -> int | None:
+    """序列号码:有效票(非 None)全体一致才采信,冲突/全缺 → None。"""
+
+    valid = [number for number in sample_numbers if isinstance(number, int) and number >= 0]
+    if not valid:
+        return None
+    if len(set(valid)) != 1:
+        return None
+    return valid[0]
+
+
+def pair_number_flags(
+    left_number: int | None, right_number: int | None
+) -> tuple[float, float, float]:
+    """三档:两侧均有号 → 同号 (1,1,0) / 异号 (1,0,1);否则 (0,0,0) 回退外观。"""
+
+    if left_number is None or right_number is None:
+        return (0.0, 0.0, 0.0)
+    if left_number == right_number:
+        return (1.0, 1.0, 0.0)
+    return (1.0, 0.0, 1.0)
 
 
 def build_motion_context(sequences: list[dict], arrays: dict) -> dict:
@@ -540,17 +662,19 @@ def _motion_batch(motion: dict, sequence_ids: list[str]) -> torch.Tensor:
 
 
 def _pair_feature_tensor(motion: dict, pairs: list[dict]) -> torch.Tensor:
-    return torch.from_numpy(
-        np.stack(
-            [
-                pair_motion_features(
-                    motion[pair["left_sequence_id"]]["observations"],
-                    motion[pair["right_sequence_id"]]["observations"],
-                )
-                for pair in pairs
-            ]
+    rows = []
+    for pair in pairs:
+        left_entry = motion[pair["left_sequence_id"]]
+        right_entry = motion[pair["right_sequence_id"]]
+        flags = pair_number_flags(
+            left_entry.get("number"), right_entry.get("number")
         )
-    )
+        rows.append(
+            pair_motion_features(
+                left_entry["observations"], right_entry["observations"], flags
+            )
+        )
+    return torch.from_numpy(np.stack(rows))
 
 
 def compute_pair_distances(
@@ -559,6 +683,7 @@ def compute_pair_distances(
     pairs: list[dict],
     seq_index: dict[str, int],
     motion: dict,
+    delta_arrays: dict | None = None,
 ) -> list[dict]:
     model.eval()
     results = []
@@ -570,6 +695,11 @@ def compute_pair_distances(
             if left is None or right is None:
                 raise TrainError(f"pair references unknown sequence: {pair['pair_id']}")
             features, visibility, quality, mask = _batch(arrays, [left, right])
+            delta_features = (
+                torch.from_numpy(delta_arrays["features"][[left, right]])
+                if delta_arrays is not None
+                else None
+            )
             motion_batch = _motion_batch(
                 motion, [id_list[left], id_list[right]]
             )
@@ -580,6 +710,7 @@ def compute_pair_distances(
                 quality[0:1],
                 mask[0:1],
                 motion_batch[0:1],
+                None if delta_features is None else delta_features[0:1],
             )
             right_embed = model.embed(
                 features[1:2],
@@ -587,6 +718,7 @@ def compute_pair_distances(
                 quality[1:2],
                 mask[1:2],
                 motion_batch[1:2],
+                None if delta_features is None else delta_features[1:2],
             )
             distance = float(
                 model.pair_distance(left_embed, right_embed, pair_feats).item()
@@ -595,6 +727,9 @@ def compute_pair_distances(
                 {
                     "distance": round(distance, 6),
                     "label": pair["label"],
+                    "number_flags": list(
+                        pair_feats[0, 8:11].int().tolist()
+                    ),
                     "pair_id": pair["pair_id"],
                 }
             )
@@ -626,8 +761,15 @@ def train(args: argparse.Namespace) -> dict:
     output: Path = args.output
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
-    inputs = load_bound_inputs(args.cache, args.dataset)
+    inputs = load_bound_inputs(
+        args.cache,
+        args.dataset,
+        delta_cache_dir=args.delta_cache,
+        package_dir=args.package,
+        number_assignments_path=args.number_assignments,
+    )
     arrays = inputs["arrays"]
+    delta_arrays = inputs["delta_arrays"]
     seq_index = sequence_index(arrays)
     labels = inputs["labels"]
     train_pairs = sorted(
@@ -673,7 +815,7 @@ def train(args: argparse.Namespace) -> dict:
 
     def tune_row(epoch: int, train_loss: float | None) -> dict:
         tune_scored = compute_pair_distances(
-            model, arrays, tune_pairs, seq_index, motion
+            model, arrays, tune_pairs, seq_index, motion, delta_arrays
         )
         frozen = freeze_threshold(tune_scored)
         return {
@@ -704,11 +846,21 @@ def train(args: argparse.Namespace) -> dict:
         mask_r = augment_mask(mask_r, generator, args.frame_dropout, args.min_frames)
         motion_l = _motion_batch(motion, [id_list[i] for i in left_idx])
         motion_r = _motion_batch(motion, [id_list[i] for i in right_idx])
+        delta_l = (
+            torch.from_numpy(delta_arrays["features"][left_idx])
+            if delta_arrays is not None
+            else None
+        )
+        delta_r = (
+            torch.from_numpy(delta_arrays["features"][right_idx])
+            if delta_arrays is not None
+            else None
+        )
         embedding_l = model.embed(
-            features_l, visibility_l, quality_l, mask_l, motion_l
+            features_l, visibility_l, quality_l, mask_l, motion_l, delta_l
         )
         embedding_r = model.embed(
-            features_r, visibility_r, quality_r, mask_r, motion_r
+            features_r, visibility_r, quality_r, mask_r, motion_r, delta_r
         )
         logits = model.pair_logit(embedding_l, embedding_r, train_pair_feats[order])
         loss = loss_fn(logits, target_tensor[order])
@@ -729,7 +881,9 @@ def train(args: argparse.Namespace) -> dict:
     model.load_state_dict(best_state)
 
     # 冻结阈值:用选中权重在 tune 上重算距离并冻结,保证记录与权重严格一致。
-    tune_scored = compute_pair_distances(model, arrays, tune_pairs, seq_index, motion)
+    tune_scored = compute_pair_distances(
+        model, arrays, tune_pairs, seq_index, motion, delta_arrays
+    )
     frozen = freeze_threshold(tune_scored)
     threshold = frozen["distance_threshold"]
     tune_report = metric_report(tune_scored, threshold)
@@ -760,7 +914,7 @@ def train(args: argparse.Namespace) -> dict:
             "threshold": generic_frozen["distance_threshold"],
             "threshold_rule": generic_frozen["rule"],
         },
-        "v2_motion_head": {
+        args.self_label: {
             "auc": tune_report["auc"],
             "confusion": tune_confusion,
             "threshold": threshold,
@@ -808,6 +962,8 @@ def train(args: argparse.Namespace) -> dict:
         "bindings": {
             "adapter_manifest_sha256": inputs["adapter_manifest_sha256"],
             "cache_manifest_sha256": inputs["cache_manifest_sha256"],
+            "delta_cache_manifest_sha256": inputs["delta_cache_manifest_sha256"],
+            "number_assignments_sha256": inputs["number_assignments_sha256"],
         },
         "checkpoint_selection_rule": (
             "tune AUC 最高且 tune 错并=0;并列取错拆少;再并列取早 epoch;"
@@ -834,14 +990,16 @@ def train(args: argparse.Namespace) -> dict:
         ),
         "model": {
             "architecture": (
-                "baseline-anchored residual head with motion fusion: base = "
-                "generic KPR temporal pool (quality-weighted frame pool → part "
-                "L2 normalize → visibility-product-weighted part cosine); "
-                "delta = (KPR visibility fusion ‖ motion-channel proj 12→32) → "
+                "baseline-anchored residual head with motion+finetune fusion: "
+                "base = generic KPR temporal pool on FROZEN features "
+                "(quality-weighted frame pool → part L2 normalize → "
+                "visibility-product-weighted part cosine); delta = (visibility "
+                "fusion of delta_features (finetuned backbone when --delta-cache "
+                "is given, else frozen) ‖ motion-channel proj 12→32) → "
                 "Linear(544→d)+LayerNorm+GELU → 1-layer TransformerEncoder"
                 "(norm_first) → learned-query attention pooling → "
-                "Linear(d→512), gated by tanh(gate) init 0; pair-level motion "
-                "features (8d: extrapolation error / motion stats) → MLP → "
+                "Linear(d→512), gated by tanh(gate) init 0; pair-level features "
+                "(11d: 8 motion + 3 number-tier one-hot) → MLP → "
                 "tanh(pair_gate) init 0 similarity adjustment; "
                 "epoch 0 ≡ generic KPR baseline; "
                 "distance = clamp(1 - sim, 0, 2), logit = sim*exp(scale), BCE"
@@ -855,7 +1013,8 @@ def train(args: argparse.Namespace) -> dict:
                 "endpoint_distance", "signed_log_frame_gap",
                 "connection_extrapolation_error", "mean_speed_diff",
                 "direction_cosine", "curvature_diff", "log_area_ratio",
-                "mean_speed_context",
+                "mean_speed_context", "number_present", "number_same",
+                "number_different",
             ],
             "param_count": param_count,
         },
@@ -876,19 +1035,30 @@ def train(args: argparse.Namespace) -> dict:
         },
     }
     write_json(output / "training-record.json", record)
+    manifest_inputs = {
+        "adapter_manifest": {
+            "path": str(args.dataset / "manifest.json"),
+            "sha256": inputs["adapter_manifest_sha256"],
+        },
+        "cache_manifest": {
+            "path": str(args.cache / "cache-manifest.json"),
+            "sha256": inputs["cache_manifest_sha256"],
+        },
+    }
+    if inputs["delta_cache_manifest_sha256"] is not None:
+        manifest_inputs["delta_cache_manifest"] = {
+            "path": str(args.delta_cache / "cache-manifest.json"),
+            "sha256": inputs["delta_cache_manifest_sha256"],
+        }
+    if inputs["number_assignments_sha256"] is not None:
+        manifest_inputs["number_assignments"] = {
+            "path": str(args.number_assignments),
+            "sha256": inputs["number_assignments_sha256"],
+        }
     manifest = {
         "competition": "CBA",
         "gold_eligible": False,
-        "inputs": {
-            "adapter_manifest": {
-                "path": str(args.dataset / "manifest.json"),
-                "sha256": inputs["adapter_manifest_sha256"],
-            },
-            "cache_manifest": {
-                "path": str(args.cache / "cache-manifest.json"),
-                "sha256": inputs["cache_manifest_sha256"],
-            },
-        },
+        "inputs": manifest_inputs,
         "model_mode": "temporal_identity_motion_head_v1",
         "outputs": {
             name: sha256_file(output / name)
@@ -939,6 +1109,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--cpu-threads", type=int, default=4)
     parser.add_argument("--v1-tune-report", type=Path, default=None)
     parser.add_argument("--comparison-label", default="v1_kpr_only_head")
+    parser.add_argument("--self-label", default="v2_motion_head")
+    parser.add_argument("--delta-cache", type=Path, default=None)
+    parser.add_argument("--package", type=Path, default=None)
+    parser.add_argument("--number-assignments", type=Path, default=None)
     return parser.parse_args(argv)
 
 
