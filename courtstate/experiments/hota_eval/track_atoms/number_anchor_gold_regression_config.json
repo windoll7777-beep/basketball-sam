@@ -1,0 +1,208 @@
+{
+  "gold_games": [
+    {
+      "expected": {
+        "assigned_observations": 849,
+        "components": 23,
+        "observations": 1083,
+        "unknown_observations": 234
+      },
+      "game": "test3",
+      "manifest_sha256": "9c3e67d7b1e7e75c1548e15c9d24ab52b05f9319c3a90d9696f819b2a47f1a40",
+      "package": "outputs/gold-cba-test3-500/lineage-components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 1054,
+        "components": 18,
+        "observations": 1057,
+        "unknown_observations": 3
+      },
+      "game": "test4",
+      "manifest_sha256": "a22b918aae1918f98b13c493113c4ebc187de50840230186efc87f443124bc57",
+      "package": "outputs/gold-cba-test4-shot4/components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 983,
+        "components": 25,
+        "observations": 1063,
+        "unknown_observations": 80
+      },
+      "game": "test5",
+      "manifest_sha256": "658e00327ca0237e346f3a67dda8c879fe72954f02ea4f668f212647152c688a",
+      "package": "outputs/gold-cba-test5/components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 757,
+        "components": 25,
+        "observations": 1017,
+        "unknown_observations": 260
+      },
+      "game": "test6",
+      "manifest_sha256": "d8e1c30deb30ca60a1bf4d448cc4f1332216a86ad74736299e3232b6e4f67c3e",
+      "package": "outputs/gold-cba-test6/components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 874,
+        "components": 18,
+        "observations": 1132,
+        "unknown_observations": 258
+      },
+      "game": "test7",
+      "manifest_sha256": "0ffe5f24f835aaff79ad16071dea13f1bf4234817371eb16044999aaf328eb87",
+      "package": "outputs/gold-cba-test7/components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 1177,
+        "components": 13,
+        "observations": 1313,
+        "unknown_observations": 136
+      },
+      "game": "test8",
+      "manifest_sha256": "41943e56b3bd3dbd977a9abc7869d0a483c86ffb83fbb640e4097c8f0d70cf08",
+      "package": "outputs/gold-cba-test8/components-gold-v1"
+    },
+    {
+      "expected": {
+        "assigned_observations": 913,
+        "components": 15,
+        "observations": 1231,
+        "unknown_observations": 318
+      },
+      "game": "test9",
+      "manifest_sha256": "f7906d0541bf6390c6e71a112c35632ff917144a6a821a1ed2253fbd43fbb9b4",
+      "package": "outputs/gold-cba-test9/components-gold-v1"
+    }
+  ],
+  "schema_version": 1,
+  "temporal": {
+    "clean_pairs": 94,
+    "held": {
+      "path": "outputs/feature-fit/temporal-pairs-v1/held-pairs-v1.json",
+      "sha256": "c224522954bd224e744b690a2f0ba91fe945c0726b7233da48207deaeee5c16e"
+    },
+    "held_pairs": 7,
+    "ledger": {
+      "path": "outputs/feature-fit/temporal-pairs-v1/temporal-pairs-ledger.jsonl",
+      "sha256": "4204a59166f83856ca5cbd037d4032c17e7d477faa049f01bd2de90ae2d5ffb1"
+    },
+    "total_pairs": 101
+  },
+  "test10_opened": false,
+  "test11": {
+    "bout_gap": 15,
+    "min_votes": 2,
+    "review_fixture": {
+      "path": "courtstate/experiments/hota_eval/track_atoms/fixtures/test11-number-anchor-review-v1.json",
+      "sha256": "88ed555ad8a9da003a8eb3927e2a75df8154cab041fa8c791f5d8be3109a6e3d"
+    },
+    "roster": [
+      1,
+      2,
+      3,
+      5,
+      6,
+      7,
+      10,
+      11,
+      12,
+      14,
+      17,
+      18,
+      19,
+      21,
+      22,
+      24,
+      35,
+      77
+    ],
+    "team_rosters": {
+      "A": [
+        1,
+        7,
+        10,
+        11,
+        12,
+        19,
+        22,
+        24,
+        77
+      ],
+      "B": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        11,
+        14,
+        17,
+        18,
+        21,
+        35
+      ]
+    },
+    "teams": {
+      "path": "outputs/test11-anchor/tracks_team.jsonl",
+      "sha256": "ece1b63687fc8c36dffaeb748d7e436d8df5e33da2d039f4d27c4571fc1a646f"
+    },
+    "tracklets": {
+      "path": "outputs/test11-anchor/tracklets.jsonl",
+      "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+    },
+    "votes": {
+      "path": "outputs/test11-anchor/votes-digits.jsonl",
+      "sha256": "d452bfb6f8578af0d8a57ec0d803588baa78c081fd2fe8fbc5c484444c9e31d5"
+    }
+  },
+  "test9_smoke": {
+    "expected_assignments": {},
+    "team_rosters": {
+      "A": [
+        0,
+        1,
+        2,
+        5,
+        9,
+        10,
+        11,
+        14,
+        23,
+        32,
+        77,
+        94
+      ],
+      "B": [
+        2,
+        3,
+        6,
+        10,
+        13,
+        15,
+        18,
+        19,
+        20,
+        22,
+        31,
+        77
+      ]
+    },
+    "teams": {
+      "path": "outputs/feature-fit/temporal-pairs-v1/test9/team/tracks_team.jsonl",
+      "sha256": "30cdc4d847d2a94dd2aedb74f34d7bea0c0e4c9ac2894946706a1cdc018e42b3"
+    },
+    "tracklets": {
+      "path": "outputs/gold-cba-test9/production-tracklets.jsonl",
+      "sha256": "c794dbb1b0e723a87f51a4154542761ce18a3d4cd725b6737d1af6b8f19745fe"
+    },
+    "votes": {
+      "path": "outputs/feature-fit/temporal-pairs-v1/test9/jersey-tracklet-v1/votes-digits-flash.jsonl",
+      "sha256": "0f2d9aa0fd0daf6685c7f85aaf05c9daa156a663a6fa7d69635472394f213eb7"
+    }
+  }
+}

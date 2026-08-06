@@ -52,6 +52,25 @@ DIGITS_PROMPT = (
     "完全看不清回答--。只输出这两个字符，不要任何其他内容。"
 )
 
+DIGITS_ROSTER_PROMPT = (
+    "这是一张CBA篮球运动员的球衣局部截图（已放大）。"
+    "该球员所属两队的候选号码是：{roster}。"
+    "球衣号码最多两位。候选名单只能用于排除不可能号码，严禁用名单补猜看不清的数字。"
+    "请只回答两个字符：第一个字符是十位，第二个字符是个位；"
+    "某位看不清或单位数不存在就用-。例如清楚看到25回答25；"
+    "只看到个位5或单位数5回答-5；完全看不清、画面里有多个人、"
+    "或可见数字与名单矛盾都回答--。只输出两个字符。"
+)
+
+
+def build_digits_prompt(roster: list[int] | None = None) -> str:
+    """Build digit-position prompt while retaining roster constraints."""
+    if not roster:
+        return DIGITS_PROMPT
+    return DIGITS_ROSTER_PROMPT.format(
+        roster="、".join(str(number) for number in sorted(set(roster)))
+    )
+
 
 def parse_digits(text: str) -> tuple[int | None, int | None] | None:
     """Parse the 2-char digit-position answer into (tens, ones).
@@ -124,7 +143,7 @@ def main() -> int:
         roster = [int(token) for token in args.roster.split(",") if token.strip()]
         if not roster:
             raise RuntimeError("--roster given but no valid numbers parsed")
-    prompt = DIGITS_PROMPT if args.digits else build_prompt(roster)
+    prompt = build_digits_prompt(roster) if args.digits else build_prompt(roster)
 
     def ask(row: dict) -> dict:
         image_path = root / row["crop"]

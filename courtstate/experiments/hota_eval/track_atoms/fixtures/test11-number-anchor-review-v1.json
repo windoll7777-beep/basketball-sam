@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "game": "test11",
+  "review_tier": "single_human_review",
+  "source": "2026-08-06 interactive zoom-video review",
+  "unreviewed_policy": "pending",
+  "tracklets": {
+    "2": {
+      "action": "veto",
+      "role": "player",
+      "purity": "suspected_impure",
+      "rejected_jersey_numbers": [22],
+      "note": "mainly red jersey 2; tangles with white 22 and includes other players"
+    },
+    "17": {
+      "action": "veto",
+      "role": "referee",
+      "rejected_jersey_numbers": [21],
+      "note": "referee, not player 21"
+    },
+    "18": {
+      "action": "veto",
+      "role": "player",
+      "rejected_jersey_numbers": [22],
+      "note": "reviewed crop/video is not white jersey 22"
+    },
+    "27": {
+      "action": "manual_lock",
+      "role": "player",
+      "team": "A",
+      "jersey_number": 22,
+      "note": "reviewed video consistently follows white jersey 22"
+    }
+  },
+  "allow_overlap_merges": [],
+  "invalid_legacy_groups": [
+    {
+      "identity_id": "A#22",
+      "tracklets": [2, 18, 23, 27],
+      "reason": "review confirmed multiple players; overlap cannot mean duplicate box by default"
+    }
+  ],
+  "test10_opened": false
+}

@@ -1,4 +1,4 @@
-"""Number-anchored identity pipeline: jersey-number locks + appearance attach.
+"""Number-anchored identity pipeline: safe jersey locks + appearance ranking.
 
 Generalizes the flow validated on test9 (2026-08-05/06, prototypes in
 outputs/jnr-compare/scripts/test9_number_identity.py and
@@ -16,29 +16,26 @@ Stages (each a function, wired to a CLI subcommand):
 3. ``read-numbers``: thin wrapper around ``read_jersey_numbers.py --digits``
    (two-char digit protocol).  API keys come from an env var (default
    ``GLM_API_KEY``), never from a file.
-4. lock: a tracklet's number locks when full two-digit reads (both tens and
-   ones resolved) give one number >=2 votes with a unique argmax.
-5. mutual exclusion: identity = (team, number).  Same team + same number +
-   non-overlapping spans -> same identity (player re-entry); overlapping spans
-   -> double-boxed single player, also merged.  Same number on different
-   teams -> independent identities.  Without a team file every tracklet falls
-   into a single group (team=None).
-6. ``attach``: number-less tracklets (with >= min-obs observations) are scored
-   against every anchor tracklet with the deterministic-feature LR
+4. lock: frame reads are collapsed into viewing bouts.  A number locks only
+   when >=2 independent bouts support one uncontested interpretation; partial
+   and single-digit reads require a unique roster candidate.
+5. mutual exclusion: identity = (team, number).  Only reliable player-role,
+   team-labelled, non-overlapping locks may be grouped automatically.
+   Overlap, missing team/role, or a manual veto stays pending unless an
+   explicit reviewed overlap waiver exists.
+6. ``rank-appearance``: number-less tracklets (with >= min-obs observations)
+   are scored against every anchor tracklet with the deterministic-feature LR
    (fit_deterministic_identity_lr pooling/distances +
-   evaluate_temporal_identity_pairs train/tune protocol, frozen zero-merge
-   threshold) and attach to the nearest anchor identity when score < thr;
-   otherwise they stay pending.
+   evaluate_temporal_identity_pairs train/tune protocol).  Scores are proposals
+   for the manual queue only; they never change identity automatically.
 7. render: tracks jsonl for ``consumers/overlay_tracks.py`` —
-   assigned tracklets get obj_id=<number>/team="", pending ones keep
-   obj_id=<tracklet_id>/team="U" (grey).
+   every distinct identity/pending tracklet gets a unique integer ``obj_id``;
+   jersey number, team, decision tier and source tracklet remain metadata.
 
 Known limitations:
 
-- Mutual exclusion trusts the observed-team labels (tracks_team.jsonl); a
-  wrong team flip can split one player into two identities or merge two.
-- Rendering keys colour by obj_id=number, so same-number different-team
-  identities share a colour (test9: #14 and #77 exist on both teams).
+- Team labels are still an input quality dependency.  Missing team is now a
+  hard pending gate rather than a shared unknown-team identity.
 - The appearance LR has a domain shift between its training features and
   freshly extracted yolov8m-pose crop features; tune AUC is only ~0.73 and
   the frozen zero-merge threshold is deliberately conservative, so attach
@@ -46,12 +43,9 @@ Known limitations:
   shows that attach is actually a wrong merge: t23's partial reads are
   ones=2 dominant with one full read "12" (likely #12), while t22's lock
   (#14: full reads x3 plus dominant ones=4) is well supported.
-- Single-digit numbers can never lock: the digit protocol answers "-6" for a
-  one-digit jersey and the lock rule requires both digit positions resolved.
-  This also bites two-digit numbers whose tens digit never resolves —
-  test9 t23 cast 16+ ones=2 votes yet stayed unlocked.
-- Locks are per-tracklet majority evidence; a misread with >=2 agreeing votes
-  survives (test9 t8's votes contained 15/16/13 confusion before locking 15).
+- Single-digit/partial reads lock only when the supplied team roster leaves one
+  possible interpretation.  Consecutive frames are aggregated into viewing
+  bouts, so one continuous view is not counted as many independent votes.
 """
 
 from __future__ import annotations
@@ -62,6 +56,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 import cv2
 import numpy as np
@@ -78,10 +73,12 @@ from score_orientation_pose import back_score  # noqa: E402
 DEFAULT_K = 30
 DEFAULT_MIN_VOTES = 2
 DEFAULT_MIN_OBS = 3
+DEFAULT_BOUT_GAP = 15
 BAND_TOP = 0.05
 BAND_BOTTOM = 0.60
 UPSCALE = 3
 SAMPLES_PER_TRACKLET = 12
+DEFAULT_MAX_NEIGHBOR_OVERLAP = 0.10
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -164,10 +161,42 @@ def select_top_k_frames(score_rows: list[dict], k: int = DEFAULT_K) -> dict[str,
     return selected
 
 
-def stage_build_crops(scores: Path, tracklets: Path, video: Path, out_dir: Path,
-                      game: str, k: int = DEFAULT_K) -> dict:
+def max_neighbor_overlap(row: dict, frame_rows: list[dict]) -> float:
+    """Maximum intersection over smaller-box area with another player box."""
+    ax1, ay1, ax2, ay2 = (float(row[k]) for k in ("x1", "y1", "x2", "y2"))
+    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
+    maximum = 0.0
+    for other in frame_rows:
+        if other.get("tracklet_id") == row.get("tracklet_id"):
+            continue
+        if other.get("cls", "player") != "player":
+            continue
+        bx1, by1, bx2, by2 = (float(other[k]) for k in ("x1", "y1", "x2", "y2"))
+        area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
+        intersection = max(0.0, min(ax2, bx2) - max(ax1, bx1)) * max(
+            0.0, min(ay2, by2) - max(ay1, by1)
+        )
+        denominator = min(area_a, area_b)
+        if denominator > 0:
+            maximum = max(maximum, intersection / denominator)
+    return maximum
+
+
+def stage_build_crops(
+    scores: Path,
+    tracklets: Path,
+    video: Path,
+    out_dir: Path,
+    game: str,
+    k: int = DEFAULT_K,
+    max_neighbor_overlap_allowed: float = DEFAULT_MAX_NEIGHBOR_OVERLAP,
+) -> dict:
     selected = select_top_k_frames(load_jsonl(scores), k=k)
-    boxes = {(r["tracklet_id"], r["frame_idx"]): r for r in load_jsonl(tracklets)}
+    tracklet_rows = load_jsonl(tracklets)
+    boxes = {(r["tracklet_id"], r["frame_idx"]): r for r in tracklet_rows}
+    boxes_by_frame: dict[int, list[dict]] = collections.defaultdict(list)
+    for row in tracklet_rows:
+        boxes_by_frame[int(row["frame_idx"])].append(row)
     wanted = {f for frames in selected.values() for f in frames}
     frames: dict[int, object] = {}
     cap = cv2.VideoCapture(str(video))
@@ -187,12 +216,17 @@ def stage_build_crops(scores: Path, tracklets: Path, video: Path, out_dir: Path,
     crops_dir.mkdir(parents=True, exist_ok=True)
     manifest = []
     count: collections.Counter[int] = collections.Counter()
+    rejected_subject_unsafe = 0
     for key in sorted(selected, key=tracklet_id_of):
         tid = tracklet_id_of(key)
         for f in selected[key]:
             row = boxes.get((tid, f))
             frame = frames.get(f)
             if row is None or frame is None:
+                continue
+            neighbor_overlap = max_neighbor_overlap(row, boxes_by_frame[f])
+            if neighbor_overlap > max_neighbor_overlap_allowed:
+                rejected_subject_unsafe += 1
                 continue
             x1, y1, x2, y2 = int(row["x1"]), int(row["y1"]), int(row["x2"]), int(row["y2"])
             h = y2 - y1
@@ -203,12 +237,23 @@ def stage_build_crops(scores: Path, tracklets: Path, video: Path, out_dir: Path,
             count[tid] += 1
             name = f"t{tid:02d}-{count[tid]:02d}-f{f:06d}.jpg"
             cv2.imwrite(str(crops_dir / name), band)
-            manifest.append({"crop": f"crops/{name}", "tracklet_key": key, "frame_idx": f})
+            manifest.append({
+                "crop": f"crops/{name}",
+                "tracklet_key": key,
+                "frame_idx": f,
+                "subject_safe": True,
+                "max_neighbor_overlap": round(neighbor_overlap, 4),
+            })
     manifest_path = out_dir / "manifest.jsonl"
     with manifest_path.open("w", encoding="utf-8") as fh:
         for m in manifest:
             fh.write(json.dumps(m, ensure_ascii=False) + "\n")
-    return {"crops": len(manifest), "tracklets": len(count), "manifest": str(manifest_path)}
+    return {
+        "crops": len(manifest),
+        "tracklets": len(count),
+        "rejected_subject_unsafe": rejected_subject_unsafe,
+        "manifest": str(manifest_path),
+    }
 
 
 # ---------------------------------------------------------------- stage 3: read numbers
@@ -244,15 +289,132 @@ def full_read_vote_counts(vote_rows: list[dict]) -> dict[str, collections.Counte
     return dict(counts)
 
 
+def candidate_number_for_digits(
+    parsed: tuple[int | None, int | None] | None,
+    roster: list[int] | None,
+) -> int | None:
+    """Resolve one digit read only when it has exactly one safe interpretation.
+
+    Without a roster only complete two-digit reads are accepted.  With a
+    roster, partial reads (including ``-5`` for a single-digit five) vote only
+    when exactly one roster number matches the visible digit positions.
+    """
+    if parsed is None:
+        return None
+    tens, ones = parsed
+    if tens is None and ones is None:
+        return None
+    if roster is None:
+        return 10 * tens + ones if tens is not None and ones is not None else None
+    candidates = []
+    for number in sorted(set(roster)):
+        if not 0 <= number <= 99:
+            continue
+        number_tens = number // 10 if number >= 10 else None
+        number_ones = number % 10
+        if tens is not None and number_tens != tens:
+            continue
+        if ones is not None and number_ones != ones:
+            continue
+        candidates.append(number)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def aggregate_digit_bouts(
+    vote_rows: list[dict],
+    rosters_by_tracklet: dict[str, list[int]] | None = None,
+    bout_gap: int = DEFAULT_BOUT_GAP,
+    require_subject_safe: bool = False,
+) -> tuple[dict[str, collections.Counter], dict[str, dict]]:
+    """Collapse correlated consecutive-frame reads into independent bouts.
+
+    A bout contributes at most one vote.  If different candidate numbers are
+    observed inside the same bout, that bout is marked conflicting and casts
+    no vote.  Rows without ``frame_idx`` are treated as independent legacy
+    observations so old diagnostic inputs remain readable.
+    """
+    if bout_gap < 0:
+        raise ValueError("bout_gap must be >= 0")
+    by_key: dict[str, list[dict]] = collections.defaultdict(list)
+    for index, row in enumerate(vote_rows):
+        enriched = dict(row)
+        enriched["_input_index"] = index
+        by_key[row["tracklet_key"]].append(enriched)
+
+    counts: dict[str, collections.Counter] = {}
+    detail: dict[str, dict] = {}
+    for key, rows in sorted(by_key.items()):
+        roster = rosters_by_tracklet.get(key) if rosters_by_tracklet else None
+        framed = [row for row in rows if isinstance(row.get("frame_idx"), int)]
+        unframed = [row for row in rows if not isinstance(row.get("frame_idx"), int)]
+        framed.sort(key=lambda row: (row["frame_idx"], row["_input_index"]))
+        bouts: list[list[dict]] = []
+        for row in framed:
+            if not bouts or row["frame_idx"] - bouts[-1][-1]["frame_idx"] > bout_gap:
+                bouts.append([row])
+            else:
+                bouts[-1].append(row)
+        bouts.extend([[row] for row in unframed])
+
+        counter: collections.Counter = collections.Counter()
+        bout_rows = []
+        for bout_index, bout in enumerate(bouts, 1):
+            rejected_subject_rows = sum(
+                require_subject_safe and row.get("subject_safe") is not True
+                for row in bout
+            )
+            resolved = [
+                candidate_number_for_digits(parse_digits(str(row.get("raw", ""))), roster)
+                if not require_subject_safe or row.get("subject_safe") is True else None
+                for row in bout
+            ]
+            candidates = sorted({number for number in resolved if number is not None})
+            status = "unreadable"
+            vote = None
+            if len(candidates) == 1:
+                status = "accepted"
+                vote = candidates[0]
+                counter[vote] += 1
+            elif len(candidates) > 1:
+                status = "conflict"
+            elif rejected_subject_rows:
+                status = "subject_unsafe"
+            frames = [row.get("frame_idx") for row in bout if isinstance(row.get("frame_idx"), int)]
+            bout_rows.append({
+                "bout": bout_index,
+                "start_frame": min(frames) if frames else None,
+                "end_frame": max(frames) if frames else None,
+                "rows": len(bout),
+                "rejected_subject_rows": rejected_subject_rows,
+                "candidates": candidates,
+                "vote": vote,
+                "status": status,
+            })
+        if counter:
+            counts[key] = counter
+        detail[key] = {
+            "bout_gap": bout_gap,
+            "bouts": bout_rows,
+            "accepted_bouts": sum(row["status"] == "accepted" for row in bout_rows),
+            "conflicting_bouts": sum(row["status"] == "conflict" for row in bout_rows),
+            "subject_unsafe_bouts": sum(row["status"] == "subject_unsafe" for row in bout_rows),
+        }
+    return counts, detail
+
+
 def lock_numbers(vote_counts: dict[str, collections.Counter],
                  min_votes: int = DEFAULT_MIN_VOTES) -> tuple[dict[str, int], dict[str, dict]]:
-    """Lock when the top number has >= min_votes and no tie."""
+    """Lock only one uncontested number with enough independent votes.
+
+    Any second interpreted number is treated as suspected impurity rather than
+    being hidden by majority voting.
+    """
     locks: dict[str, int] = {}
     detail: dict[str, dict] = {}
     for key, counter in vote_counts.items():
         top = counter.most_common(2)
         detail[key] = dict(counter.most_common())
-        if top[0][1] >= min_votes and (len(top) < 2 or top[1][1] < top[0][1]):
+        if len(top) == 1 and top[0][1] >= min_votes:
             locks[key] = top[0][0]
     return locks, detail
 
@@ -270,50 +432,194 @@ def load_spans(tracklet_rows: list[dict]) -> dict[int, list[int]]:
     return spans
 
 
-def load_teams(team_rows: list[dict] | None) -> dict[int, str]:
-    """Majority observed team per tracklet; empty when no team file exists."""
+def summarize_teams(
+    team_rows: list[dict] | None,
+    min_fraction: float = 0.80,
+    min_votes: int = 3,
+) -> tuple[dict[int, str], dict[int, dict]]:
+    """Accept only stable majority team evidence; expose flips for review."""
     votes: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
     for row in team_rows or []:
         if row.get("team"):
             votes[row["tracklet_id"]][row["team"]] += 1
-    return {tid: counter.most_common(1)[0][0] for tid, counter in votes.items()}
+    teams: dict[int, str] = {}
+    detail: dict[int, dict] = {}
+    for tid, counter in sorted(votes.items()):
+        top_team, top_count = counter.most_common(1)[0]
+        total = sum(counter.values())
+        fraction = top_count / total
+        accepted = total >= min_votes and fraction >= min_fraction
+        if accepted:
+            teams[tid] = top_team
+        detail[tid] = {
+            "votes": dict(counter.most_common()),
+            "top_team": top_team,
+            "top_fraction": round(fraction, 4),
+            "status": "accepted" if accepted else "team_unknown",
+        }
+    return teams, detail
+
+
+def load_teams(team_rows: list[dict] | None) -> dict[int, str]:
+    """Backward-compatible team map using the conservative stability gate."""
+    return summarize_teams(team_rows)[0]
+
+
+def load_roles(tracklet_rows: list[dict]) -> dict[int, str]:
+    """Return a role only when every labelled row agrees; otherwise unknown."""
+    roles: dict[int, set[str]] = collections.defaultdict(set)
+    for row in tracklet_rows:
+        role = row.get("role") or row.get("cls")
+        if role:
+            roles[int(row["tracklet_id"])].add(str(role))
+    return {
+        tid: next(iter(values)) if len(values) == 1 else "role_unknown"
+        for tid, values in roles.items()
+    }
+
+
+def load_review_overrides(path: Path | None, game: str) -> dict:
+    """Load a checksumable human-review override document, fail closed."""
+    if path is None:
+        return {"tracklets": {}, "allow_overlap_merges": []}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != 1:
+        raise ValueError("review overrides schema_version must be 1")
+    if payload.get("game") != game:
+        raise ValueError("review overrides game does not match --game")
+    if not isinstance(payload.get("tracklets", {}), dict):
+        raise ValueError("review overrides tracklets must be an object")
+    return payload
+
+
+def _read_team_rosters(path: Path) -> dict[str, list[int]]:
+    """Read and validate per-team jersey candidates."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("team rosters must be a JSON object")
+    rosters: dict[str, list[int]] = {}
+    for team, raw_numbers in payload.items():
+        if not isinstance(raw_numbers, list):
+            raise ValueError(f"team roster {team} must be a list")
+        numbers = sorted({int(number) for number in raw_numbers})
+        if not numbers or any(not 0 <= number <= 99 for number in numbers):
+            raise ValueError(f"team roster {team} has invalid jersey numbers")
+        rosters[str(team)] = numbers
+    return rosters
+
+
+def apply_review_overrides(
+    locks: dict[str, int],
+    roles: dict[int, str],
+    teams: dict[int, str],
+    overrides: dict,
+    game: str,
+) -> tuple[dict[str, int], dict[int, str], dict[int, str], set[int]]:
+    """Apply reviewed veto/manual locks without manufacturing unreviewed labels."""
+    locks = dict(locks)
+    roles = dict(roles)
+    teams = dict(teams)
+    manual_locked: set[int] = set()
+    for raw_tid, decision in overrides.get("tracklets", {}).items():
+        tid = int(raw_tid)
+        key = tracklet_key(game, tid)
+        action = decision.get("action")
+        if action not in {"veto", "manual_lock", "keep_pending"}:
+            raise ValueError(f"invalid review action for t{tid}: {action}")
+        if decision.get("role"):
+            roles[tid] = str(decision["role"])
+        if decision.get("team"):
+            teams[tid] = str(decision["team"])
+        if action in {"veto", "keep_pending"}:
+            locks.pop(key, None)
+        elif action == "manual_lock":
+            number = decision.get("jersey_number")
+            if not isinstance(number, int) or not 0 <= number <= 99:
+                raise ValueError(f"manual_lock for t{tid} needs jersey_number 0..99")
+            if roles.get(tid) != "player" or not teams.get(tid):
+                raise ValueError(f"manual_lock for t{tid} needs reviewed player role and team")
+            locks[key] = number
+            manual_locked.add(tid)
+    return locks, roles, teams, manual_locked
+
+
+def load_overlap_waivers(overrides: dict) -> set[frozenset[int]]:
+    """Decode explicit reviewed overlap-pair waivers."""
+    waivers: set[frozenset[int]] = set()
+    for row in overrides.get("allow_overlap_merges", []):
+        tids = row.get("tracklets", [])
+        if len(tids) != 2 or len(set(tids)) != 2:
+            raise ValueError("each overlap waiver must contain exactly two tracklets")
+        waivers.add(frozenset(int(tid) for tid in tids))
+    return waivers
 
 
 def spans_overlap(a: list[int], b: list[int]) -> bool:
     return a[0] <= b[1] and b[0] <= a[1]
 
 
-def assign_identities(locks: dict[str, int], teams: dict[int, str],
-                      spans: dict[int, list[int]]) -> dict[str, dict]:
+def assign_identities(
+    locks: dict[str, int],
+    teams: dict[int, str],
+    spans: dict[int, list[int]],
+    roles: dict[int, str] | None = None,
+    overlap_waivers: set[frozenset[int]] | None = None,
+) -> tuple[dict[str, dict], dict[int, dict]]:
     """Group locked tracklets into (team, number) identities.
 
-    Same team + same number is one identity whether the spans overlap
-    (double-boxed single player) or not (player re-entry).  Same number on
-    different teams yields independent identities.  Tracklets without a team
-    label (or without a team file at all) share the team=None group.
+    Same team + same number + non-overlapping spans can be one re-entry
+    identity.  Overlap is a hard conflict unless its exact pair is present in
+    ``overlap_waivers``.  Missing team and non-player/unknown roles remain
+    pending rather than being forced into an identity.
     """
-    groups: dict[tuple[str | None, int], list[int]] = collections.defaultdict(list)
+    roles = roles or {}
+    overlap_waivers = overlap_waivers or set()
+    groups: dict[tuple[str, int], list[int]] = collections.defaultdict(list)
+    pending: dict[int, dict] = {}
     for key, number in locks.items():
         tid = tracklet_id_of(key)
-        groups[(teams.get(tid), number)].append(tid)
+        role = roles.get(tid, "role_unknown")
+        if role != "player":
+            pending[tid] = {"reason": "role_not_player", "role": role, "number": number}
+            continue
+        team = teams.get(tid)
+        if not team:
+            pending[tid] = {"reason": "team_unknown", "role": role, "number": number}
+            continue
+        groups[(team, number)].append(tid)
     identities: dict[str, dict] = {}
     for (team, number), tids in sorted(groups.items(), key=lambda kv: (kv[0][1], str(kv[0][0]))):
         tids = sorted(tids)
-        overlap = any(spans_overlap(spans[a], spans[b])
-                      for i, a in enumerate(tids) for b in tids[i + 1:]
-                      if a in spans and b in spans)
-        name = f"{team or 'U'}#{number}"
+        conflicts = []
+        waived = []
+        for index, first in enumerate(tids):
+            for second in tids[index + 1:]:
+                if first not in spans or second not in spans or not spans_overlap(spans[first], spans[second]):
+                    continue
+                pair = frozenset((first, second))
+                (waived if pair in overlap_waivers else conflicts).append([first, second])
+        if conflicts:
+            for tid in tids:
+                pending[tid] = {
+                    "reason": "number_overlap_conflict",
+                    "team": team,
+                    "number": number,
+                    "conflicts": conflicts,
+                }
+            continue
+        name = f"{team}#{number}"
         identities[name] = {
             "team": team,
             "number": number,
             "tracklets": tids,
-            "span_overlap": overlap,
-            "overlap_interpretation": "double_box_same_player" if overlap else None,
+            "span_overlap": bool(waived),
+            "overlap_waivers": waived,
+            "decision_tier": "manual_waiver" if waived else "auto_number",
         }
-    return identities
+    return identities, pending
 
 
-# ---------------------------------------------------------------- stage 6: appearance attach
+# ---------------------------------------------------------------- stage 6: appearance ranking (manual queue only)
 
 
 def train_identity_lr(train_games: list[str], tune_games: list[str],
@@ -422,7 +728,9 @@ def pooled_by_tracklet(feat_rows: list[dict]) -> dict[int, dict]:
     return pooled
 
 
-def make_pair_scorer(model: dict, pooled: dict[int, dict]):
+def make_pair_scorer(
+    model: dict, pooled: dict[int, dict]
+) -> Callable[[int, int], float | None]:
     from fit_deterministic_identity_lr import pair_distances, to_matrix
 
     def score(tid_a: int, tid_b: int) -> float | None:
@@ -435,76 +743,224 @@ def make_pair_scorer(model: dict, pooled: dict[int, dict]):
     return score
 
 
-def attach_to_anchors(candidate_tids: list[int], anchor_tracklets: dict[int, str],
-                      score_fn, threshold: float) -> tuple[dict[int, dict], list[int]]:
-    """Attach each candidate to its nearest anchor identity when score < threshold.
+def rank_anchor_proposals(candidate_tids: list[int], anchor_tracklets: dict[int, str],
+                          score_fn: Callable[[int, int], float | None], threshold: float,
+                          top_k: int = 3) -> tuple[dict[int, dict], list[int]]:
+    """Rank nearest anchor candidates without changing any identity.
 
     ``anchor_tracklets`` maps anchor tracklet id -> identity name.  The
-    winning anchor is the single tracklet with the lowest score; group-pooling
-    anchor identities proved weaker in the test9 validation.  Candidates with
-    no usable score stay pending.
+    ``below_threshold`` is diagnostic metadata, not an auto-attach decision.
+    Every candidate remains pending until a reviewed override accepts it.
     """
-    attachments: dict[int, dict] = {}
+    proposals: dict[int, dict] = {}
     pending: list[int] = []
     for tid in sorted(candidate_tids):
-        best: tuple[float, int] | None = None
-        for anchor_tid, identity in anchor_tracklets.items():
+        scored: list[tuple[float, int]] = []
+        for anchor_tid in anchor_tracklets:
             s = score_fn(tid, anchor_tid)
-            if s is not None and (best is None or s < best[0]):
-                best = (s, anchor_tid)
-        if best is not None and best[0] < threshold:
-            attachments[tid] = {"identity": anchor_tracklets[best[1]],
-                                "anchor_tracklet": best[1], "score": round(best[0], 4)}
-        else:
-            pending.append(tid)
-    return attachments, pending
+            if s is not None:
+                scored.append((s, anchor_tid))
+        scored.sort()
+        if scored:
+            best = scored[0]
+            runner_up = scored[1][0] if len(scored) > 1 else None
+            proposals[tid] = {
+                "identity": anchor_tracklets[best[1]],
+                "anchor_tracklet": best[1],
+                "score": round(best[0], 4),
+                "below_threshold": best[0] < threshold,
+                "margin_to_second": round(runner_up - best[0], 4) if runner_up is not None else None,
+                "top_candidates": [
+                    {
+                        "identity": anchor_tracklets[anchor_tid],
+                        "anchor_tracklet": anchor_tid,
+                        "score": round(score, 4),
+                    }
+                    for score, anchor_tid in scored[:top_k]
+                ],
+                "decision": "manual_review_required",
+            }
+        pending.append(tid)
+    return proposals, pending
+
+
+def attach_to_anchors(candidate_tids: list[int], anchor_tracklets: dict[int, str],
+                      score_fn: Callable[[int, int], float | None],
+                      threshold: float) -> tuple[dict[int, dict], list[int]]:
+    """Backward-compatible alias; returns rank-only proposals, never attachments."""
+    return rank_anchor_proposals(candidate_tids, anchor_tracklets, score_fn, threshold)
 
 
 # ---------------------------------------------------------------- stage 7: render rows
 
 
-def build_render_rows(tracklet_rows: list[dict], number_of: dict[int, int]) -> list[dict]:
-    """obj_id=locked/attached number for assigned tracklets; team=U grey otherwise."""
+def build_render_rows(tracklet_rows: list[dict], assignments: dict[int, dict]) -> list[dict]:
+    """Build collision-free rows with jersey/team stored as metadata.
+
+    ``obj_id`` identifies the final internal entity, never the jersey number.
+    Pending tracklets are separate entities and remain grey through
+    ``decision_tier=pending`` while retaining any observed team metadata.
+    """
+    tids = sorted({int(row["tracklet_id"]) for row in tracklet_rows})
+    entity_of = {
+        tid: str(assignments.get(tid, {}).get("identity_id") or f"pending:t{tid}")
+        for tid in tids
+    }
+    obj_id_of = {entity: index for index, entity in enumerate(sorted(set(entity_of.values())), 1)}
     out = []
     for row in tracklet_rows:
         row = dict(row)
-        tid = row["tracklet_id"]
-        if tid in number_of:
-            row["obj_id"] = number_of[tid]
-            row["team"] = ""
-        else:
-            row["obj_id"] = tid
-            row["team"] = "U"
+        tid = int(row["tracklet_id"])
+        assignment = assignments.get(tid, {})
+        identity_id = entity_of[tid]
+        row["obj_id"] = obj_id_of[identity_id]
+        row["identity_id"] = identity_id
+        row["jersey_number"] = assignment.get("jersey_number")
+        row["team"] = assignment.get("team") or row.get("team") or "U"
+        row["decision_tier"] = assignment.get("decision_tier", "pending")
+        row["source_tracklet_id"] = tid
         out.append(row)
+    frame_entities: collections.Counter = collections.Counter(
+        (int(row["frame_idx"]), int(row["obj_id"])) for row in out
+    )
+    collisions = [key for key, count in frame_entities.items() if count > 1]
+    if collisions:
+        first = collisions[0]
+        raise ValueError(
+            f"same identity has multiple observations in frame: frame={first[0]} obj_id={first[1]}"
+        )
     return out
 
 
 # ---------------------------------------------------------------- CLI
 
 
-def _cmd_assign(args) -> dict:
-    tracklet_rows = load_jsonl(args.tracklets)
+def build_safe_assignments(
+    tracklet_rows: list[dict],
+    vote_rows: list[dict],
+    team_rows: list[dict] | None,
+    game: str,
+    roster: list[int] | None,
+    team_rosters: dict[str, list[int]] | None = None,
+    overrides: dict | None = None,
+    min_votes: int = DEFAULT_MIN_VOTES,
+    bout_gap: int = DEFAULT_BOUT_GAP,
+    min_obs: int = DEFAULT_MIN_OBS,
+    require_subject_safe: bool = True,
+) -> dict:
+    """Run the pure fail-closed lock/grouping path without model or file I/O."""
     spans = load_spans(tracklet_rows)
     obs_count = collections.Counter(r["tracklet_id"] for r in tracklet_rows)
+    teams, team_evidence = summarize_teams(team_rows)
+    roles = load_roles(tracklet_rows)
+    candidate_teams = dict(teams)
+    for raw_tid, decision in (overrides or {}).get("tracklets", {}).items():
+        if decision.get("team"):
+            candidate_teams[int(raw_tid)] = str(decision["team"])
+    roster_by_tracklet = None
+    if roster is not None or team_rosters:
+        roster_by_tracklet = {}
+        for tid in spans:
+            team = candidate_teams.get(tid)
+            roster_by_tracklet[tracklet_key(game, tid)] = (
+                team_rosters.get(team, roster or []) if team_rosters else roster or []
+            )
+    vote_counts, bout_detail = aggregate_digit_bouts(
+        vote_rows, roster_by_tracklet, bout_gap=bout_gap,
+        require_subject_safe=require_subject_safe,
+    )
+    locks, lock_detail = lock_numbers(vote_counts, min_votes=min_votes)
+    overrides = overrides or {"tracklets": {}, "allow_overlap_merges": []}
+    locks, roles, teams, manual_locked = apply_review_overrides(
+        locks, roles, teams, overrides, game,
+    )
+    if overrides.get("unreviewed_policy") == "pending":
+        locks = {
+            key: number for key, number in locks.items()
+            if tracklet_id_of(key) in manual_locked
+        }
+    elif overrides.get("unreviewed_policy") not in {None, "allow_auto"}:
+        raise ValueError("unreviewed_policy must be pending or allow_auto")
+    identities, grouping_pending = assign_identities(
+        locks, teams, spans, roles=roles, overlap_waivers=load_overlap_waivers(overrides),
+    )
+    for identity in identities.values():
+        if any(tid in manual_locked for tid in identity["tracklets"]):
+            identity["decision_tier"] = "manual_lock"
 
-    vote_counts = full_read_vote_counts(load_jsonl(args.votes))
-    locks, lock_detail = lock_numbers(vote_counts, min_votes=args.min_votes)
-    teams = load_teams(load_jsonl(args.team_file) if args.team_file else None)
-    identities = assign_identities(locks, teams, spans)
-
-    number_of: dict[int, int] = {}
+    assignments: dict[int, dict] = {}
     anchor_tracklets: dict[int, str] = {}
     for name, ident in identities.items():
         for tid in ident["tracklets"]:
-            number_of[tid] = ident["number"]
+            assignments[tid] = {
+                "identity_id": name,
+                "jersey_number": ident["number"],
+                "team": ident["team"],
+                "decision_tier": ident["decision_tier"],
+            }
             anchor_tracklets[tid] = name
 
-    locked_tids = set(number_of)
-    candidates = [t for t in spans if t not in locked_tids and obs_count[t] >= args.min_obs]
-    attachments: dict[int, dict] = {}
-    pending = [t for t in spans if t not in locked_tids]
+    locked_tids = set(assignments)
+    candidates = [t for t in spans if t not in locked_tids and obs_count[t] >= min_obs]
+    pending = sorted(t for t in spans if t not in locked_tids)
+    return {
+        "game": game,
+        "spans": spans,
+        "locks": locks,
+        "lock_detail": lock_detail,
+        "bout_evidence": bout_detail,
+        "team_evidence": team_evidence,
+        "identities": identities,
+        "grouping_pending": grouping_pending,
+        "manual_locked": manual_locked,
+        "assignments": assignments,
+        "anchor_tracklets": anchor_tracklets,
+        "candidates": candidates,
+        "pending": pending,
+    }
+
+
+def _cmd_assign(args: argparse.Namespace) -> dict:
+    tracklet_rows = load_jsonl(args.tracklets)
+    roster = None
+    if args.roster:
+        roster = [int(token) for token in args.roster.split(",") if token.strip()]
+        if not roster:
+            raise ValueError("--roster given but no valid numbers parsed")
+    overrides = load_review_overrides(args.review_overrides, args.game)
+    team_rosters = None
+    if args.team_rosters:
+        payload = _read_team_rosters(args.team_rosters)
+        team_rosters = payload
+        if roster is None:
+            roster = sorted({number for numbers in payload.values() for number in numbers})
+    core = build_safe_assignments(
+        tracklet_rows=tracklet_rows,
+        vote_rows=load_jsonl(args.votes),
+        team_rows=load_jsonl(args.team_file) if args.team_file else None,
+        game=args.game,
+        roster=roster,
+        team_rosters=team_rosters,
+        overrides=overrides,
+        min_votes=args.min_votes,
+        bout_gap=args.bout_gap,
+        min_obs=args.min_obs,
+    )
+    spans = core["spans"]
+    locks = core["locks"]
+    lock_detail = core["lock_detail"]
+    bout_detail = core["bout_evidence"]
+    team_evidence = core["team_evidence"]
+    identities = core["identities"]
+    grouping_pending = core["grouping_pending"]
+    manual_locked = core["manual_locked"]
+    assignments = core["assignments"]
+    anchor_tracklets = core["anchor_tracklets"]
+    candidates = core["candidates"]
+    proposals: dict[int, dict] = {}
+    pending = core["pending"]
     model_info = None
-    if args.attach and candidates and anchor_tracklets:
+    if args.rank_appearance and candidates and anchor_tracklets:
         if args.attach_feats:
             feat_rows = load_jsonl(args.attach_feats)
         else:
@@ -517,15 +973,13 @@ def _cmd_assign(args) -> dict:
                         fh.write(json.dumps(r) + "\n")
         model = train_identity_lr(args.train_games, args.tune_games)
         score_fn = make_pair_scorer(model, pooled_by_tracklet(feat_rows))
-        attachments, pending_after = attach_to_anchors(candidates, anchor_tracklets,
-                                                       score_fn, model["threshold"])
-        pending = sorted(set(pending) - set(attachments))
+        proposals, _ = rank_anchor_proposals(
+            candidates, anchor_tracklets, score_fn, model["threshold"],
+        )
         model_info = {"features": model["features"], "threshold": model["threshold"],
                       **model["info"]}
-        for tid, att in attachments.items():
-            number_of[tid] = identities[att["identity"]]["number"]
 
-    render_rows = build_render_rows(tracklet_rows, number_of)
+    render_rows = build_render_rows(tracklet_rows, assignments)
     args.out_tracks.parent.mkdir(parents=True, exist_ok=True)
     with args.out_tracks.open("w", encoding="utf-8") as fh:
         for row in render_rows:
@@ -533,13 +987,25 @@ def _cmd_assign(args) -> dict:
 
     report = {
         "game": args.game,
-        "locks": {key: {"number": n, "votes": lock_detail[key]} for key, n in sorted(locks.items())},
+        "locks": {
+            key: {
+                "number": n,
+                "votes": lock_detail.get(key, {}),
+                "source": "manual_review" if tracklet_id_of(key) in manual_locked else "bout_vote",
+            }
+            for key, n in sorted(locks.items())
+        },
+        "bout_evidence": bout_detail,
+        "team_evidence": {str(t): row for t, row in sorted(team_evidence.items())},
         "identities": identities,
-        "attachments": {str(t): a for t, a in sorted(attachments.items())},
-        "pending": pending,
+        "appearance_proposals": {str(t): a for t, a in sorted(proposals.items())},
+        "attachments": {},
+        "pending": sorted(pending),
+        "grouping_pending": {str(t): row for t, row in sorted(grouping_pending.items())},
+        "review_overrides": str(args.review_overrides) if args.review_overrides else None,
         "appearance_model": model_info,
         "n_tracklets": len(spans),
-        "n_assigned": len(number_of),
+        "n_assigned": len(assignments),
     }
     if args.out_decisions:
         args.out_decisions.parent.mkdir(parents=True, exist_ok=True)
@@ -566,6 +1032,8 @@ def main() -> int:
     p.add_argument("--video", required=True, type=Path)
     p.add_argument("--out-dir", required=True, type=Path)
     p.add_argument("--k", default=DEFAULT_K, type=int)
+    p.add_argument("--max-neighbor-overlap", default=DEFAULT_MAX_NEIGHBOR_OVERLAP, type=float,
+                   help="reject crops overlapping another player above this fraction")
 
     p = sub.add_parser("read-numbers", help="stage 3: read_jersey_numbers.py --digits wrapper")
     p.add_argument("--manifest", required=True, type=Path)
@@ -582,13 +1050,24 @@ def main() -> int:
     p.add_argument("--tracklets", required=True, type=Path)
     p.add_argument("--votes", required=True, type=Path)
     p.add_argument("--team-file", default=None, type=Path,
-                   help="tracks_team.jsonl; omitted -> all tracklets share one team group")
+                   help="tracks_team.jsonl; omitted -> every number lock stays pending")
+    p.add_argument("--roster", default=None,
+                   help="comma-separated candidates used to resolve safe partial/single-digit reads")
+    p.add_argument("--team-rosters", default=None, type=Path,
+                   help="JSON object mapping team label to candidate jersey-number list")
+    p.add_argument("--review-overrides", default=None, type=Path,
+                   help="reviewed role/team/veto/manual-lock JSON; schema_version=1")
     p.add_argument("--out-tracks", required=True, type=Path)
     p.add_argument("--out-decisions", default=None, type=Path)
     p.add_argument("--min-votes", default=DEFAULT_MIN_VOTES, type=int)
+    p.add_argument("--bout-gap", default=DEFAULT_BOUT_GAP, type=int,
+                   help="maximum frame gap inside one correlated viewing bout")
     p.add_argument("--min-obs", default=DEFAULT_MIN_OBS, type=int,
                    help="tracklets with fewer observations never attach (junk detections)")
-    p.add_argument("--attach", action="store_true", help="enable stage 6 appearance attach")
+    p.add_argument("--rank-appearance", action="store_true",
+                   help="rank LR proposals for manual review; never auto-attaches")
+    p.add_argument("--attach", action="store_true", dest="rank_appearance",
+                   help=argparse.SUPPRESS)
     p.add_argument("--attach-feats", default=None, type=Path,
                    help="precomputed per-obs identity features jsonl (skips pose extraction)")
     p.add_argument("--video", default=None, type=Path)
@@ -603,13 +1082,15 @@ def main() -> int:
         print(json.dumps({"scored": written}, ensure_ascii=False))
     elif args.cmd == "build-crops":
         print(json.dumps(stage_build_crops(args.scores, args.tracklets, args.video,
-                                           args.out_dir, args.game, k=args.k), ensure_ascii=False))
+                                           args.out_dir, args.game, k=args.k,
+                                           max_neighbor_overlap_allowed=args.max_neighbor_overlap),
+                         ensure_ascii=False))
     elif args.cmd == "read-numbers":
         stage_read_numbers(args.manifest, args.output, args.model, args.endpoint,
                            args.api_key_env, args.roster, args.workers)
     elif args.cmd == "assign":
-        if args.attach and not args.attach_feats and args.video is None:
-            ap.error("assign --attach needs --attach-feats or --video")
+        if args.rank_appearance and not args.attach_feats and args.video is None:
+            ap.error("assign --rank-appearance needs --attach-feats or --video")
         print(json.dumps(_cmd_assign(args), indent=1, ensure_ascii=False))
     return 0
 

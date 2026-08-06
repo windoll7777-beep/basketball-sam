@@ -41,11 +41,14 @@ def load_by_frame(path: Path) -> dict[int, list[dict]]:
     return by
 
 
-def color_for(obj_id: int, cls: str, team: str = "") -> tuple[int, int, int]:
+def color_for(obj_id: int, cls: str, team: str = "",
+              decision_tier: str = "") -> tuple[int, int, int]:
     if cls in ("referee",):
         return REFEREE_COLOR
     if cls in ("ball", "basketball"):
         return BALL_COLOR
+    if decision_tier == "pending":
+        return (140, 140, 140)
     # ponytail: team-aware colouring (A=red, B=blue) when team clustering output is fed;
     # falls back to id palette for plain tracks.jsonl without a team field.
     if team == "A":
@@ -82,12 +85,16 @@ def main() -> int:
             cls = d["cls"]
             oid = d["obj_id"]
             team = d.get("team", "")
-            col = color_for(oid, cls, team)
+            decision_tier = d.get("decision_tier", "")
+            col = color_for(oid, cls, team, decision_tier)
+            display_id = d.get("jersey_number")
+            if display_id is None:
+                display_id = oid
             if cls == "player" and team:
-                oid = f"{team}{oid}"  # show team prefix when team-clustering output fed
+                display_id = f"{team}{display_id}"  # show team prefix when available
             cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2)
             if cls in ("player", "referee"):
-                label = f"{cls[:3].upper()}{oid}"
+                label = f"{cls[:3].upper()}{display_id}"
             else:
                 label = "BALL"
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)

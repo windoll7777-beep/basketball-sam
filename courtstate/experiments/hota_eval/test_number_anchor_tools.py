@@ -9,7 +9,13 @@ import pytest
 
 from courtstate.experiments.hota_eval.box_gt.synth_mot_gt import load_corrections, replay, run
 from courtstate.experiments.hota_eval.cross_validate import choose_number
-from courtstate.experiments.hota_eval.read_jersey_numbers import PROMPT, build_prompt, parse_number
+from courtstate.experiments.hota_eval.read_jersey_numbers import (
+    DIGITS_PROMPT,
+    PROMPT,
+    build_digits_prompt,
+    build_prompt,
+    parse_number,
+)
 
 
 def test_parse_number_requires_strict_number_only_response() -> None:
@@ -33,6 +39,15 @@ def test_build_prompt_roster_lists_sorted_candidates() -> None:
     assert "5、7、20、25" in prompt
     assert "名单" in prompt
     assert "-1" in prompt
+
+
+def test_build_digits_prompt_keeps_roster_constraints() -> None:
+    assert build_digits_prompt() is DIGITS_PROMPT
+    prompt = build_digits_prompt([25, 5, 20, 7])
+    assert prompt is not DIGITS_PROMPT
+    assert "5、7、20、25" in prompt
+    assert "严禁用名单补猜" in prompt
+    assert "画面里有多个人" in prompt
 
 
 def test_parse_digits_two_char_contract() -> None:
