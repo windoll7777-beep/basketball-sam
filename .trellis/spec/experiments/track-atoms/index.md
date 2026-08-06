@@ -1374,7 +1374,21 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
 
 - `number_anchor_pipeline.py`（子命令 `score-orientation` / `build-crops` /
   `read-numbers` / `assign`）：生产 tracklets → 朝向打分 → top-K 背向躯干裁剪 →
-  两位数字读号 → 全读 ≥2 票唯一锁定 → (team, number) 互斥分组（同队同号不重叠=回归、
-  重叠=双盒，均可并；异队同号各自独立；无 team 文件全体同组）→ 无号轨用确定性特征
-  LR（zero-merge 冻结阈值）挂最近锚 → 渲染 tracks jsonl（obj_id=号码，未决 team=U）。
-  test9 验证：11 锁 + t23 挂 #14（复查为错挂，见模块 docstring 限制）。
+  subject-safety 多人重叠拒读 → roster 约束的两位数字读号 → 连续帧按 viewing bout
+  去相关 → 唯一号码解释且所有 bout 无冲突才锁定 → role/team/purity 门 →
+  `(team, number)` 互斥分组。
+- **重叠默认是硬冲突，不是“双盒同一人”证据**：同队同号只在时间不重叠时自动视为
+  回归；重叠必须保留 pending，除非精确到 tracklet pair 的人工 waiver。无 team、team
+  频繁翻转、非 player/role_unknown 同样 pending。
+- 单位数/残缺数字只有在队级 roster 留下唯一解释时才能投票；一个连续可见区间最多一票。
+  任意第二号码解释触发 suspected-impure，不允许多数票覆盖冲突。
+- 确定性特征 LR 只产 `rank-only` 人工队列 proposal，永不自动挂锚。test9 历史 t23→#14
+  已证实为错挂，作为禁止恢复自动 attachment 的回归案例。
+- 渲染 `obj_id` 是内部唯一整数，不再等于球衣号码；号码、队伍、决策层和源轨分别写
+  `jersey_number` / `team` / `decision_tier` / `source_tracklet_id`，身份字符串写
+  `identity_id`。跨队同号、pending raw id 与号码不再碰撞。
+- `evaluate_number_anchor_gold_regression.py` 是单命令安全回归：checksum 绑定 7 场
+  independent-dual-review Gold（137 component/7896 observation）、94 clean temporal
+  pair + 7 held、test9 smoke 和 test11 人工失败夹具。报告必须写
+  `test10_opened=false`；当前 Gold/temporal 的自动覆盖为 0（全 pending/rank-only），因此
+  通过只证明安全不退化，**不代表全员身份准确率已达标**。

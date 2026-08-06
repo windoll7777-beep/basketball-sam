@@ -125,6 +125,22 @@ def iter_tracks(path: Path) -> Iterable[dict]:
 | `score` | float | ⚠️ 强烈建议 | SAM3 multiplex 阶段必填；早期 RF-DETR 可能缺——读时用 `d.get("score", 0.0)` |
 | `cx`, `cy`, `area` | float / int | ❌ 派生 | `to_json()` 自动写入；读时直接用 |
 
+### 身份渲染扩展（可选）
+
+号码锚定的渲染/人工验收文件可以在基础 `TrackRecord` 字段之外追加：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `identity_id` | str | 最终内部身份键；pending 使用 `pending:t<source>` |
+| `jersey_number` | `Optional[int]` | 球衣号码元数据，**不得复用为 obj_id** |
+| `team` | str | A/B/U；pending 是否灰显由 decision_tier 决定 |
+| `decision_tier` | str | `auto_number` / `manual_lock` / `manual_waiver` / `pending` |
+| `source_tracklet_id` | int | 原始 tracklet id，便于回滚和逐轨复查 |
+
+硬约束：`obj_id` 始终是内部唯一整数；同一帧不同 entity 不能共享 obj_id。跨队同号
+必须是不同 obj_id。`overlay_tracks.py` 对旧文件保持兼容：缺这些字段时仍显示旧 obj_id；
+有 `jersey_number` 时标签显示号码，有 `decision_tier=pending` 时灰显。
+
 ### 字段扩展流程
 1. 修改 `TrackRecord`（`tracks_writer.py:9-44`）
 2. 更新 `to_json`（`tracks_writer.py:31-44`）和 `area` 派生

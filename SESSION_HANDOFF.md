@@ -123,26 +123,43 @@ LR 0.975；蒸馏证明强教师信号也转移不了跨场泛化。**学习线�
 旁证：part-guided 模型对 6 对 held 蛀洞对全部判「不像」，独立支持复查裁决。
 test9 三版演示视频（裸追踪/外观合并/号码锚定）在 outputs/render-demo/。
 
-**管线固化 + test11 首实战（2026-08-06）**：
-- `track_atoms/number_anchor_pipeline.py` 四子命令（score-orientation/build-crops/read-numbers/assign）
-  固化整条链：朝向打分→选帧裁剪→flash digit 读号→锁定→互斥→外观挂接→渲染；
-  +16 测试，**全量 416 绿**；test9 重跑与 demo 逐行零差异。
-- test11（2026-01-06 山西汾酒主 vs 四川，R11，scheduleId=100106207，真名册已存
-  `outputs/feature-fit/temporal-pairs-v1/test11/jersey-roster-exp/real-roster.json`）：
-  生产链 bb198 ~10 分钟 + 锚定 ~15 分钟跑通，产物 `outputs/test11-anchor/`。
-  **结果不佳**：#22（杨文学）4 段接合可靠（30 票零分歧）但 #21 疑似过度挂接（一锚吃 4 轨）、
-  队别标签疑似不准（#21 山西/#22 四川同被归 A 队，拖累互斥）、34 轨中 23 条灰轨待审。
-  单人放大检查视频 `outputs/render-demo/test11-zoom-Anum{11,21,22}.mp4` 已给用户，
-  **目检反馈未回收**——这是下个会话的第一优先级输入。
-- 用户结论：**还是效果不好**，换平台继续。
+**号码锚定安全复盘与修复（2026-08-06，取代上版 test11 结论）**：
+- 用户已完成关键目检：`t17` 是裁判而非 21；`t2` 主要为红衣 2，纠缠时混入白衣 22
+  和其他球员；`t18` 不是 22；`t27` 始终是白衣 22；旧 `A#22={2,18,23,27}`
+  明确混入多人。人工事实已落 checksum 绑定 fixture：
+  `courtstate/experiments/hota_eval/track_atoms/fixtures/test11-number-anchor-review-v1.json`。
+- 客观根因不是“阈值还没调好”，而是旧合同本身错误：重叠被自动解释为同人双盒；
+  LR 阈值以下直接挂锚；号码复用为 `obj_id`；逐帧 30 票被当 30 份独立证据；
+  `--digits + --roster` 实际忽略 roster；team 简单多数且缺失 team 全塞 U 组。
+- 恢复点 commit `3d525e1`（修复前 54 文件基线），基线测试 **416 passed**；
+  安全修复实现 commit `0795cc3`。当前 Trellis 任务：
+  `.trellis/tasks/08-06-number-anchor-gold-regression/`。
+- 已改为 fail-closed：重叠默认 pending（仅精确人工 waiver 可并）；LR 只 rank proposal；
+  team top_fraction<0.80 或少于 3 票即 unknown；subject crop 与邻人重叠>0.10 拒读；
+  partial/单位数必须由队级 roster 唯一解释；连续帧按 bout 只算一票；出现第二号码解释
+  即拒锁；role/team/purity override 显式落盘。
+- 输出不再 `obj_id=号码`：每个内部 entity 获唯一整数 obj_id，号码/队伍/决策层/源轨
+  分列保存。test11 新安全输出 2240 行，帧内 obj_id collision **0**（旧版 162/251 帧
+  有 collision）；只有人工确认 `t27→A#22`，其余 33/34 pending，`t17/t2/t18`
+  均未晋升。这里的 1/34 是诚实安全覆盖，不是效果已收口。
+- 新单命令回归：
+  `.venv/bin/python courtstate/experiments/hota_eval/track_atoms/evaluate_number_anchor_gold_regression.py --output outputs/number-anchor-gold-regression-v1`
+  checksum 绑定 7 场双审 Gold（137 component/7896 observation）、101 temporal ledger
+  中 94 clean + 7 held、test9 smoke、test11 fixture；当前报告 passed 且
+  `test10_opened=false`。**重要：Gold/94 对在当前 LR rank-only 政策下自动覆盖=0，
+  因此这个 pass 证明零错并/unknown 不晋升的安全性，不证明全员身份准确率。**
+- 收口验证：`.venv/bin/python -m pytest -q courtstate` = **439 passed, 8 warnings**；
+  regression report sha256=`69a8e6f4...a223e9`，安全版 test11 tracks
+  sha256=`2e11ed85...ce7482`。warnings 均为既有 PyTorch nested-tensor 提示。
+- test9 旧 digit votes 没有新 `subject_safe=true` 证据，smoke 因此 **0 自动锁、24/24
+  pending**（2434 observation、帧内 collision 0）；旧 `t6/t9→#77` 只保留为历史诊断，
+  不冒充新安全合同下的自动结果，旧 t23→#14 错挂不会再发生。
 
-**待办**：① 回收 test11 目检反馈（#22 接合对错、#21 挂接是否过度）→ 修挂接规则
-（候选：加队别一致性前置、挂接需号码不冲突、互斥前先做队别质检）② 队别标签质量
-专项（聚类不可靠时回退球衣色或人工标）③ test10 进场=新口径首考 ④ test3/test7 对阵
-置信度用户确认。
-
-**下一步决策点**：号码规则重测后，若仍不够 → 决策改两档（自动并/人工审）。
-半自动兜底是生产现实形态。
+**严格下一步**：① 先跑全量测试并提交本任务实现；② 为 pending 队列做可操作的人工
+验收页，优先 team_unknown / suspected_impure / role_unknown；③ 用 7 场 Gold 增补真正
+的号码/team/crop 预测绑定后再谈提升自动覆盖，不能把“全 pending”包装成算法准确；
+④ 场上坐标仍未在 test11 产出（原结果 2240 行 court_x/court_y 全 null），身份修复后需
+单独接 court-space 管线；⑤ **test10 继续封存，首考前必须再次向用户请求批准。**
 
 ---
 
