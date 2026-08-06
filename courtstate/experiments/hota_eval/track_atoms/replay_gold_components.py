@@ -131,12 +131,15 @@ def replay_gold_components(
         localized_atoms = {
             atom["track_atom_id"]: atom for atom in localized["atoms"]
         }
-        localized_package = review_packages / "review-localized-atom-purity-v1"
         localized_purity: dict[str, str] = {}
-        if (localized_package / "private_manifest.jsonl").is_file():
-            for row in _private_rows(
-                review_packages, "review-localized-atom-purity-v1"
-            ):
+        localized_packages = sorted(
+            list(review_packages.glob("review-localized-atom-purity-v*"))
+            + list(review_packages.glob("review-purity-reconfirm-v*"))
+        )
+        for localized_package in localized_packages:
+            if not (localized_package / "private_manifest.jsonl").is_file():
+                continue
+            for row in load_jsonl(localized_package / "private_manifest.jsonl"):
                 localized_purity[row["tracklet_key"]] = final_label(row["review_id"])
         window = localized["frame_window"]
         window_start, window_end = int(window["start"]), int(window["end"])
@@ -364,7 +367,16 @@ def replay_gold_components(
             continue
         frame_idx = int(row["frame_idx"])
         matched = None
-        for atom_id, (first, last) in atom_ranges.items():
+        candidates = [
+            (atom_id, atom)
+            for atom_id, atom in localized_atoms.items()
+            if str(atom["source_tracklet_key"]) == key
+        ]
+        candidates.sort(
+            key=lambda item: atom_ranges[item[0]][1] - atom_ranges[item[0]][0]
+        )
+        for atom_id, atom in candidates:
+            first, last = atom_ranges[atom_id]
             if first <= frame_idx <= last:
                 matched = atom_id
                 break

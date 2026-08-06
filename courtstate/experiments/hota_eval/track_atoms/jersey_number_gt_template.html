@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>背号金标标注</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background:#111; color:#eee; margin:0; display:flex; flex-direction:column; align-items:center; }
+  #bar { position:sticky; top:0; width:100%; background:#1c1c1e; padding:8px 12px; display:flex; gap:14px; align-items:center; z-index:9; box-sizing:border-box; flex-wrap:wrap;}
+  #bar button, #bar label { font-size:14px; }
+  button { background:#333; color:#eee; border:1px solid #555; border-radius:6px; padding:4px 12px; cursor:pointer; }
+  button:hover { background:#444; }
+  #stage { margin:18px; text-align:center; }
+  #ev { width:480px; image-rendering:auto; background:#000; }
+  #ev.pixel { image-rendering:pixelated; }
+  #answer { font-size:28px; letter-spacing:6px; min-height:40px; margin-top:10px; color:#7ff; }
+  #hint { color:#888; font-size:13px; margin-top:6px; line-height:1.7; }
+  #suggest { color:#fa5; font-size:14px; min-height:18px; margin-top:4px; }
+  .unread #answer { color:#f88; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="prev">← 上一张</button>
+  <span id="prog"></span>
+  <button id="next">下一张 →</button>
+  <button id="unread">不可读 (U)</button>
+  <label><input type="checkbox" id="showSug"> 显示 agent 建议</label>
+  <label><input type="checkbox" id="pixel"> 像素化放大</label>
+  <button id="export">导出 JSONL</button>
+  <span id="saved" style="color:#6f6"></span>
+</div>
+<div id="stage">
+  <img id="ev" alt="evidence">
+  <div id="answer"></div>
+  <div id="suggest"></div>
+  <div id="hint">数字键输入号码 · Enter 确认并下一张 · U 不可读 · Backspace 删位 · ←/→ 翻页<br>
+  只答你<b>真能看清</b>的号；看不清就按 U，宁可不可读也不要猜。</div>
+</div>
+<script>
+const ITEMS = __ITEMS__;
+const SUGGEST = __SUGGEST__;
+let idx = 0;
+const answers = {};  // id -> {number: int|null, unreadable: bool}
+let cur = "";
+
+function item() { return ITEMS[idx]; }
+function render() {
+  const it = item();
+  document.getElementById('ev').src = it.path;
+  document.getElementById('prog').textContent = `${idx+1}/${ITEMS.length}  已标 ${Object.keys(answers).length}`;
+  const a = answers[it.id];
+  cur = a && a.number !== null && a.number !== undefined ? String(a.number) : "";
+  document.body.classList.toggle('unread', !!(a && a.unreadable));
+  const ans = document.getElementById('answer');
+  ans.textContent = (a && a.unreadable) ? "不可读" : (cur === "" ? "—" : cur);
+  const sug = document.getElementById('suggest');
+  if (document.getElementById('showSug').checked && SUGGEST[it.id] !== undefined) {
+    sug.textContent = "agent 建议: " + (SUGGEST[it.id] === null ? "不可读" : SUGGEST[it.id]);
+  } else sug.textContent = "";
+}
+function commit(next) {
+  const it = item();
+  const unread = document.body.classList.contains('unread');
+  if (!unread && cur === "") { delete answers[it.id]; }
+  else answers[it.id] = { number: unread ? null : parseInt(cur, 10), unreadable: unread };
+  if (next && idx < ITEMS.length - 1) idx++;
+  render();
+}
+document.getElementById('prev').onclick = () => { commit(false); if (idx>0) idx--; render(); };
+document.getElementById('next').onclick = () => { commit(false); if (idx<ITEMS.length-1) idx++; render(); };
+document.getElementById('unread').onclick = () => { document.body.classList.toggle('unread'); };
+document.getElementById('showSug').onchange = render;
+document.getElementById('pixel').onchange = (e) => document.getElementById('ev').classList.toggle('pixel', e.target.checked);
+document.getElementById('export').onclick = () => {
+  commit(false);
+  const lines = ITEMS.filter(it => answers[it.id]).map(it => JSON.stringify({
+    id: it.id, file: it.file, game: it.game, version: it.version,
+    number: answers[it.id].number, unreadable: answers[it.id].unreadable
+  }));
+  const blob = new Blob([lines.join("\n") + "\n"], {type: "application/jsonl"});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = "jersey-gt-human.jsonl";
+  a.click();
+  document.getElementById('saved').textContent = `已导出 ${lines.length} 条`;
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key >= '0' && e.key <= '9') {
+    if (document.body.classList.contains('unread')) document.body.classList.remove('unread');
+    if (cur.length < 2) cur += e.key;
+    document.getElementById('answer').textContent = cur;
+  } else if (e.key === 'Enter') { commit(true); }
+  else if (e.key === 'Backspace') { cur = cur.slice(0, -1); document.getElementById('answer').textContent = cur === "" ? "—" : cur; }
+  else if (e.key === 'u' || e.key === 'U') { document.body.classList.toggle('unread'); render(); }
+  else if (e.key === 'ArrowLeft') { commit(false); if (idx>0) idx--; render(); }
+  else if (e.key === 'ArrowRight') { commit(false); if (idx<ITEMS.length-1) idx++; render(); }
+});
+render();
+</script>
+</body>
+</html>

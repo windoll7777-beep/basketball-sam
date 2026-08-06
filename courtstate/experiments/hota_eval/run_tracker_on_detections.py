@@ -158,10 +158,22 @@ def load_tracker(frame_rate: float):
     nr_classes = int(os.environ.get("TRACK_NR_CLASSES", str(max(CLS_TO_ID.values()) + 1)))
     reid_model = None
     if use_reid:
-        from boxmot.reid.core.reid import ReID  # type: ignore
-        dev = os.environ.get("VISION_DEVICE", "0")
-        reid_name = os.environ.get("VISION_REID_MODEL", "osnet_x1_0_msmt17.pt")
-        reid_model = ReID(reid_name, device=dev, half=True).model
+        backend = os.environ.get("TRACK_REID_BACKEND", "boxmot")
+        if backend == "handcrafted":
+            # 实验:手工特征 re-id(需 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1)。
+            from handcrafted_reid_backend import HandcraftedReIDBackend
+
+            pose_weights = os.environ.get(
+                "HANDCRAFTED_POSE_WEIGHTS", str(Path.home() / "basketball-sam" / "yolov8m-pose.pt")
+            )
+            reid_model = HandcraftedReIDBackend(
+                pose_weights, device=os.environ.get("VISION_DEVICE", "0")
+            )
+        else:
+            from boxmot.reid.core.reid import ReID  # type: ignore
+            dev = os.environ.get("VISION_DEVICE", "0")
+            reid_name = os.environ.get("VISION_REID_MODEL", "osnet_x1_0_msmt17.pt")
+            reid_model = ReID(reid_name, device=dev, half=True).model
     kwargs: dict[str, object] = {
         "reid_model": reid_model,
         "frame_rate": int(frame_rate) if frame_rate else 30,

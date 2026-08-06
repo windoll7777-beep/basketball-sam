@@ -29,7 +29,7 @@ FAMILY_LABELS = {
 def _family_of(package_name: str) -> str:
     if any(
         token in package_name
-        for token in ("whole-track", "atom-purity", "localized")
+        for token in ("whole-track", "atom-purity", "localized", "purity")
     ):
         return "integrity"
     return "boundary"

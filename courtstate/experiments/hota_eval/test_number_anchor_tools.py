@@ -9,7 +9,7 @@ import pytest
 
 from courtstate.experiments.hota_eval.box_gt.synth_mot_gt import load_corrections, replay, run
 from courtstate.experiments.hota_eval.cross_validate import choose_number
-from courtstate.experiments.hota_eval.read_jersey_numbers import parse_number
+from courtstate.experiments.hota_eval.read_jersey_numbers import PROMPT, build_prompt, parse_number
 
 
 def test_parse_number_requires_strict_number_only_response() -> None:
@@ -20,6 +20,41 @@ def test_parse_number_requires_strict_number_only_response() -> None:
     assert parse_number("22 or 23") == -1
     assert parse_number("100") == -1
     assert parse_number("-1") == -1
+
+
+def test_build_prompt_open_set_is_default_constant() -> None:
+    assert build_prompt() is PROMPT
+    assert build_prompt([]) is PROMPT
+
+
+def test_build_prompt_roster_lists_sorted_candidates() -> None:
+    prompt = build_prompt([25, 5, 20, 7])
+    assert prompt is not PROMPT
+    assert "5、7、20、25" in prompt
+    assert "名单" in prompt
+    assert "-1" in prompt
+
+
+def test_parse_digits_two_char_contract() -> None:
+    from courtstate.experiments.hota_eval.read_jersey_numbers import parse_digits
+
+    assert parse_digits("25") == (2, 5)
+    assert parse_digits("2-") == (2, None)
+    assert parse_digits("-5") == (None, 5)
+    assert parse_digits("--") == (None, None)
+    assert parse_digits(" 25 \n") == (2, 5)
+    assert parse_digits("2－") == (2, None)  # full-width dash placeholder tolerated
+    assert parse_digits("-1") == (None, None)  # legacy abstain habit, NOT ones=1
+
+
+def test_parse_digits_fallbacks_and_garbage() -> None:
+    from courtstate.experiments.hota_eval.read_jersey_numbers import parse_digits
+
+    assert parse_digits("7") == (None, 7)  # single digit fallback
+    assert parse_digits("44") == (4, 4)
+    assert parse_digits("看不到") is None
+    assert parse_digits("") is None
+    assert parse_digits("255") is None
 
 
 def test_choose_number_requires_unique_cross_reader_winner() -> None:

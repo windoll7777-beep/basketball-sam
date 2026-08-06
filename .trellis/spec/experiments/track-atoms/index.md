@@ -1317,3 +1317,64 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
 - 对 test8 的诚实预期:当前任何配置(KPR-only/运动/微调)在 unseen 集上
   预计仍难过 0.90;v3 证据表明小数据域微调方向在当前标注量下无效,
   维持 motion-only。产物 `outputs/temporal-identity-model-v3/`。
+
+### 10. v6(seed-v6,tune 加厚 test5+test8)重训 tune 结果(2026-08-05,test9 未碰)
+
+- seed-v6:train 75 对(cba-test3-500 44 + cba-test6 31,与 v4 相同)、
+  tune 48 对(cba-test5 36 + cba-test8 12)、test 31 对(cba-test9,
+  **2026-08-05 前已被 LR 考核用过,封存作废**)。结构同 v2(运动融合锚定
+  残差;现仓库代码含号码三档 pair 特征,本 run 未给 number-assignments,
+  通道全 0),269,764 参数。
+- 纪律工程:test9 已封存且不再作为未来考场,本次把"严禁读取"做到缓存层——
+  `build_temporal_identity_embedding_cache.py` 新增 `--exclude-game`
+  (排除集合必须 ⊆ package 场次,否则 fail-closed;被排除场次的序列不进
+  npz、其 embeddings.jsonl 全程无进程读取),v6 cache 只含 4 场
+  (test3-500/test5/test6/test8,test8 embedding 为既有产物,零新 GPU
+  提取)。训练脚本 record 的 data_discipline / tune-comparison note 改为
+  从标签数据派生,不再写死场次名。
+- tune 同口径(zero_merge_max_recall,48 对):**v6 AUC 0.9096/错并 0/23/
+  错拆 13/25,与 generic 基线 AUC 持平(0.9096,错拆 14)**;chosen epoch
+  11(并列 AUC 0.9096 取错拆少;epoch 0 锚同分错拆 14)。后段 epoch 依旧
+  过拟合(tune AUC 跌至 ~0.68-0.75)。
+- 分场切口(`training-v1/tune-per-game-cuts.json`):test5 36 对(v2/v4
+  当年 tune 原班)v6 0.9397/0/5 **不如 v2 0.9556/0/4**(选择规则按 48 对
+  tune 选了 epoch 11,该权重在 test5 单场上弱于 v2 的 epoch 11;号码特征
+  入 pair MLP 使参数流形/RNG 消费变化,同种子不复刻 v4 轨迹);test8 12 对
+  v6 与 generic 同为 AUC 0.85,整体冻结阈值下错拆 8/10——test8 same 对
+  在 KPR+运动空间里大面积不可分。
+- 诚实结论:v2 当年 +0.016 AUC 的增益是单场 tune 上的现象;tune 加厚到
+  跨场(含 test8)后,训练头相对 generic 锚的增益归零(仅错拆 -1)。
+  与 v4 结论互证:外观+运动 pair 判定的增益不随同方略操作(扩 train 几十对、
+  加厚 tune)出现;瓶颈在判别目标/特征层,不在选择规则。产物
+  `outputs/temporal-identity-model-v6/`。
+
+### 11. v6-fused(KPR+运动+手工确定性特征三路融合)tune 结果(2026-08-05,test9 未碰)
+
+- 结构:v2 锚定残差不变,手工确定性 pair 距离(d_shoe/d_face/d_knee_l/
+  d_knee_r/d_skin/d_upperarm/d_prop,`build_handcrafted_pair_features.py`
+  复用 `fit_deterministic_identity_lr.py` 剔脏+median 池化口径,train+tune
+  123 对 7 维全非空)拼进 pair MLP(11→18 维,269,988 参数);pair_gate
+  零初始化,epoch 0 ≡ generic 基线性质不变(pytest 逐点验证);缺值只许用
+  train split 中位数填补。cache/adapter 与 v6 完全相同(sha 绑定一致)。
+- tune(48 对,同规则):**fused AUC 0.9165/错并 0/错拆 13** vs v6 纯
+  KPR+运动 0.9096/0/13 vs generic 0.9096/0/14 —— AUC +0.007(≈4 对次序
+  翻转,噪声级),错拆不变。
+- 分场:test5 fused 0.9429/0/5(v6 0.9397/0/5);test8 两者同为 0.85/0/8
+  (整体冻结阈值下;generic 当场自冻 0.85/0/3)。
+- **gate 解剖:chosen epoch 11 处 tanh(gate)≈-0.010、tanh(pair_gate)≈
+  -0.011** —— 手工支路权重有训练痕迹(各维 L2 0.63-0.81,与运动维同量级)
+  但门控把整路修正压到 ~1%,实质未启用;AUC 微增来自门控微调下的次序
+  扰动,不是手工特征被真正用上。
+- 诚实结论:在 75 对 train 上,融合头对强特征(手工 geo6 在 temporal-pairs
+  考场 AUC 0.975)也只用出门控噪声级增益——瓶颈不在特征够不够强,而在
+  小数据下门控残差结构学不动/不敢动。手工特征的价值仍走确定性 LR 路线,
+  不是靠融进时序头。产物 `outputs/temporal-identity-model-v6/training-v2-fused/`。
+
+## 号码锚定身份管线（number_anchor_pipeline.py）
+
+- `number_anchor_pipeline.py`（子命令 `score-orientation` / `build-crops` /
+  `read-numbers` / `assign`）：生产 tracklets → 朝向打分 → top-K 背向躯干裁剪 →
+  两位数字读号 → 全读 ≥2 票唯一锁定 → (team, number) 互斥分组（同队同号不重叠=回归、
+  重叠=双盒，均可并；异队同号各自独立；无 team 文件全体同组）→ 无号轨用确定性特征
+  LR（zero-merge 冻结阈值）挂最近锚 → 渲染 tracks jsonl（obj_id=号码，未决 team=U）。
+  test9 验证：11 锁 + t23 挂 #14（复查为错挂，见模块 docstring 限制）。

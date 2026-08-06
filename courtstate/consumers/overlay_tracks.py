@@ -52,6 +52,8 @@ def color_for(obj_id: int, cls: str, team: str = "") -> tuple[int, int, int]:
         return (0, 0, 255)  # red (BGR)
     if team == "B":
         return (255, 128, 0)  # blue (BGR)
+    if team == "U":
+        return (140, 140, 140)  # gray: unreviewed / no identity assignment
     return PLAYER_PALETTE[obj_id % len(PLAYER_PALETTE)]
 
 

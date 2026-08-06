@@ -425,7 +425,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--review-packages", required=True, type=Path)
     parser.add_argument("--extra-questions", type=Path, default=None)
     parser.add_argument("--pose", type=Path, default=None)
-    parser.add_argument("--atom-tracklets", required=True, type=Path, action="append")
+    parser.add_argument("--atom-tracklets", type=Path, action="append", default=[])
     parser.add_argument("--frames-dir", required=True, type=Path)
     parser.add_argument("--template", required=True, type=Path)
     parser.add_argument(

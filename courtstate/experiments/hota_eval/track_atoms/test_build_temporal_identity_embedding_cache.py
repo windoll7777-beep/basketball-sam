@@ -395,3 +395,48 @@ def test_build_cache_rejects_unknown_observation(fixture: dict) -> None:
             fixture["manifests"],
             fixture["output"],
         )
+
+
+def test_build_cache_excludes_sealed_game(fixture: dict) -> None:
+    # 显式排除 package 内一场(封存 test):其序列不进缓存,manifest 只绑其余场次。
+    manifest = build_cache(
+        fixture["dataset"],
+        fixture["package"],
+        fixture["manifests"][:2],
+        fixture["output"],
+        exclude_games=[GAMES[2]],
+    )
+    summary = manifest["summary"]
+    assert summary["games"] == 2
+    assert summary["sequences"] == 4
+    assert summary["frames"] == 8
+    assert manifest["excluded_games"] == [GAMES[2]]
+    arrays = np.load(fixture["output"] / "sequence_features.npz")
+    ids = [str(sequence_id) for sequence_id in arrays["sequence_ids"].tolist()]
+    assert ids == sorted(ids)
+    assert all(not sequence_id.startswith(GAMES[2]) for sequence_id in ids)
+
+
+def test_build_cache_rejects_unknown_excluded_game(fixture: dict) -> None:
+    with pytest.raises(CacheError, match="excluded games not in package"):
+        build_cache(
+            fixture["dataset"],
+            fixture["package"],
+            fixture["manifests"],
+            fixture["output"],
+            exclude_games=["game-zzz"],
+        )
+
+
+def test_build_cache_rejects_excluded_game_manifest_still_given(
+    fixture: dict,
+) -> None:
+    # 排除了 game-c 却仍给它的 kpr manifest:覆盖集合不符,fail-closed。
+    with pytest.raises(CacheError, match="cover exactly"):
+        build_cache(
+            fixture["dataset"],
+            fixture["package"],
+            fixture["manifests"],
+            fixture["output"],
+            exclude_games=[GAMES[2]],
+        )

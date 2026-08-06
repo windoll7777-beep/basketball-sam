@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>换人区间圈选审核</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; max-width: 940px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 19px; }
+  .bar { margin: 10px 0; }
+  button { font-size: 14px; padding: 7px 12px; margin-right: 8px; border: 1px solid #888; border-radius: 6px; background: #f6f6f6; cursor: pointer; }
+  button.sel { background: #337ab7; color: #fff; border-color: #337ab7; }
+  button.ctl { padding: 5px 10px; font-size: 13px; }
+  #stage { text-align: center; margin: 12px 0; }
+  #ev { max-width: 100%; border: 1px solid #ccc; }
+  #timeline { width: 100%; height: 46px; border: 1px solid #999; cursor: crosshair; background: #f4f4f4; }
+  .zone-pill { display: inline-block; background: #ffd9a8; border: 1px solid #d98a2b; border-radius: 10px; padding: 2px 8px; margin: 2px 4px 0 0; font-size: 12px; cursor: pointer; }
+  #export { background: #2d8a4e; color: #fff; border-color: #2d8a4e; }
+  .note { font-size: 13px; color: #777; }
+</style>
+</head>
+<body>
+<h1>换人区间圈选 <span id="qpos"></span></h1>
+<p class="note">整条看一遍,在时间轴上<b>按住拖动</b>圈出"换人发生在这一段"的区间(可圈多段);点区间标签可删除。拿不准整条就点「看不清」。</p>
+<div class="bar">
+  <button class="ctl" id="prevQ">上一条</button>
+  <span id="prog"></span>
+  <button class="ctl" id="nextQ">下一条</button>
+  &nbsp; <span id="fname" class="note"></span>
+</div>
+<div id="stage"><img id="ev" alt="evidence"></div>
+<div class="bar">
+  <button class="ctl" id="play">暂停</button>
+  <button class="ctl" id="prevF">上一帧</button>
+  <button class="ctl" id="nextF">下一帧</button>
+  <input type="range" id="slider" min="0" max="0" value="0" style="width:280px;vertical-align:middle">
+  <span id="fpos"></span>
+</div>
+<canvas id="timeline" width="900" height="46"></canvas>
+<div class="bar note">或按 OBS 序号输入(跟图上标的数字一致):
+  <input id="zin_start" type="number" style="width:70px"> –
+  <input id="zin_end" type="number" style="width:70px">
+  <button class="ctl" id="zadd">添加区间</button>
+  <span id="zmsg" class="note"></span>
+</div>
+<div id="zones"></div>
+<div class="bar">
+  <button id="unclear">整条看不清</button>
+  <button id="export">全部圈完 · 导出</button>
+  <span id="msg" class="note"></span>
+</div>
+<script>
+const BINDING = "__ZONE_BINDING__";
+const QUEUE = __ZONE_DATA__;
+const NS = "zone_review_" + BINDING.slice(0, 16) + "_";
+let answers = {}, seconds = {};
+try { answers = JSON.parse(localStorage.getItem(NS + "answers") || "{}"); } catch (_) {}
+try { seconds = JSON.parse(localStorage.getItem(NS + "seconds") || "{}"); } catch (_) {}
+let cursor = Math.min(Math.max(Number(localStorage.getItem(NS + "cursor") || 0), 0), QUEUE.length - 1);
+let frame = 0, playing = true, shownAt = Date.now(), sliderTimer = null;
+const imageCache = new Map();
+const canvas = document.getElementById("timeline");
+const ctx = canvas.getContext("2d");
+
+function save() {
+  localStorage.setItem(NS + "answers", JSON.stringify(answers));
+  localStorage.setItem(NS + "seconds", JSON.stringify(seconds));
+  localStorage.setItem(NS + "cursor", String(cursor));
+}
+function q() { return QUEUE[cursor]; }
+function qAnswer() { return answers[q().review_id] || (answers[q().review_id] = {zones: [], unclear: false}); }
+function flushTime() {
+  const id = q().review_id;
+  seconds[id] = (seconds[id] || 0) + Math.max(1, Math.round((Date.now() - shownAt) / 1000));
+  shownAt = Date.now();
+}
+function answeredCount() { return QUEUE.filter(c => { const a = answers[c.review_id]; return a && (a.unclear || a.zones.length > 0); }).length; }
+function preload() {
+  for (const item of q().evidence) {
+    if (!imageCache.has(item.path)) { const img = new Image(); img.src = item.path; imageCache.set(item.path, img); }
+  }
+}
+function frameOf(i) { return q().evidence[Math.min(Math.max(i, 0), q().evidence.length - 1)].frame_idx; }
+function show() {
+  document.getElementById("qpos").textContent = "第 " + (cursor + 1) + "/" + QUEUE.length + " 条";
+  document.getElementById("prog").textContent = "已处理 " + answeredCount() + "/" + QUEUE.length;
+  frame = 0; preload(); showFrame(); drawTimeline(); showZones();
+  document.getElementById("unclear").className = qAnswer().unclear ? "sel" : "";
+}
+function showFrame() {
+  const ev = q().evidence;
+  frame = Math.min(Math.max(frame, 0), ev.length - 1);
+  document.getElementById("ev").src = ev[frame].path;
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + ev.length;
+  document.getElementById("fname").textContent = "帧 " + ev[frame].frame_idx + (ev[frame].gap_before ? " (前断帧)" : "");
+  const s = document.getElementById("slider");
+  s.max = ev.length - 1; s.value = frame;
+  drawTimeline();
+}
+function jump(d) { flushTime(); save(); cursor = (cursor + d + QUEUE.length) % QUEUE.length; shownAt = Date.now(); playing = true; document.getElementById("play").textContent = "暂停"; show(); }
+document.getElementById("prevQ").onclick = () => jump(-1);
+document.getElementById("nextQ").onclick = () => jump(1);
+document.getElementById("prevF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; frame -= 1; showFrame(); };
+document.getElementById("nextF").onclick = () => { playing = false; document.getElementById("play").textContent = "播放"; frame += 1; showFrame(); };
+document.getElementById("slider").oninput = e => {
+  playing = false; document.getElementById("play").textContent = "播放";
+  frame = Number(e.target.value);
+  document.getElementById("fpos").textContent = (frame + 1) + "/" + q().evidence.length;
+  if (sliderTimer) window.clearTimeout(sliderTimer);
+  sliderTimer = window.setTimeout(showFrame, 90);
+};
+document.getElementById("play").onclick = () => { playing = !playing; document.getElementById("play").textContent = playing ? "暂停" : "播放"; };
+setInterval(() => { if (playing) { frame = (frame + 1) % q().evidence.length; showFrame(); } }, 1000);
+
+function xOf(i) { return (i / Math.max(1, q().evidence.length - 1)) * canvas.width; }
+function iOf(x) { return Math.round((x / canvas.width) * Math.max(1, q().evidence.length - 1)); }
+function drawTimeline() {
+  const n = q().evidence.length;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const a = qAnswer();
+  for (const z of a.zones) {
+    const x1 = xOf(z[0]), x2 = xOf(z[1]);
+    ctx.fillStyle = "rgba(217,138,43,0.45)";
+    ctx.fillRect(x1, 4, Math.max(2, x2 - x1), canvas.height - 8);
+  }
+  ctx.fillStyle = "#337ab7";
+  ctx.fillRect(xOf(frame) - 1, 0, 3, canvas.height);
+  ctx.fillStyle = "#555";
+  ctx.font = "11px sans-serif";
+  ctx.fillText("f" + frameOf(0), 4, canvas.height - 6);
+  const end = "f" + frameOf(n - 1);
+  ctx.fillText(end, canvas.width - ctx.measureText(end).width - 4, canvas.height - 6);
+}
+let dragStart = null;
+canvas.addEventListener("mousedown", e => { dragStart = iOf(e.offsetX); });
+canvas.addEventListener("mouseup", e => {
+  if (dragStart === null) return;
+  const end = iOf(e.offsetX);
+  const a = qAnswer();
+  a.unclear = false;
+  a.zones.push([Math.min(dragStart, end), Math.max(dragStart, end)]);
+  dragStart = null;
+  save(); drawTimeline(); showZones();
+});
+canvas.addEventListener("mousemove", e => {
+  if (dragStart !== null) {
+    drawTimeline();
+    const x1 = xOf(Math.min(dragStart, iOf(e.offsetX))), x2 = xOf(Math.max(dragStart, iOf(e.offsetX)));
+    ctx.fillStyle = "rgba(51,122,183,0.35)";
+    ctx.fillRect(x1, 4, Math.max(2, x2 - x1), canvas.height - 8);
+  }
+});
+function showZones() {
+  const a = qAnswer();
+  const box = document.getElementById("zones");
+  box.innerHTML = "";
+  a.zones.forEach((z, idx) => {
+    const pill = document.createElement("span");
+    pill.className = "zone-pill";
+    pill.textContent = `区间 f${frameOf(z[0])}–f${frameOf(z[1])} ✕`;
+    pill.title = "点击删除";
+    pill.onclick = () => { a.zones.splice(idx, 1); save(); drawTimeline(); showZones(); };
+    box.appendChild(pill);
+  });
+  if (a.zones.length === 0 && !a.unclear) {
+    const hint = document.createElement("span");
+    hint.className = "note";
+    hint.textContent = "未圈区间(若整条没换人请点「看不清」或检查后再圈)";
+    box.appendChild(hint);
+  }
+}
+document.getElementById("zadd").onclick = () => {
+  const a = qAnswer();
+  const ev = q().evidence;
+  const sVal = Number(document.getElementById("zin_start").value);
+  const eVal = Number(document.getElementById("zin_end").value);
+  const frames = ev.map(item => item.frame_idx);
+  if (!Number.isFinite(sVal) || !Number.isFinite(eVal)) { document.getElementById("zmsg").textContent = "请输入起止序号。"; return; }
+  const lo = Math.min(sVal, eVal), hi = Math.max(sVal, eVal);
+  const n = ev.length;
+  const zmsg = document.getElementById("zmsg");
+  const o1 = Math.min(sVal, eVal), o2 = Math.max(sVal, eVal);
+  if (o1 < 1 || o2 > n) { zmsg.textContent = `OBS 序号超出本条范围(1–${n}),请重输。`; return; }
+  const i1 = o1 - 1, i2 = o2 - 1;
+  a.unclear = false;
+  a.zones.push([i1, i2]);
+  save(); drawTimeline(); showZones();
+  zmsg.textContent = `已添加 OBS ${o1}–${o2}(帧 ${frameOf(i1)}–${frameOf(i2)},第 ${a.zones.length} 段)`;
+};
+document.getElementById("unclear").onclick = () => {
+  const a = qAnswer();
+  a.unclear = !a.unclear;
+  if (a.unclear) a.zones = [];
+  save(); drawTimeline(); showZones(); show();
+};
+document.getElementById("export").onclick = () => {
+  flushTime(); save();
+  if (answeredCount() < QUEUE.length) { document.getElementById("msg").textContent = "还有 " + (QUEUE.length - answeredCount()) + " 条未处理,不能导出。"; return; }
+  const rows = QUEUE.map(c => {
+    const a = answers[c.review_id];
+    return {
+      schema_version: 1,
+      review_id: c.review_id,
+      review_order: c.review_order,
+      tracklet_key: c.tracklet_key,
+      label: a.unclear ? "uncertain" : "zones",
+      zones: a.zones.map(z => [frameOf(z[0]), frameOf(z[1])]),
+      reviewer: "owner_zone_review",
+      review_seconds: Math.max(1, seconds[c.review_id] || 1),
+      source_binding_sha256: BINDING
+    };
+  });
+  const blob = new Blob([rows.map(r => JSON.stringify(r)).join("\n") + "\n"], {type: "application/jsonl"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "zone_review.jsonl";
+  link.click();
+  document.getElementById("msg").textContent = "已导出 zone_review.jsonl,交给 agent。";
+};
+show();
+</script>
+</body>
+</html>

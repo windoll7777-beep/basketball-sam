@@ -1,7 +1,152 @@
-# Basketball-SAM 会话交接（2026-07-30）
+# Basketball-SAM 会话交接（2026-08-04 更新）
 
 > 旧版（2026-07-20，号码锚定时代）已备份为 `SESSION_HANDOFF.md.bak-20260730`。
 > 本文档供下个会话接续。
+
+## 2026-08-04 大更新（覆盖下文 07-30 旧状）
+
+**三次正式考核全部未过、全部封存**（合同：错并 0、错拆≤1、AUC≥0.90 且赢基线）：
+v1 test4（AUC 0.786）、v4 test7（0.754）、LR test8（AUC 1.0 但错并 1/2）、
+LR test9（AUC 0.925、错拆过、错并 6/19 挂）。test4/5/7/8/9 只能当调试料。
+
+**关键根因（已证实）**：同框考场的 77 对 diff 全是"同帧两人"——生产里追踪器根本不可能
+合并同框轨，考的是不会发生的错误；真正的生产风险（A 离场 B 进场被并轨）考场里为零。
+同队相似球员（同球衣/肤色/头带，如 test8 13号→队友）几何与 KPR 外观都不可分——
+外观路线到天花板，只有球衣号码能解。
+
+**跨时段考场已建成**（`outputs/feature-fit/temporal-pairs-v1/`）：
+- 账本 101 对（51 同/50 异，六族 gold 双审标签，0 未解析）
+- 脚本：`build_temporal_pairs_ledger.py`（review_id→段对）、
+  `materialize_temporal_pair_samples.py`（近锚点采样≤16 帧/侧）、
+  `evaluate_temporal_identity_pairs.py`（LR 协议评估）+ 各自 pytest
+- pose 1074/1075 命中；det-feats 1075 条；KPR embedding 已提取，
+  `appr-temporal.jsonl` 有全部 101 对 d_appr
+- 首测（train=test3+6, tune=test5+8, eval=未见过 test7+9, 36 对）：
+  几何 6 特征 AUC 0.975、pareto 0并→2拆；加 d_appr 后 0并→10拆/1并→1拆
+- 同框考场完整决策函数（同框闸门+LR）：135 对 0并/4拆（`fulldecision-v1.json`）
+
+**核心管线脚本**：`fit_deterministic_identity_lr.py`（剔脏帧池化+LR 拟合+阈值调优+
+完整决策模式，pytest 6 项）；剔脏帧实验证明无效（脏帧不是主因）。
+
+**号码否决实测（2026-08-05 凌晨）**：双模型严格一致（各≥2 票多数）下，101 对里
+双侧都有可信号码的仅 1 对、冲突 0 对——否决规则实际未触发，考场成绩维持
+几何 6 特征 + d_appr：eval（test7+9, 36 对）0 并/10 拆、AUC 0.972
+（`temporal-pairs-v1/eval-v4-numveto.json`）。教训：v1 近锚点采样落在换人过渡区
+（两边都读到旧人号码）；v2 全段均匀采样稀释了稀疏的号码可读帧，覆盖率从
+~25%/侧 掉到 12%/侧。**号码识别已被用户定调为商业化必经之路**，需按生产级
+单独建设（可读性选帧、tracklet 时间轴聚合、独立读号金标考场、本地模型降成本），
+不能依附身份对考场顺带做。GLM key 走环境变量 GLM_API_KEY（勿写文件）。
+
+**号码单模型实测（2026-08-05 凌晨，重要）**：glm-4v-flash 单模型（v1+v2 票合并、
+≥2 票多数）抓到 9 对冲突，对金标 **6 对 3 错**——误伤全是「两位数被遮一位」的
+半位误读（25 号 → 一半帧读 20 一半读 5；开集下无法仲裁）。结论：开集单模型精度
+不够一票否决（需 ~100%），但**用户已定调背号主工作 = 闭集识别 + 赛前花名册**
+（记忆 `decisions/jersey-number-closed-set-roster-design`）：花名册先验直接消掉
+半位误读，互斥约束做全局指派，号码时间轴冲突做实时纠错。验证捷径：用现有 6 场
+votes 反推模拟花名册，离线量闭集锁定准确率，不用等新数据。
+
+**未完成的跑批**：glm-4.6v-flash（用户指定免费模型）重读 v1+v2 全部 2180 张裁剪。
+首跑 3 流×6 并发把免费额度打到 429 限流（93% 调用失败，已清洗错误票），
+`read_jersey_numbers.py` 重试已加强（4 次、5s 递增退避），正以 3 流×workers2 低并发
+重跑（task bash-j2m10qyz），输出到各 game 的 `jersey*/votes-46vflash.jsonl`。
+**换会话若进程被杀不丢数据**（断点续跑），新会话重跑同一命令即可（需用户重贴
+GLM_API_KEY；模型名 glm-4.6v-flash，max_tokens 2048，并发务必 ≤2/流）。
+跑完后：量新模型开集精度 → 试更严否决门槛 → 不行就按花名册闭集路线建设。
+
+**闭集花名册离线验证已完成（2026-08-05，本会话）**（结果 `temporal-pairs-v1/closed-set-offline-v1.json`，
+详情记忆 `knowledge/jersey-number-closed-set-offline-validation`）：用完好的 flash+46v 票测三规则——
+①argmax 开集锁定 17 对判定、冲突精度 5/9（4 误伤）；②票数反推模拟花名册结果与开集**完全相同**
+（误读号自身攒票入册、真值 25 在 test5 全场 0 票，反推花名册不含真值）；③digit 级相容规则
+误伤 4→0 但否决也 5→0（部分读与真不同 digit 层不可分）。**结论：离线重聚合无法验证闭集收益，
+必须「真花名册写进 prompt 重读」**——下一步实验：带候选名单重读问题裁剪 ~60 张，看 25→20/5
+能否纠正（GLM_API_KEY 在 46vflash 重跑进程 env 里；若用户能提供各 test 视频的 CBA 球队，
+可用真实花名册做最诚实验证）。
+
+**本地背号模型零样本对比已完成（2026-08-05，本会话）**：PARSeq（Koshkina 微调权重）与
+uncertainty-jnr ViT-B 在 2180 张裁剪上实测（产物+对比 `outputs/jnr-compare/`，详情记忆
+`knowledge/jersey-number-local-models-bakeoff`）：PARSeq 覆盖高但否决精度 36%、ujnr 输出
+≈随机猜，花名册后处理（编辑距离映射/概率重归一）都救不回，legibility 分类器本身也水土不服
+（67% 裁剪打 0 分）。**结论：足球训练的专用模型零样本全面输 GLM 开集（56%），本地模型要用
+必须自有数据微调 legibility+STR 两级**。read_jersey_numbers.py 已加 `--roster` 闭集模式
+（+2 测试，349 全绿）。
+
+**人工金标小考场 + 生产读号模型拍板（2026-08-05）**：交互标注页
+（`track_atoms/build_jersey_number_gt_review.py` + 模板 + 3 测试）让用户盲标，17 张人工金标
+（`outputs/jnr-compare/human-gt-v1.json`）：**flash 88% > 46v 59% > ujnr 29% > PARSeq 12%**。
+**用户拍板：以后读号统一用 glm-4v-flash**（记忆 `decisions/jersey-reader-production-model-flash`）。
+flash 剩余错误全是「两位数只读一位/多拼一位」（3→31、13→3、25→20/5）——花名册闭集的直接靶子。
+数据质量 flag：atom-dc9d8cc 金标 same 但左右帧队服矛盾，待复查。
+
+**花名册闭集实验+决策函数接入已完成（2026-08-05，判决性）**（详情记忆
+`knowledge/jersey-number-roster-integration-results`，数据 `roster-integration-v1.json`）：
+①闭集纠正力实锤（25 号案例两侧锁 25）；②闭集 prompt 弃权崩塌→外置门（开集非弃权放行+
+唯一 argmax≥3 票）后**否决精度 100%（4/4）、零误伤**；③裸闭集识别率 76% 略低于开集 88%
+（部分读合法化），门控必不可少；④**否决不能参与调阈**（eval 错并 0→3 的教训），正确姿势
+=外观阈值冻结+号码运行时覆盖；⑤eval 36 对 0并/13拆（基线 14 拆）——**瓶颈是覆盖率 2/36 对**。
+flash 注意：max_tokens 只能 8（2048 必 400）。评估器已加 `--number-source roster` +
+`--number-boost`（测试 3 项，355 全绿）。
+
+**v3/真花名册/朝向进展（2026-08-05 凌晨续）**：
+- 复查 7 对经用户裁决标 held（`held-pairs-v1.json`）：test9 六对为 f101~112 窗口轨迹漂移、
+  test5 dc9d8cc 金标帧错；94 对硬锁否决精度 43%→57%。方法论：号码冲突可当金标质检器。
+- **5 场对阵已识别**（视频记分牌自读 + CBA API 校验）：test3=03-20 江苏主vs广东、
+  test5=03-11 山东主vs江苏（名单有 25！）、test6=03-24 深圳主vs江苏（4/4 命中）、
+  test7=04-24 江苏主vs辽宁、test8=01-10 广州主vs四川；真名单在各 game 的
+  `jersey-roster-exp/real-roster.json`。test3/test7 为中置信（7/13、7/12）。
+- v3 真名单重读精度 45% 反低于模拟名单 57%：候选变多+朝向噪声帧被逼票 → 朝向门成关键。
+- 朝向打分 `score_orientation_pose.py`（双肩可见+脸消失，本地 yolov8m-pose）试点验证：
+  最高分帧正是人工金标 13 号那张。`crop_fullspan_jersey_crops.py --scores` 已接入。
+- 队别：production tracks_team.jsonl 已拉回 6 场（test9 全命中；test3 金标谱系 key 对不上，
+  备用 = `outputs/jnr-compare/scripts/team_color.py` 球衣色聚类，test9/test7 可辨）。
+
+**v4 判决（2026-08-05 清晨）**：朝向选帧+真花名册+flash 3224 张重读（`eval_v4.py`）：
+硬锁精度 33% 反降；交叠规则 0 误伤但只抓 1 对。误伤全是**半位误读落在真名册成员上**
+（25→5, 5 号真实存在）。digit 探针证实个位像素级 0/5 两可。**结论：花名册成员资格不够，
+收口必需 digit 分位投票 + 全局互斥指派**（详见记忆 `knowledge/jersey-number-v4-digit-ambiguity`）。
+号码安全层（交叠 0 误伤）可直接用但稀疏；两档制大概率是最终形态。
+
+**digit 分位终测（2026-08-05 清晨，收口前最终态）**（记忆 `knowledge/jersey-number-digit-voting-final`）：
+`--digits` 两字符模式上线（-1 旧习污染已修，测试 13 项，365 全绿）。**双位全读锁：9 对判定、
+误伤 0、否决 2/2、同号一致 6/6——号码层「开口即正确」三重复证成立**。决策函数终测
+（eval 剔 held 30 对，阈值冻结+号码运行时覆盖）：**0并/8拆**（基线 11 拆，同号增益救 3 拆零代价）。
+错拆 ≤1 在当前覆盖（eval 3/30 对有锁）达不到；互斥指派器备而未发（eval_assignment.py）。
+
+**验收合同已修订（2026-08-05 用户拍板）**：收敛式验收——终局错并 0/错拆 ≤1 + 纠错时长分布
+（提案：中位 ≤5s、p95 ≤15s）+ 同时在场临时错误 ≤2；原静态合同降级为两档制自动区准出线。
+文档 `docs/plans/2026-08-05-acceptance-contract-amendment-convergence.md`，
+记忆 `decisions/acceptance-contract-convergence-amendment`。
+
+**学习型外观封存定论（2026-08-05，七连实验闭合）**：时序头 4 次（v4/v6/v6-fused）+
+part-guided 3 次（v1 0.86 / v2-full 0.81 / v3-蒸馏 0.83）全部停在 KPR 水平，打不赢手工
+LR 0.975；蒸馏证明强教师信号也转移不了跨场泛化。**学习线封存**（产物/测试/缓存可复现，
+数据量 ≥10 场级可重启），记忆 `decisions/learned-appearance-line-sealed-20260805`。
+旁证：part-guided 模型对 6 对 held 蛀洞对全部判「不像」，独立支持复查裁决。
+test9 三版演示视频（裸追踪/外观合并/号码锚定）在 outputs/render-demo/。
+
+**管线固化 + test11 首实战（2026-08-06）**：
+- `track_atoms/number_anchor_pipeline.py` 四子命令（score-orientation/build-crops/read-numbers/assign）
+  固化整条链：朝向打分→选帧裁剪→flash digit 读号→锁定→互斥→外观挂接→渲染；
+  +16 测试，**全量 416 绿**；test9 重跑与 demo 逐行零差异。
+- test11（2026-01-06 山西汾酒主 vs 四川，R11，scheduleId=100106207，真名册已存
+  `outputs/feature-fit/temporal-pairs-v1/test11/jersey-roster-exp/real-roster.json`）：
+  生产链 bb198 ~10 分钟 + 锚定 ~15 分钟跑通，产物 `outputs/test11-anchor/`。
+  **结果不佳**：#22（杨文学）4 段接合可靠（30 票零分歧）但 #21 疑似过度挂接（一锚吃 4 轨）、
+  队别标签疑似不准（#21 山西/#22 四川同被归 A 队，拖累互斥）、34 轨中 23 条灰轨待审。
+  单人放大检查视频 `outputs/render-demo/test11-zoom-Anum{11,21,22}.mp4` 已给用户，
+  **目检反馈未回收**——这是下个会话的第一优先级输入。
+- 用户结论：**还是效果不好**，换平台继续。
+
+**待办**：① 回收 test11 目检反馈（#22 接合对错、#21 挂接是否过度）→ 修挂接规则
+（候选：加队别一致性前置、挂接需号码不冲突、互斥前先做队别质检）② 队别标签质量
+专项（聚类不可靠时回退球衣色或人工标）③ test10 进场=新口径首考 ④ test3/test7 对阵
+置信度用户确认。
+
+**下一步决策点**：号码规则重测后，若仍不够 → 决策改两档（自动并/人工审）。
+半自动兜底是生产现实形态。
+
+---
+
+# 以下为 2026-07-30 旧交接
 
 ## 一句话现状
 

@@ -14,7 +14,7 @@ pair 判定 = 基线相似度 + 门控修正,distance = clamp(1 - sim, 0, 2),
 logit = sim * exp(scale),BCE。
 
 数据纪律:训练只用 train split;checkpoint 选择与阈值冻结只用 tune split;
-本脚本不读取、不推断 test split(cba-test4-shot4 已按合同封存,严禁推理)。
+本脚本不读取、不推断 test split(已按合同封存,严禁推理)。
 选择规则(开训前冻结,写进 training-record.json):
   checkpoint = tune AUC 最高且 tune 错并=0 的 epoch;并列取错拆少;再并列取早
   epoch;epoch 0(未训练 baseline 锚)同为候选,保证选择结果不劣于基线。
@@ -122,6 +122,9 @@ class TemporalIdentityHead(nn.Module):
     transformer + attention pooling 的 512 维修正向量,经 tanh(gate) 门控
     加到每个 part 上,gate 初始化为 0 —— 初始模型与基线逐点一致,
     训练只能从基线出发做受控修正,防止 44 对小数据上过拟合崩盘。
+    pair MLP 输入维可用 pair_features 扩(默认 11 = 8 运动 + 3 号码;
+    --pair-features 手工特征支路追加在后),pair_gate 同为零初始化,
+    扩维不破坏 epoch 0 ≡ generic 基线的锚定性质。
     """
 
     def __init__(
@@ -130,8 +133,14 @@ class TemporalIdentityHead(nn.Module):
         heads: int = DEFAULTS["heads"],
         ff_dim: int = DEFAULTS["ff_dim"],
         dropout: float = DEFAULTS["dropout"],
+        pair_features: int = PAIR_FEATURES,
     ) -> None:
         super().__init__()
+        if pair_features < PAIR_FEATURES:
+            raise ValueError(
+                f"pair_features must be >= {PAIR_FEATURES}: {pair_features}"
+            )
+        self.pair_features = pair_features
         self.motion_proj = nn.Linear(MOTION_CHANNELS, MOTION_PROJ_DIM)
         self.proj = nn.Linear(PART_DIM + MOTION_PROJ_DIM, dim)
         self.proj_norm = nn.LayerNorm(dim)
@@ -150,7 +159,7 @@ class TemporalIdentityHead(nn.Module):
         self.delta_proj = nn.Linear(dim, PART_DIM)
         self.gate = nn.Parameter(torch.zeros(1))
         self.pair_mlp = nn.Sequential(
-            nn.Linear(PAIR_FEATURES, MOTION_PROJ_DIM),
+            nn.Linear(pair_features, MOTION_PROJ_DIM),
             nn.GELU(),
             nn.Linear(MOTION_PROJ_DIM, 1),
         )
@@ -404,6 +413,69 @@ def load_bound_inputs(
             else None
         ),
     }
+
+
+def load_handcrafted_pair_features(
+    path: Path,
+) -> tuple[list[str], dict[str, list[float | None]]]:
+    """读取手工 pair 特征 sidecar(build_handcrafted_pair_features.py 产物)。"""
+
+    payload = _load_json(path, "handcrafted pair features")
+    if payload.get("feature_mode") != "handcrafted_pair_distances":
+        raise TrainError("input is not a handcrafted pair distances file")
+    names = payload.get("features")
+    pairs = payload.get("pairs")
+    if (
+        not isinstance(names, list)
+        or not names
+        or any(not isinstance(name, str) for name in names)
+        or not isinstance(pairs, dict)
+        or not pairs
+    ):
+        raise TrainError("handcrafted pair features file is malformed")
+    raw: dict[str, list[float | None]] = {}
+    for pair_id, values in pairs.items():
+        if not isinstance(values, dict) or set(values) != set(names):
+            raise TrainError(f"handcrafted features malformed for pair: {pair_id}")
+        row: list[float | None] = []
+        for name in names:
+            value = values[name]
+            if value is not None and not isinstance(value, (int, float)):
+                raise TrainError(f"handcrafted feature not number/null: {pair_id}")
+            row.append(None if value is None else float(value))
+        raw[pair_id] = row
+    return names, raw
+
+
+def impute_handcrafted_features(
+    names: list[str],
+    raw: dict[str, list[float | None]],
+    train_pairs: list[dict],
+    required_pairs: list[dict],
+) -> tuple[dict[str, list[float]], list[float]]:
+    """缺值用 train split 各维中位数填补(tune 不参与统计,防泄漏);缺 pair 失败关闭。"""
+
+    missing = [pair["pair_id"] for pair in required_pairs if pair["pair_id"] not in raw]
+    if missing:
+        raise TrainError(f"handcrafted features lack pairs: {missing[:3]}")
+    medians = []
+    for dim, name in enumerate(names):
+        values = [
+            raw[pair["pair_id"]][dim]
+            for pair in train_pairs
+            if raw[pair["pair_id"]][dim] is not None
+        ]
+        if not values:
+            raise TrainError(f"handcrafted feature entirely missing on train: {name}")
+        medians.append(float(np.median(values)))
+    extras = {}
+    for pair in required_pairs:
+        row = raw[pair["pair_id"]]
+        extras[pair["pair_id"]] = [
+            medians[dim] if value is None else float(value)
+            for dim, value in enumerate(row)
+        ]
+    return extras, medians
 
 
 def _side_state(observations: list[dict]) -> dict:
@@ -661,7 +733,9 @@ def _motion_batch(motion: dict, sequence_ids: list[str]) -> torch.Tensor:
     )
 
 
-def _pair_feature_tensor(motion: dict, pairs: list[dict]) -> torch.Tensor:
+def _pair_feature_tensor(
+    motion: dict, pairs: list[dict], extras: dict[str, list[float]] | None = None
+) -> torch.Tensor:
     rows = []
     for pair in pairs:
         left_entry = motion[pair["left_sequence_id"]]
@@ -669,11 +743,15 @@ def _pair_feature_tensor(motion: dict, pairs: list[dict]) -> torch.Tensor:
         flags = pair_number_flags(
             left_entry.get("number"), right_entry.get("number")
         )
-        rows.append(
-            pair_motion_features(
-                left_entry["observations"], right_entry["observations"], flags
-            )
+        base = pair_motion_features(
+            left_entry["observations"], right_entry["observations"], flags
         )
+        if extras is not None:
+            extra = extras.get(pair["pair_id"])
+            if extra is None:
+                raise TrainError(f"pair lacks handcrafted features: {pair['pair_id']}")
+            base = np.concatenate([base, np.asarray(extra, dtype=np.float32)])
+        rows.append(base)
     return torch.from_numpy(np.stack(rows))
 
 
@@ -684,6 +762,7 @@ def compute_pair_distances(
     seq_index: dict[str, int],
     motion: dict,
     delta_arrays: dict | None = None,
+    extras: dict[str, list[float]] | None = None,
 ) -> list[dict]:
     model.eval()
     results = []
@@ -703,7 +782,7 @@ def compute_pair_distances(
             motion_batch = _motion_batch(
                 motion, [id_list[left], id_list[right]]
             )
-            pair_feats = _pair_feature_tensor(motion, [pair])
+            pair_feats = _pair_feature_tensor(motion, [pair], extras)
             left_embed = model.embed(
                 features[0:1],
                 visibility[0:1],
@@ -790,8 +869,32 @@ def train(args: argparse.Namespace) -> dict:
     torch.manual_seed(args.seed)
     torch.set_num_threads(args.cpu_threads)
     generator = torch.Generator().manual_seed(args.seed + 1)
+
+    # 手工确定性 pair 特征(build_handcrafted_pair_features.py sidecar):
+    # 拼进 pair MLP 输入维;缺值只用 train split 中位数填补。
+    extras = None
+    handcrafted_names: list[str] = []
+    handcrafted_medians: list[float] = []
+    pair_features_sha256 = None
+    pair_feature_dim = PAIR_FEATURES
+    if args.pair_features is not None:
+        if not args.pair_features.is_file():
+            raise TrainError(f"pair features file is missing: {args.pair_features}")
+        handcrafted_names, handcrafted_raw = load_handcrafted_pair_features(
+            args.pair_features
+        )
+        extras, handcrafted_medians = impute_handcrafted_features(
+            handcrafted_names, handcrafted_raw, train_pairs, train_pairs + tune_pairs
+        )
+        pair_features_sha256 = sha256_file(args.pair_features)
+        pair_feature_dim = PAIR_FEATURES + len(handcrafted_names)
+
     model = TemporalIdentityHead(
-        dim=args.dim, heads=args.heads, ff_dim=args.ff_dim, dropout=args.dropout
+        dim=args.dim,
+        heads=args.heads,
+        ff_dim=args.ff_dim,
+        dropout=args.dropout,
+        pair_features=pair_feature_dim,
     )
     param_count = sum(p.numel() for p in model.parameters())
     optimizer = torch.optim.AdamW(
@@ -811,11 +914,11 @@ def train(args: argparse.Namespace) -> dict:
     target_tensor = torch.tensor(targets)
     motion = inputs["motion"]
     id_list = [str(sequence_id) for sequence_id in arrays["sequence_ids"].tolist()]
-    train_pair_feats = _pair_feature_tensor(motion, train_pairs)
+    train_pair_feats = _pair_feature_tensor(motion, train_pairs, extras)
 
     def tune_row(epoch: int, train_loss: float | None) -> dict:
         tune_scored = compute_pair_distances(
-            model, arrays, tune_pairs, seq_index, motion, delta_arrays
+            model, arrays, tune_pairs, seq_index, motion, delta_arrays, extras
         )
         frozen = freeze_threshold(tune_scored)
         return {
@@ -882,7 +985,7 @@ def train(args: argparse.Namespace) -> dict:
 
     # 冻结阈值:用选中权重在 tune 上重算距离并冻结,保证记录与权重严格一致。
     tune_scored = compute_pair_distances(
-        model, arrays, tune_pairs, seq_index, motion, delta_arrays
+        model, arrays, tune_pairs, seq_index, motion, delta_arrays, extras
     )
     frozen = freeze_threshold(tune_scored)
     threshold = frozen["distance_threshold"]
@@ -921,8 +1024,21 @@ def train(args: argparse.Namespace) -> dict:
             "threshold_rule": frozen["rule"],
         },
     }
+    tune_games = sorted(
+        {str(pair["game_id"]) for pair in tune_pairs if pair.get("game_id")}
+    )
+    test_games = sorted(
+        {
+            str(row["game_id"])
+            for row in labels
+            if row.get("split") == "test" and row.get("game_id")
+        }
+    )
     comparison: dict = {
-        "note": "同一 tune 集(cba-test5,36 对)、同一阈值冻结规则;各自独立冻结阈值",
+        "note": (
+            f"同一 tune 集({'+'.join(tune_games) or 'unknown'},"
+            f"{len(tune_pairs)} 对)、同一阈值冻结规则;各自独立冻结阈值"
+        ),
         "schema_version": 1,
     }
     if args.v1_tune_report is not None:
@@ -964,6 +1080,7 @@ def train(args: argparse.Namespace) -> dict:
             "cache_manifest_sha256": inputs["cache_manifest_sha256"],
             "delta_cache_manifest_sha256": inputs["delta_cache_manifest_sha256"],
             "number_assignments_sha256": inputs["number_assignments_sha256"],
+            "pair_features_sha256": pair_features_sha256,
         },
         "checkpoint_selection_rule": (
             "tune AUC 最高且 tune 错并=0;并列取错拆少;再并列取早 epoch;"
@@ -980,13 +1097,15 @@ def train(args: argparse.Namespace) -> dict:
             "heads": args.heads,
             "lr": args.lr,
             "min_frames": args.min_frames,
+            "pair_features": pair_feature_dim,
             "seed": args.seed,
             "weight_decay": args.weight_decay,
         },
         "curve": curve,
         "data_discipline": (
             "训练只用 train;checkpoint/阈值只用 tune;"
-            "test(cba-test4-shot4)已按 v3 合同封存,未读取未推断"
+            f"test({'+'.join(test_games) or 'unknown'})已封存,"
+            "本脚本未读取未推断"
         ),
         "model": {
             "architecture": (
@@ -1015,7 +1134,9 @@ def train(args: argparse.Namespace) -> dict:
                 "direction_cosine", "curvature_diff", "log_area_ratio",
                 "mean_speed_context", "number_present", "number_same",
                 "number_different",
-            ],
+            ]
+            + handcrafted_names,
+            "pair_features_handcrafted_medians_train": handcrafted_medians,
             "param_count": param_count,
         },
         "next_evaluation_recommendation": (
@@ -1054,6 +1175,11 @@ def train(args: argparse.Namespace) -> dict:
         manifest_inputs["number_assignments"] = {
             "path": str(args.number_assignments),
             "sha256": inputs["number_assignments_sha256"],
+        }
+    if pair_features_sha256 is not None:
+        manifest_inputs["pair_features"] = {
+            "path": str(args.pair_features),
+            "sha256": pair_features_sha256,
         }
     manifest = {
         "competition": "CBA",
@@ -1113,6 +1239,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--delta-cache", type=Path, default=None)
     parser.add_argument("--package", type=Path, default=None)
     parser.add_argument("--number-assignments", type=Path, default=None)
+    parser.add_argument(
+        "--pair-features",
+        type=Path,
+        default=None,
+        help="手工确定性 pair 特征 sidecar(build_handcrafted_pair_features.py "
+        "产物);给出时拼进 pair MLP 输入维,缺值用 train split 中位数填补",
+    )
     return parser.parse_args(argv)
 
 

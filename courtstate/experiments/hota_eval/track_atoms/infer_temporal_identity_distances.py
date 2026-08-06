@@ -16,11 +16,13 @@ from pathlib import Path
 import torch
 
 from train_temporal_identity_head import (
+    PAIR_FEATURES,
     TrainError,
     TemporalIdentityHead,
     _load_json,
     compute_pair_distances,
     load_bound_inputs,
+    load_handcrafted_pair_features,
     sequence_index,
     sha256_file,
     write_json,
@@ -55,6 +57,30 @@ def infer(args: argparse.Namespace) -> dict:
     config = record.get("config") or {}
     if bound_delta and args.delta_cache is None:
         raise TrainError("training used a delta cache; --delta-cache is required")
+    bound_pair_features = (training_manifest.get("inputs") or {}).get(
+        "pair_features"
+    ) or {}
+    extras = None
+    if bound_pair_features:
+        if args.pair_features is None:
+            raise TrainError(
+                "training used handcrafted pair features; --pair-features is required"
+            )
+        if bound_pair_features.get("sha256") != sha256_file(args.pair_features):
+            raise TrainError("pair features file does not match training binding")
+        names, raw = load_handcrafted_pair_features(args.pair_features)
+        medians = (record.get("model") or {}).get(
+            "pair_features_handcrafted_medians_train"
+        )
+        if not isinstance(medians, list) or len(medians) != len(names):
+            raise TrainError("training record lacks handcrafted imputation medians")
+        # 推理缺值按训练时冻结的 train 中位数填补(不重新统计)。
+        extras = {}
+        for pair_id, row in raw.items():
+            extras[pair_id] = [
+                float(medians[dim]) if value is None else float(value)
+                for dim, value in enumerate(row)
+            ]
 
     inputs = load_bound_inputs(
         args.cache,
@@ -92,11 +118,12 @@ def infer(args: argparse.Namespace) -> dict:
         heads=int(config.get("heads", 4)),
         ff_dim=int(config.get("ff_dim", 256)),
         dropout=float(config.get("dropout", 0.1)),
+        pair_features=int(config.get("pair_features", PAIR_FEATURES)),
     )
     state = torch.load(weights_path, map_location="cpu", weights_only=True)
     model.load_state_dict(state)
     scored = compute_pair_distances(
-        model, arrays, pairs, seq_index, inputs["motion"], inputs["delta_arrays"]
+        model, arrays, pairs, seq_index, inputs["motion"], inputs["delta_arrays"], extras
     )
 
     output.mkdir(parents=True)
@@ -141,6 +168,11 @@ def infer(args: argparse.Namespace) -> dict:
             "path": str(args.number_assignments),
             "sha256": inputs["number_assignments_sha256"],
         }
+    if bound_pair_features:
+        manifest_inputs["pair_features"] = {
+            "path": str(args.pair_features),
+            "sha256": sha256_file(args.pair_features),
+        }
     manifest = {
         "cache_binding": (
             "unbound_override(cross-seed development preview)"
@@ -169,6 +201,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--delta-cache", type=Path, default=None)
     parser.add_argument("--package", type=Path, default=None)
     parser.add_argument("--number-assignments", type=Path, default=None)
+    parser.add_argument("--pair-features", type=Path, default=None)
     parser.add_argument(
         "--unbound-cache",
         action="store_true",

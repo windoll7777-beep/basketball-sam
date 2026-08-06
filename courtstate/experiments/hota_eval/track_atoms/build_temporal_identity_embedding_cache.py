@@ -209,6 +209,7 @@ def build_cache(
     kpr_manifest_paths: list[Path],
     output: Path,
     checkpoint_sha256: str | None = None,
+    exclude_games: list[str] | None = None,
 ) -> dict:
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
@@ -220,20 +221,36 @@ def build_cache(
     expected_games = {row.get("game_id") for row in package["samples"]}
     if not expected_games or any(not isinstance(g, str) for g in expected_games):
         raise CacheError("package samples have invalid game_id set")
+    # 封存场次(如已考过作废的 test split)可显式排除:其序列不进缓存,
+    # 全程无任何进程读取其 embedding;排除不在 package 里的场次 fail-closed。
+    excluded = set(exclude_games or [])
+    unknown_excluded = excluded - expected_games
+    if unknown_excluded:
+        raise CacheError(
+            f"excluded games not in package samples: {sorted(unknown_excluded)}"
+        )
+    required_games = expected_games - excluded
     games = {}
     for path in kpr_manifest_paths:
         game = _load_bound_game(path, checkpoint_sha256)
         if game["game_id"] in games:
             raise CacheError(f"duplicate kpr manifest for game: {game['game_id']}")
         games[game["game_id"]] = game
-    if set(games) != expected_games:
+    if set(games) != required_games:
         raise CacheError(
-            f"kpr manifests must cover exactly {sorted(expected_games)};"
+            f"kpr manifests must cover exactly {sorted(required_games)};"
             f" got {sorted(games)}"
         )
 
     sample_index = _resolve_sample_index(package["samples"])
-    sequences = sorted(dataset["sequences"], key=lambda row: row["sequence_id"])
+    sequences = sorted(
+        (
+            row
+            for row in dataset["sequences"]
+            if row.get("game_id") not in excluded
+        ),
+        key=lambda row: row["sequence_id"],
+    )
     sequence_ids: list[str] = []
     features = np.zeros(
         (len(sequences), TARGET_WINDOW_MAX, EXPECTED_PARTS, EXPECTED_DIM),
@@ -311,6 +328,7 @@ def build_cache(
         "cache_mode": "temporal_identity_embedding_cache",
         "checkpoint_sha256": checkpoint_sha256,
         "competition": "CBA",
+        "excluded_games": sorted(excluded),
         "games": {
             game_id: {
                 "checkpoint": game["checkpoint"],
@@ -366,6 +384,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="期望的 backbone checkpoint sha256(缺省=冻结 KPR;微调产物须显式传入微调权重 sha)",
     )
+    parser.add_argument(
+        "--exclude-game",
+        action="append",
+        default=None,
+        dest="exclude_games",
+        help="显式排除的封存场次(可重复):其序列不进缓存、embedding 不被读取;"
+        "排除 package 之外的场次会 fail-closed",
+    )
     return parser.parse_args(argv)
 
 
@@ -378,6 +404,7 @@ def main(argv: list[str] | None = None) -> int:
             args.kpr_manifests,
             args.output,
             args.checkpoint_sha256,
+            args.exclude_games,
         )
     except (
         CacheError,

@@ -184,6 +184,7 @@ def _args(fixture: dict, epochs: int = 40) -> Namespace:
         delta_cache=None,
         package=None,
         number_assignments=None,
+        pair_features=None,
     )
 
 
@@ -556,3 +557,172 @@ def test_infer_unbound_cache_override(tmp_path: Path) -> None:
         infer(ns(False, tmp_path / "infer-bound"))
     manifest = infer(ns(True, tmp_path / "infer-unbound"))
     assert manifest["cache_binding"] == "unbound_override(cross-seed development preview)"
+
+
+def _pair_features_sidecar(
+    path: Path, pair_ids: list[str], names: tuple[str, ...] = ("d_shoe", "d_face")
+) -> Path:
+    payload = {
+        "feature_mode": "handcrafted_pair_distances",
+        "features": list(names),
+        "pairs": {
+            pair_id: {name: 0.5 + 0.1 * j for j, name in enumerate(names)}
+            for pair_id in pair_ids
+        },
+        "schema_version": 1,
+    }
+    _write_json(path, payload)
+    return path
+
+
+def test_fused_epoch_zero_matches_generic_baseline(tmp_path: Path) -> None:
+    """pair MLP 扩维 + 手工特征支路下,gate=0 的未训练头仍须逐点等于基线。"""
+
+    fixture = _build_fixture(tmp_path)
+    inputs = load_bound_inputs(fixture["cache"], fixture["dataset"])
+    arrays = inputs["arrays"]
+    seq_index = train_mod.sequence_index(arrays)
+    torch.manual_seed(0)
+    model = train_mod.TemporalIdentityHead(pair_features=train_mod.PAIR_FEATURES + 2)
+    pairs = [row for row in inputs["labels"] if row["split"] == "tune"]
+    extras = {pair["pair_id"]: [3.0, 7.0] for pair in pairs}
+    scored = train_mod.compute_pair_distances(
+        model, arrays, pairs, seq_index, inputs["motion"], extras=extras
+    )
+
+    def baseline_side(sequence_id: str) -> tuple[np.ndarray, np.ndarray]:
+        idx = seq_index[sequence_id]
+        weights = arrays["quality"][idx] * arrays["mask"][idx]
+        weights = weights / weights.sum()
+        parts = (arrays["features"][idx] * weights[:, None, None]).sum(axis=0)
+        norms = np.linalg.norm(parts, axis=1, keepdims=True)
+        parts = np.divide(parts, norms, out=np.zeros_like(parts), where=norms > 0)
+        vis = (arrays["visibility"][idx] * weights[:, None]).sum(axis=0)
+        return parts, vis
+
+    for row in scored:
+        pair = next(p for p in pairs if p["pair_id"] == row["pair_id"])
+        left = baseline_side(pair["left_sequence_id"])
+        right = baseline_side(pair["right_sequence_id"])
+        weights = left[1] * right[1]
+        similarity = float(
+            np.sum((left[0] * right[0]).sum(axis=1) * weights) / weights.sum()
+        )
+        assert row["distance"] == pytest.approx(1.0 - similarity, abs=1e-5)
+
+
+def test_load_handcrafted_pair_features_rules(tmp_path: Path) -> None:
+    sidecar = _pair_features_sidecar(tmp_path / "pf.json", ["p0"])
+    names, raw = train_mod.load_handcrafted_pair_features(sidecar)
+    assert names == ["d_shoe", "d_face"]
+    assert raw["p0"] == [0.5, 0.6]
+
+    bad = tmp_path / "bad.json"
+    _write_json(bad, {"feature_mode": "something_else", "features": ["x"], "pairs": {}})
+    with pytest.raises(TrainError, match="not a handcrafted pair distances"):
+        train_mod.load_handcrafted_pair_features(bad)
+
+    mismatch = tmp_path / "mismatch.json"
+    _write_json(
+        mismatch,
+        {
+            "feature_mode": "handcrafted_pair_distances",
+            "features": ["d_shoe", "d_face"],
+            "pairs": {"p0": {"d_shoe": 1.0}},
+        },
+    )
+    with pytest.raises(TrainError, match="malformed for pair"):
+        train_mod.load_handcrafted_pair_features(mismatch)
+
+
+def test_impute_handcrafted_features_uses_train_median() -> None:
+    names = ["d_shoe", "d_face"]
+    raw = {
+        "train-a": [10.0, 1.0],
+        "train-b": [30.0, None],
+        "tune-a": [None, 9.0],
+    }
+    train_pairs = [{"pair_id": "train-a"}, {"pair_id": "train-b"}]
+    required = train_pairs + [{"pair_id": "tune-a"}]
+    extras, medians = train_mod.impute_handcrafted_features(
+        names, raw, train_pairs, required
+    )
+    # train 中位数:d_shoe=20(train-a/b),d_face=1.0(仅 train-a 非空)。
+    assert medians == [20.0, 1.0]
+    assert extras["train-b"] == [30.0, 1.0]  # train 缺值同样用 train 中位数
+    assert extras["tune-a"] == [20.0, 9.0]  # tune 缺值不许用 tune 统计
+
+    with pytest.raises(TrainError, match="lack pairs"):
+        train_mod.impute_handcrafted_features(names, raw, train_pairs, [
+            {"pair_id": "train-a"}, {"pair_id": "ghost"}
+        ])
+    with pytest.raises(TrainError, match="entirely missing on train"):
+        train_mod.impute_handcrafted_features(
+            names,
+            {"train-a": [None, 1.0], "tune-a": [5.0, 9.0]},
+            [{"pair_id": "train-a"}],
+            [{"pair_id": "train-a"}, {"pair_id": "tune-a"}],
+        )
+
+
+def test_train_fused_end_to_end(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    pair_ids = ["train-p0", "train-p1", "tune-p0", "tune-p1"]
+    sidecar = _pair_features_sidecar(tmp_path / "pf.json", pair_ids)
+    args = _args(fixture)
+    args.pair_features = sidecar
+    manifest = train(args)
+    summary = manifest["summary"]
+    record = json.loads((fixture["output"] / "training-record.json").read_text())
+    assert record["config"]["pair_features"] == train_mod.PAIR_FEATURES + 2
+    assert record["bindings"]["pair_features_sha256"] == sha256_file(sidecar)
+    assert record["model"]["pair_features"][-2:] == ["d_shoe", "d_face"]
+    assert len(record["model"]["pair_features_handcrafted_medians_train"]) == 2
+    base_model = train_mod.TemporalIdentityHead(dim=32, heads=2, ff_dim=64)
+    base_params = sum(p.numel() for p in base_model.parameters())
+    assert summary["param_count"] == base_params + 2 * train_mod.MOTION_PROJ_DIM
+    assert manifest["inputs"]["pair_features"]["sha256"] == sha256_file(sidecar)
+
+    # 融合权重可经 infer 复算(维度从 record config 恢复,sidecar 绑定校验)。
+    infer_output = tmp_path / "infer-tune-fused"
+    infer_manifest = infer(
+        Namespace(
+            cache=fixture["cache"],
+            dataset=fixture["dataset"],
+            training_manifest=fixture["output"] / "manifest.json",
+            split="tune",
+            output=infer_output,
+            delta_cache=None,
+            package=None,
+            number_assignments=None,
+            pair_features=sidecar,
+            unbound_cache=False,
+        )
+    )
+    assert infer_manifest["summary"] == {"pairs": 2}
+
+    # 融合模型缺 sidecar 必须拒绝。
+    with pytest.raises(TrainError, match="--pair-features is required"):
+        infer(
+            Namespace(
+                cache=fixture["cache"],
+                dataset=fixture["dataset"],
+                training_manifest=fixture["output"] / "manifest.json",
+                split="tune",
+                output=tmp_path / "infer-missing",
+                delta_cache=None,
+                package=None,
+                number_assignments=None,
+                pair_features=None,
+                unbound_cache=False,
+            )
+        )
+
+
+def test_train_fused_rejects_incomplete_sidecar(tmp_path: Path) -> None:
+    fixture = _build_fixture(tmp_path)
+    sidecar = _pair_features_sidecar(tmp_path / "pf.json", ["train-p0", "tune-p0"])
+    args = _args(fixture)
+    args.pair_features = sidecar
+    with pytest.raises(TrainError, match="lack pairs"):
+        train(args)
