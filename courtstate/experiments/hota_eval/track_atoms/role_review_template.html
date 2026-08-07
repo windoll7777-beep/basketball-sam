@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>CBA Role Gold 盲审（dry-run，仅核格式）</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 2rem; background:#fafafa; color:#222; }
+  .warn { background:#fff7e6; border:1px solid #ffd591; padding:.6rem 1rem; border-radius:6px; margin-bottom:1rem; }
+  .item { background:#fff; border:1px solid #eee; border-radius:8px; padding:1rem; margin-bottom:1rem; }
+  .item h3 { margin-top:0; font-size:1rem; color:#555; }
+  .evidence { font-size:.85rem; color:#666; background:#f6f8fa; padding:.6rem; border-radius:4px; }
+  .evidence code { color:#a33; }
+  .label { display:inline-block; margin:.3rem .6rem .3rem 0; }
+  .label button { padding:.4rem .8rem; border:1px solid #bbb; border-radius:4px; background:#fff; cursor:pointer; }
+  .label button.selected { background:#1677ff; color:#fff; border-color:#1677ff; }
+  .hidden { display:none; }
+  .meta { font-size:.75rem; color:#999; margin-top:.4rem; }
+</style>
+</head>
+<body>
+<div class="warn">
+  <strong>本页为 dry-run 格式核验包，不是最终 Gold。</strong>
+  每道题只给一个明确 subject 的单帧/时间片证据。请只回答这个画面中主体属于
+  <code>player_candidate</code>（球员候选）/ <code>non_player_candidate</code>
+  （非球员候选）/ <code>unknown</code>（缺证据或冲突）。
+  页面已隐藏 game / raw track / component / team / LR 分数 / 号码 / 源路径。
+  <br>可用 subtype（可选，不强制）：referee / staff / bench / spectator。
+</div>
+<div id="root"></div>
+<div id="__STATUS_JSON__"></div>
+<script>
+  const REVIEW_ITEMS = __REVIEW_ITEMS_JSON__;
+  const BINDING = __BINDING_JSON__;
+  const NAMESPACE = __NAMESPACE_JSON__;
+  // localStorage 隔离：binding 变化即丢弃旧答案，防止串题。
+  const STORE_KEY = "role_review_answers_" + NAMESPACE;
+  let answers = {};
+  try { answers = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); } catch (e) { answers = {}; }
+
+  const root = document.getElementById("root");
+  REVIEW_ITEMS.forEach((item) => {
+    const wrap = document.createElement("div");
+    wrap.className = "item";
+    const title = document.createElement("h3");
+    title.textContent = "题目 " + item.review_id + "（盲审，无身份锚定信息）";
+    wrap.appendChild(title);
+
+    const ev = document.createElement("div");
+    ev.className = "evidence";
+    const shown = item.public_evidence || {};
+    // Render the subject crop first (this is what the reviewer actually judges),
+    // then show the de-identified numeric evidence below it.
+    let html = "";
+    if (shown.crop_path) {
+      html += '<img src="' + shown.crop_path + '" alt="subject crop" '
+        + 'style="max-height:360px;border:2px solid #1677ff;border-radius:4px;display:block;margin-bottom:.5rem">';
+    } else {
+      html += '<div class="warn">本题无物化 crop，无法视觉判断，请选 unknown。</div>';
+    }
+    html += "可见证据（已脱敏）：<pre>" + JSON.stringify(shown, null, 2) + "</pre>";
+    ev.innerHTML = html;
+    wrap.appendChild(ev);
+
+    const choice = document.createElement("div");
+    choice.className = "label";
+    ["player_candidate","non_player_candidate","unknown"].forEach((lbl) => {
+      const b = document.createElement("button");
+      b.textContent = lbl;
+      if (answers[item.review_id] && answers[item.review_id].role === lbl) {
+        b.className = "selected";
+      }
+      b.onclick = () => {
+        answers[item.review_id] = Object.assign({}, answers[item.review_id], { role: lbl });
+        localStorage.setItem(STORE_KEY, JSON.stringify(answers));
+        choice.querySelectorAll("button").forEach((x) => x.className = "");
+        b.className = "selected";
+        refreshStatus();
+      };
+      choice.appendChild(b);
+    });
+    wrap.appendChild(choice);
+
+    const note = document.createElement("input");
+    note.placeholder = "可选 subtype: referee/staff/bench/spectator（不强制）";
+    note.value = (answers[item.review_id] && answers[item.review_id].subtype) || "";
+    note.onchange = () => {
+      answers[item.review_id] = Object.assign({}, answers[item.review_id], { subtype: note.value || null });
+      localStorage.setItem(STORE_KEY, JSON.stringify(answers));
+      refreshStatus();
+    };
+    wrap.appendChild(note);
+
+    root.appendChild(wrap);
+  });
+
+  function refreshStatus() {
+    const answered = Object.keys(answers).length;
+    document.getElementById("__STATUS_JSON__").textContent =
+      "已答 " + answered + " / " + REVIEW_ITEMS.length + " 题。导出 JSON 后交回。";
+  }
+  refreshStatus();
+
+  const exp = document.createElement("button");
+  exp.textContent = "导出答案 JSON";
+  exp.onclick = () => {
+    const blob = new Blob([JSON.stringify({
+      reviewer: "", binding: BINDING, answers: answers
+    }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "role_review_answers.json"; a.click();
+  };
+  document.body.insertBefore(exp, root);
+</script>
+</body>
+</html>
