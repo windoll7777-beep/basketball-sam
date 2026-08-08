@@ -118,3 +118,36 @@ owner 指出之前有把 H 调好的工作。git 历史证实：
 - 是否投入"让 court-space-pipeline 切到 KaliCourtDetector 路径 + 多帧聚合修三分线"——这是
   court_calib/07-14 任务范畴的实质改进，但对 role/identity 的 court 证据是正向。
 - 或先采方案 D（advisory 保留），推进非 court 路线，court 改进留给 07-14。
+
+### 5.5 逐帧 H 剧烈不稳（动态视频暴露，2026-08-08）
+
+owner 看逐帧 KaliCourtDetector 渲染的对应视频，判"又不贴合了，明显不对"——与 frame0 单帧
+FIBA 线图（贴合）矛盾。实测逐帧 H 差异（4 角点平均位移，相对 frame0）：
+
+| frame | 位移 px |
+|---|---:|
+| 1 | 40 |
+| **2** | **185840（H 崩）** |
+| 5 | 310 |
+| 10 | 1429 |
+| 50 | 22382（崩） |
+| 100 | 297 |
+
+**根因**：KaliCourtDetector 逐帧 H 极不稳定——frame0 单帧碰巧较好（贴合），但 frame2/50 等
+帧关键点检测差导致 H 完全崩溃（18 万 px 位移）。kali_trace_stability 报的 33cm 抖动只统计了
+成功帧，掩盖了崩溃帧；动态视频暴露了帧间乱跳。
+
+**含义**：
+- 单帧 H（如 frame0）可用做静态标定，但**逐帧 H 必须时序平滑**才能用于动态轨迹。
+- 修复方向：CP_H_SMOOTH（court_project 的跨帧中位+MAD 剔除崩溃帧 + 插值）。court-space-smoke
+  的 hsmooth-v1 是干这个的，但之前实测它 H 与 baseline 一样（可能没真正生效/单 shot 无意义）。
+- 这是 court_project_tracklets 配置/实质开发（需把 KaliCourtDetector 逐帧 H 接平滑逻辑），
+  属 court_calib/07-14 范畴。
+
+### 5.6 court 方向总结（2026-08-08）
+
+- pipeline RANSAC 路径：test9 失败（v2 拒绝）。
+- KaliCourtDetector 单帧 H：frame0 贴合（owner 确认），但三分线外推 + 逐帧崩溃。
+- 逐帧 KaliCourtDetector：H 不稳（部分帧崩），动态不可用，需时序平滑。
+- **结论**：court 坐标在 test9 没有现成可用的稳定产出。要可用需实质投入（H 时序平滑 +
+  可能 near 点修三分线），属 court_calib/07-14 任务。本任务建议 court 作 advisory，推进非 court。
