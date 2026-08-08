@@ -51,6 +51,10 @@
     // Render the subject crop first (this is what the reviewer actually judges),
     // then show the de-identified numeric evidence below it.
     let html = "";
+    if (shown.quality_flag && shown.quality_flag !== "ok") {
+      html += '<div class="warn">⚠ 自动质量门标记为 <code>' + shown.quality_flag
+        + '</code>（疑似误检/空框/过小）。若框里确实无人或看不清，请选 <code>unknown</code>，不要硬猜。</div>';
+    }
     if (shown.crop_path) {
       html += '<img src="' + shown.crop_path + '" alt="subject crop" '
         + 'style="max-height:360px;border:2px solid #1677ff;border-radius:4px;display:block;margin-bottom:.5rem">';

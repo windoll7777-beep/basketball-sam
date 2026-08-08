@@ -114,7 +114,7 @@
   "production_promotion_allowed": false,
   "review_template": {
     "path": "courtstate/experiments/hota_eval/track_atoms/role_review_template.html",
-    "sha256": "554658069e29cbce11a5882c9e818867085f4dd22bcbd91b439016eab1031ce8"
+    "sha256": "5ab3fe6467a7800b397c6449931f6d253467e76364c53bbac64f3c20124fd18e"
   },
   "review_tier": "owner_single_review",
   "schema_version": 1,

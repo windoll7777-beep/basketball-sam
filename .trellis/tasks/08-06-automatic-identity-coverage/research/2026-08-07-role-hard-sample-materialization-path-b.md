@@ -142,3 +142,78 @@ config：`role_hard_sample_demo_config.json`，frame_range `[[77,83],[189,196]]`
 - test3/test4 的 `production-tracklets.jsonl` 缺失（只有 test5–9 有）。
 - 4a 首版只能在 test5–9 + test11 做；test3/4 需另补 tracklets 或用其他 detection 来源，
   不在本批次。
+
+### 10.5 4b 启发式候选实测 + 质量门局限（2026-08-07）
+
+为减少 owner 拖视频，用启发式（稀疏 + 小框 + 长跨度 tracklet）从 test9 production-tracklets
+挑疑似非球员轨迹（t11/t16/t17），用其 frame 小段产候选盲审包
+`outputs/role-hard-sample-test9-candidate-v1/`（53 题）。owner 目检候选 crop 反馈：
+
+- **t11、t17 是裁判**（启发式有效）——4b 能定位裁判，可批量给 test5–9 产候选。
+- **t16 frame113 的 crop 里没有任何人** —— detector 误检（bbox=(882,195,932,304)，
+  score0.78，std46.9，有纹理但不是人，疑似观众席/广告牌角）。
+
+由此新增 builder 质量门 `_quality_flag`（bbox 高度<60 或裁出像素 std<25 标
+`low_quality_candidate`，模板加⚠警告），并发现其**真实局限**：
+
+- 质量门只挡"明显空框/极小框"；**挡不住 t16 这种"有纹理的非人误检"**（std46.9、h109
+  都过门），后者只能靠 owner 盲审选 unknown。
+- 这是诚实边界：自动门降低 owner 成本但不替代人眼判断；unknown 在 validator 里保留，
+  不污染 Gold。
+
+validator 已扩展接受 hard sample purpose；模板加 quality_flag 渲染；20 个相关测试仍过。
+
+### 10.6 test9 候选包 owner 盲审结果（首个含负样本的 role Gold 雏形）
+
+owner 标完 53 题，validator 校验通过：binding/checksum 全匹配、53/53 全答、提交 byte-for-byte
+归档到 `outputs/role-hard-sample-test9-candidate-v1-validation/`。
+
+role 分布（**首次含非球员样本**）：
+
+- player_candidate = 45
+- non_player_candidate = 3（裁判：t11 frame12/33、t17 frame109）
+- unknown = 5（t16 frame113/291 广告牌噪音、t18 frame113 场外广告牌墙、
+  t6 frame274、t17 frame165 看不清）
+
+关键发现（不掩盖）：
+
+1. **启发式候选有效**：t11/t17 裁判被正确定位并标注，4b 路线可批量给 test5–9 产候选。
+2. **detector 把广告牌/观众席误检成 player**（t16、t18 frame113），这些被 owner 标 unknown
+   过滤——证实自动质量门挡不住，必须人眼。
+3. **同一 tracklet 不同帧 role 可不同**：t17 frame109 标裁判、frame165 标 unknown——
+   证明不能按 tracklet 假设 role，必须逐观察判。
+4. **首版 Gold 仍 owner_single_review**、`gold_eligible=false`、`production_promotion_allowed=false`；
+   样本量（3 负样本）远不够校准 role 拒识门，需扩到 test5–8 + 更多候选 tracklet。
+5. validator 的 `by_stratum` 计在 `?` 下，因 hard sample private manifest 无 stratum 字段
+   （路 A 有）——不影响 Gold 正确性，后续补。
+
+### 10.7 扩到 test5–8 批量产候选（2026-08-07/08）
+
+对 test5/6/7/8 各跑启发式（稀疏 dens<0.3 + 持续 5–60 obs + 框高 120–200 像人），
+挑强候选 tracklet（test5:t9/t12/t17/t23，test6:t15/t17，test7:t4/t18，test8:t12/t13），
+取每段连续帧作 manual_frame_ranges，批量产 4 个候选盲审包
+（test5=77, test6=55, test7=42, test8=44 题）。
+
+5 场 owner 盲审 role Gold 汇总（owner_single_review，gold_eligible=false）：
+
+| game | player_candidate | non_player_candidate | unknown | 合计 |
+|---|---:|---:|---:|---:|
+| test9 | 45 | 3 | 5 | 53 |
+| test5 | 63 | 10 | 4 | 77 |
+| test6 | 44 | 5 | 6 | 55 |
+| test7 | 32 | 8 | 2 | 42 |
+| test8 | 40 | 2 | 2 | 44 |
+| **合计** | **224** | **28** | **19** | **271** |
+
+- **5 场 role Gold 完成**：271 个 owner-single-review 标注，**28 个裁判负样本**（占比 10.3%），
+  19 个 unknown（含广告牌/观众席误检）。从最初"39 题全球员"到含 28 个负样本，role Gold
+  雏形成型。
+- test3/test4 因无 `production-tracklets.jsonl` 未覆盖（已记录缺口）。
+- 所有标注 validator 校验通过、binding/checksum 匹配、提交 byte-for-byte 归档到
+  `outputs/role-hard-sample-<game>-candidate-v1-validation/`。
+- **仍 owner_single_review / gold_eligible=false / production_promotion_allowed=false**：
+  这是开发 Gold，28 个负样本可用于初步校准 role 拒识信号，但不是生产阈值。
+- 校验产物：`outputs/role-hard-sample-<game>-candidate-v1-validation/`（每场 binding 匹配、
+  提交 byte-for-byte 归档、`test10_opened=false`）。
+- 局限延续：广告牌/观众席误检仍混入，靠 owner unknown 过滤；同一 tracklet 不同帧 role
+  可不同；负样本量即便 5 场凑齐，对 role 拒识门校准仍是"开发 Gold"非生产阈值。

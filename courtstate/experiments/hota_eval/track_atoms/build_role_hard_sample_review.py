@@ -96,6 +96,34 @@ def _binding_sha256(payload: dict) -> str:
     ).hexdigest()
 
 
+def _quality_flag(source_frame: Path, bbox: tuple[int, int, int, int]) -> str:
+    """Flag detector boxes that are probably not a real, visible person.
+
+    Returns ``"ok"`` or ``"low_quality_candidate"``.  A box is low-quality when
+    it is too small to show a recognisable person, or its pixels are too
+    uniform (an empty patch / advert / crowd fragment the detector mistook for
+    a player).  The exact numeric thresholds are kept private (not written to
+    the public page) so they cannot leak box geometry.  We never drop the box
+    — owner still sees it and can answer ``unknown``.
+    """
+    import cv2  # deferred
+
+    x1, y1, x2, y2 = bbox
+    height = y2 - y1
+    if height < 60:
+        return "low_quality_candidate"
+    image = cv2.imread(str(source_frame))
+    if image is None:
+        return "low_quality_candidate"
+    patch = image[max(0, y1):y2, max(0, x1):x2]
+    if patch.size == 0:
+        return "low_quality_candidate"
+    gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+    if float(gray.std()) < 25.0:
+        return "low_quality_candidate"
+    return "ok"
+
+
 def build_hard_sample_package(
     *,
     config_path: Path,
@@ -188,8 +216,15 @@ def build_hard_sample_package(
                 "y2": pick.bbox[3],
             }
             write_evidence_crop(source_path, row, output / crop_relative, "subject", 1)
+            # Quality gate: detector occasionally emits boxes that are not a
+            # real person (crowd/advert fragments, score-area noise). We do not
+            # drop them — that would hide detector errors — but we flag the
+            # suspiciously small or content-poor ones so the owner can pick
+            # `unknown` instead of guessing a role for an empty box.
+            quality_flag = _quality_flag(source_path, pick.bbox)
             public_evidence = {
                 "crop_path": crop_relative.as_posix(),
+                "quality_flag": quality_flag,
                 # NOTE: deliberately no game / tracklet / cls / team / frame / number.
             }
             review_items.append(

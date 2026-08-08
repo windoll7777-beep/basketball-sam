@@ -93,7 +93,11 @@ def validate_submission(
         raise FileExistsError(f"output already exists: {output}")
     manifest_path = package / "manifest.json"
     manifest = _read_json(manifest_path, "role review manifest")
-    if manifest.get("purpose") != "blind role gold review (dry-run format verification)":
+    valid_purposes = {
+        "blind role gold review (dry-run format verification)",
+        "blind role hard-sample review (owner-preselected frames)",
+    }
+    if manifest.get("purpose") not in valid_purposes:
         raise RoleReviewValidationError("manifest purpose is not a role review")
     for flag in ("advisory_only", "gold_eligible", "test10_opened"):
         if manifest.get(flag) is not True and manifest.get(flag) is not False:

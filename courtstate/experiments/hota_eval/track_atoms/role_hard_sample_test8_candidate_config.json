@@ -1,0 +1,35 @@
+{
+  "competition": "CBA",
+  "games": [
+    {
+      "game": "test8",
+      "manual_frame_ranges": [
+        [
+          124,
+          131
+        ],
+        [
+          183,
+          185
+        ],
+        [
+          108,
+          114
+        ],
+        [
+          86,
+          87
+        ]
+      ],
+      "production_tracklets": {
+        "path": "outputs/gold-cba-test8/production-tracklets.jsonl",
+        "sha256": "75ee2bca24abda11b8aa792e15f048b8a4f03fe2620c171d051ac8920674b31e"
+      },
+      "video": "/Users/zhangwendong/Downloads/test8.mp4"
+    }
+  ],
+  "production_promotion_allowed": false,
+  "review_tier": "owner_single_review",
+  "schema_version": 1,
+  "test10_opened": false
+}
