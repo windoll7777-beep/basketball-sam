@@ -151,3 +151,29 @@ FIBA 线图（贴合）矛盾。实测逐帧 H 差异（4 角点平均位移，�
 - 逐帧 KaliCourtDetector：H 不稳（部分帧崩），动态不可用，需时序平滑。
 - **结论**：court 坐标在 test9 没有现成可用的稳定产出。要可用需实质投入（H 时序平滑 +
   可能 near 点修三分线），属 court_calib/07-14 任务。本任务建议 court 作 advisory，推进非 court。
+
+### 5.7 逐帧 H 灾难性不稳的量化（2026-08-08 最终结论）
+
+经多轮可视化迭代（owner 目检逐帧画线视频"疯狂抖动"），量化 test9 逐帧 H 抖动：
+
+- 150 帧 H 全部 valid（detect 不拒绝），但**相对 consensus 位移**：
+  median=286px, mean=3247px, p90=3915px, **max=279597px（H 完全飞）**。
+- **97% 的帧位移>50px**，83% 的帧>100px —— 几乎全部帧都偏。
+- 相邻帧跳变 median=220px（每帧跳 220px）—— 这就是 owner 看到的"疯狂抖动"。
+- 11 帧滑动中值滤波无效：因为坏帧占 97%，中值本身被坏帧主导。
+
+**根因最终确认**：KaliCalib 对 test9 这个机位**逐帧关键点检测系统性差**（v2 收紧门 8/8 帧全
+拒绝已证明），只有极少数帧（如 frame0）能算出好 H。这不是调参/时序平滑能解决的——好帧太少，
+任何逐帧方法都被坏帧淹没。
+
+**只有手工标定**（人标注 test9 关键帧的球场关键点 → findHomography）能产出稳定可用 H，属
+court_calib/07-14 任务的重投入，非本任务。
+
+### 5.8 court 在本任务的最终处置
+
+- court 坐标在 test9（及推测 test5-8 同机位问题）**不可用作硬证据，advisory 都勉强**。
+- role 拒识信号分析已证明：无 court 时 role 信号不足（§3）；但 court 不可用，只能走非 court
+  多证据联合（颜色/纹理/同帧约束等）。
+- **本任务（08-06）停止 court 深挖**，court 改进归 court_calib/07-14。court 坐标相关代码
+  （joiner/test9 产物）保留作 advisory 参考，不进 production。
+- 全程 `test10_opened=false`，未改 production 默认。
