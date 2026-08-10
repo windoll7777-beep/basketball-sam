@@ -94,12 +94,14 @@ def draw_full_court(
         bb = _project(H, np.array([[bx, cy - 90], [bx, cy + 90]]))
         cv2.line(img, tuple(bb[0]), tuple(bb[1]), (0, 255, 255), thick)
 
-    for bx, base_x in ((bx_near, 0), (bx_far, FL)):  # two 3pt arcs + corner lines
+    for bx, base_x, sign in ((bx_near, 0, 1), (bx_far, FL, -1)):  # two 3pt arcs + corner lines
+        # sign: 左半场弧朝场内(+x)，右半场弧朝场内(-x)。旧代码两弧都用 +，
+        # 导致右半场三分弧画到底线外(场外)，右半场视角三分线系统性飘出场地。
         t_lo, t_hi = -1.2, 1.2
         y_lo = cy + 675 * np.sin(t_lo)
         y_hi = cy + 675 * np.sin(t_hi)
-        x_arc_end = bx + 675 * np.cos(t_lo)
-        arc = _project(H, np.array([[bx + 675 * np.cos(t), cy + 675 * np.sin(t)] for t in np.linspace(t_lo, t_hi, 40)]))
+        x_arc_end = bx + sign * 675 * np.cos(t_lo)
+        arc = _project(H, np.array([[bx + sign * 675 * np.cos(t), cy + 675 * np.sin(t)] for t in np.linspace(t_lo, t_hi, 40)]))
         cv2.polylines(img, [arc], False, color, thick)
         cv2.polylines(img, [_project(H, np.array([[base_x, y_lo], [x_arc_end, y_lo]]))], False, color, thick)
         cv2.polylines(img, [_project(H, np.array([[base_x, y_hi], [x_arc_end, y_hi]]))], False, color, thick)
