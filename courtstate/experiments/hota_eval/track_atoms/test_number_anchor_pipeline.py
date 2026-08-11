@@ -17,10 +17,12 @@ from number_anchor_pipeline import (
     build_render_rows,
     build_safe_assignments,
     candidate_number_for_digits,
+    enrich_subject_safe_votes,
     full_read_vote_counts,
     load_spans,
     load_teams,
     lock_numbers,
+    lock_strong_numbers,
     max_neighbor_overlap,
     select_top_k_frames,
     spans_overlap,
@@ -274,6 +276,70 @@ def test_conflicting_reads_inside_bout_cast_no_vote():
     counts, detail = aggregate_digit_bouts(rows, bout_gap=15)
     assert counts == {}
     assert detail["g::t2"]["conflicting_bouts"] == 1
+
+
+def _strong_vote(frame: int, raw: str = "22", **updates) -> dict:
+    row = {
+        "tracklet_key": "g::t27",
+        "frame_idx": frame,
+        "raw": raw,
+        "subject_safe": True,
+        "height": 200.0,
+        "back_score": 80.0,
+    }
+    row.update(updates)
+    return row
+
+
+def test_strong_number_lock_uses_temporal_strata_without_reentry():
+    rows = [_strong_vote(frame) for frame in range(100, 124, 2)]
+    locks, detail = lock_strong_numbers(rows, {"g::t27": [22]})
+    assert locks == {"g::t27": 22}
+    assert detail["g::t27"]["quality_eligible_full_reads"] == 12
+    assert detail["g::t27"]["frame_span"] == 22
+    assert len(detail["g::t27"]["temporal_buckets"]) >= 2
+    assert detail["g::t27"]["confidence_kind"].endswith("not_named_gold_calibration")
+
+
+def test_strong_number_lock_fails_closed_on_one_conflicting_full_read():
+    rows = [_strong_vote(frame) for frame in range(100, 124, 2)]
+    rows.append(_strong_vote(126, raw="21"))
+    locks, detail = lock_strong_numbers(rows, {"g::t27": [21, 22]})
+    assert locks == {}
+    assert "conflicting_full_number" in detail["g::t27"]["reasons"]
+
+
+def test_strong_number_lock_rejects_correlated_or_quality_unknown_reads():
+    same_stratum = [_strong_vote(frame) for frame in range(100, 107)]
+    locks, detail = lock_strong_numbers(
+        same_stratum,
+        {"g::t27": [22]},
+        policy={"min_consensus_lower_bound": 0.0},
+    )
+    assert locks == {}
+    assert "insufficient_frame_span" in detail["g::t27"]["reasons"]
+    missing_quality = [
+        {"tracklet_key": "g::t27", "frame_idx": frame, "raw": "22", "subject_safe": True}
+        for frame in range(100, 124, 2)
+    ]
+    locks, detail = lock_strong_numbers(missing_quality, {"g::t27": [22]})
+    assert locks == {}
+    assert detail["g::t27"]["rejected_rows"] == {"quality_unavailable": 12}
+
+
+def test_enrich_subject_safe_votes_joins_quality_without_review_labels():
+    votes = [{"tracklet_key": "g::t1", "frame_idx": 5, "raw": "22"}]
+    safe = [{
+        "tracklet_key": "g::t1", "frame_idx": 5, "crop": "crops/x.jpg",
+        "subject_safe": True, "max_neighbor_overlap": 0.0,
+    }]
+    orientation = [{"tracklet_key": "g::t1", "frame_idx": 5, "back_score": 80, "height": 200}]
+    assert enrich_subject_safe_votes(votes, safe, orientation) == [{
+        "tracklet_key": "g::t1", "frame_idx": 5, "raw": "22",
+        "crop": "crops/x.jpg", "subject_safe": True, "max_neighbor_overlap": 0.0,
+        "back_score": 80.0, "height": 200.0,
+        "quality_provenance": "pose_back_score_v1+subject_overlap_v1",
+    }]
 
 
 def test_auto_lock_requires_subject_safe_vote_rows():

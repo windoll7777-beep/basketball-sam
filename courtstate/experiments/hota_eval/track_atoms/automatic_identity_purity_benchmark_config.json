@@ -1,0 +1,71 @@
+{
+  "candidate_reports": [
+    {
+      "game": "test3",
+      "path": "outputs/auto-identity-audit/test3/drift-default.json",
+      "sha256": "efc7bf8153ffa3743bef2cfde40823f1047fd82fe16a8817af5d6a52887e1510"
+    },
+    {
+      "game": "test5",
+      "path": "outputs/auto-identity-audit/test5/drift-default.json",
+      "sha256": "2041ae9d96e39be545e884f0006287662fd45fd74a77b8fc9e5cfdb1fbcc0e11"
+    },
+    {
+      "game": "test6",
+      "path": "outputs/auto-identity-audit/test6/drift-default.json",
+      "sha256": "683da42981da35350e10beb75cc7fbf8be68bc5d3e8d917259a2647a6955b0c6"
+    },
+    {
+      "game": "test7",
+      "path": "outputs/auto-identity-audit/test7/drift-default.json",
+      "sha256": "4c4a47963d2ca7a0c2862d57662da6bbab614f62e970782798484004be180a45"
+    },
+    {
+      "game": "test8",
+      "path": "outputs/auto-identity-audit/test8/drift-default.json",
+      "sha256": "7218f8f7a53852259961405ec537595b077f4f40f23dad1f8904d8ff37daed4d"
+    },
+    {
+      "game": "test9",
+      "path": "outputs/auto-identity-audit/test9/drift-default.json",
+      "sha256": "e0652d366f83a0c246553a270006be37d4369aa5c9a389fa09a03e95cf3fa17d"
+    }
+  ],
+  "court_evidence": [
+    {
+      "game": "test5",
+      "manifest_sha256": "d74f246a16fd4d9794b461fc147bacc30071ba63dcf94bf9c812174e0be7e2dc",
+      "package": "outputs/court-advisory-v46-test5-v1"
+    },
+    {
+      "game": "test6",
+      "manifest_sha256": "3f96d6db22bf8f6d77ea96e65a8626f4af17296264d99ee40979ac4842fbd1e2",
+      "package": "outputs/court-advisory-v46-test6-v1"
+    },
+    {
+      "game": "test7",
+      "manifest_sha256": "4080f5894585eb07389423951a9551df4097c890f892c1fd948661eb54b4a134",
+      "package": "outputs/court-advisory-v46-test7-v1"
+    },
+    {
+      "game": "test8",
+      "manifest_sha256": "46ab1424b39a6b9811837a2f338f98d977a6195f2a1976cb494608b78ae9c9a4",
+      "package": "outputs/court-advisory-v46-test8-v1"
+    },
+    {
+      "game": "test9",
+      "manifest_sha256": "323e07d0869e21f822ac71b5e3ee5e1b35c76ccb2926d1f86398f4ab5e1efe93",
+      "package": "outputs/court-advisory-v46-test9-v1"
+    }
+  ],
+  "connector_gold": {
+    "manifest_sha256": "794c511694d71ab5ef1efd95283b9f3481c54643f5eb8e124aeb6666793e9217",
+    "package": "outputs/cross-track-identity-owner-single-review-gold-v1"
+  },
+  "gold_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/number_anchor_gold_regression_config.json",
+    "sha256": "ea3fca94dbaee282b73ae77e7772ea4cdfb3556feee4808180159109e6ad8e9d"
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}

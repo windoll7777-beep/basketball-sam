@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "benchmark_scope": "known_test11_failure_smoke_not_unseen",
+  "game": "test11",
+  "test10_opened": false,
+  "training_allowed": false,
+  "production_promotion_allowed": false,
+  "inputs": {
+    "team_posterior_source": {
+      "path": "courtstate/experiments/hota_eval/track_atoms/team_posterior.py",
+      "sha256": "6679950af2921f5c17b94505594f9e4b485004dc480c5e0ea5dfa3d539931ad9"
+    },
+    "legacy_feature_source": {
+      "path": "courtstate/experiments/hota_eval/team_cluster_v2.py",
+      "sha256": "dfc5d05687257b062cdd6300c1fa8811b593af5e4cbc9b4fdf7b7f1665cabce6"
+    },
+    "tracklets": {
+      "path": "outputs/test11-anchor/tracklets.jsonl",
+      "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+    },
+    "strong_number_report": {
+      "path": "outputs/strong-number-anchor-test11-v3/evaluation_report.json",
+      "sha256": "749b6454fcc1cccb641780bbda1715fc161dd8567905e2f43de433cd3d2deb31"
+    },
+    "owner_review_fixture": {
+      "path": "courtstate/experiments/hota_eval/track_atoms/fixtures/test11-number-anchor-review-v1.json",
+      "sha256": "88ed555ad8a9da003a8eb3927e2a75df8154cab041fa8c791f5d8be3109a6e3d"
+    }
+  },
+  "frames_dir": "outputs/test11-auto-audit/frames",
+  "expected_source_frames": 251,
+  "mixture_policy": {
+    "outlier_quantile": 0.05,
+    "min_component_posterior": 0.9,
+    "random_state": 0
+  },
+  "track_policy": {
+    "min_known_observations": 3,
+    "min_known_fraction": 0.8,
+    "min_stable_fraction": 0.9,
+    "transition_min_fraction": 0.2,
+    "outlier_track_fraction": 0.5
+  }
+}

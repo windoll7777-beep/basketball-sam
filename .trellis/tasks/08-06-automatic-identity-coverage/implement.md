@@ -1,0 +1,144 @@
+# 全自动身份覆盖提升：实施计划
+
+## Phase 0 — Freeze automation baseline
+
+- [ ] 绑定 `0795cc3` 安全实现、7 场 Gold、94 clean/7 held、test11 原视频/tracklets/team/votes checksum。
+- [ ] 新 evaluator 正确报告 test11 自动覆盖=0、人工覆盖=1/34、pending=33/34。
+- [ ] 明确 pending/raw track identity 不计自动身份覆盖，确认 `test10_opened=false`。
+- [x] 明确 7 held 为 questionable diagnostics，不计入 held-out 主分；test3–9 全部标记 development benchmark。
+- [x] 输出零错并 Pareto 扫描合同，删除无实验依据的首轮 `coverage>=50%` 硬门。
+- [x] 新增 benchmark readiness 审计，分别报告 purity/connector/named/court evidence 是否满足生产评估条件。
+- [x] 将 test5–9 v46 advisory court 包按 `(shot_id, tracklet_id, frame_idx)` 精确绑定
+  Gold observation；3832/4704 个已匹配 Gold observation 有可用 inside court 坐标，
+  5 场覆盖使 `court_evidence_ready=true`。outside/unknown 不计可用坐标，也不作负证据。
+
+## Phase 1 — Candidate bakeoff and missing-Gold contract
+
+- [x] 盘点 Gold component、temporal clean pairs、MOT tracklets、手工 LR 特征和 court-space 产物的共同键/schema。
+- [x] 证明现 137 Gold component 不跨 raw track、94 clean pair 都是同轨边界；禁止把 purity Gold 冒充 connector Gold。
+- [x] splitter 定义三路同输入候选：现有 detector、GTA splitter、multi-cue change-point。
+- [x] connector 定义三路 proxy 候选：当前 LR/结构基线、GTA connector、
+  LR+number/team/role/court 约束图；真实跨轨 Gold 建成前全部固定 `proxy_only=true`。
+- [x] GTA connector 已用官方 repo commit `e4d5cc4`、官方 SportsMOT OSNet 权重和原始
+  `refine_tracklets.py` 距离公式做隔离实验；SportsMOT 0.4 只列迁移负基线，不复制为 CBA
+  阈值，不安装/覆盖项目环境。官方 splitter 的 full-track 实验也已在同一冻结来源上完成。
+- [ ] 每一路输出相同的 wrong merge、wrong split、wrong cut、observation/segment/named coverage 与 checksum。
+- [x] 设计并冻结首版真实 cross-track Gold 候选：96/137 个有既有确定性特征证据的
+  component 上，枚举全部跨 raw、时间段不重叠 pair 共 138 对；team/LR 只排序不筛选，
+  模型不得回填 Gold。
+- [x] 完成 owner blind review A：138/138，29 same / 100 different / 9 uncertain；原始导出
+  byte-for-byte 保存并校验。
+- [x] 按用户 2026-08-07 批准的单 reviewer development-Gold 口径完成 11 对 consistency
+  recheck；修正同帧重复框假负样本（780 unfiltered → 716 spatially separate），冻结 26 same /
+  100 different，排除 10 uncertain + 2 unresolved conflict edge，最终 internal conflict=0。
+  review tier 固定 `owner_single_review`，不得声称 independent dual review。
+- [x] 正式 checksum 绑定并运行现有 connector bakeoff：冻结 visual LR、team reject 消融、
+  LOO visual 阈值、LOO multi-cue LR、hard-negative constraint graph、结构规则；pairwise 与
+  identity equivalence closure 分开计分，防止传递闭包把 4 个直接 wrong merge 隐藏成 6 个。
+- [x] GTA 后形成新的 **post-Gold development candidate**：原 6-edge frozen visual+team
+  分支，OR 3 条同时满足 GTA development zero-merge threshold、visual natural boundary `<0`、
+  team 非 opposite 的补充边；direct 8/26、closure 9/26，当前 scope wrong merge=0。
+  该组合明确是看过当前 Gold 后选出的下一考候选，不冒充 pre-frozen/unseen，不授权 test10。
+- [x] readiness 已绑定 owner-single-review cross-track Gold manifest 与 reviewed ledger：
+  26 same / 100 different / 12 excluded，`real_cross_track_connector_ready=true`；同时保留
+  `global_candidate_universe_complete=false`，只授权冻结 feature scope 的 development
+  connector 评估，不冒充全局 production coverage。
+
+## Phase 2 — Strong number evidence
+
+- [x] 新增显式 strong-number 模式：subject-safe full reads 联合 pose back-score/box-height
+  质量门、时间跨度、固定时间桶和 Wilson 一致性下界；不再强制等待离场重入，legacy bout
+  仍保留为可回放旧模式。Wilson 只表示重复读号一致性，未冒充 named-Gold calibrated accuracy。
+- [x] 输出 full/partial、完整号码冲突、质量拒绝原因、时间跨度/桶覆盖、team roster 合法性、
+  team 稳定度和自动 observation/tracklet coverage。
+- [x] test11 无人工 override 候选回归：仅 t27 自动锁 `A#22`；t2/t18 不锁 22；t17 因
+  完整号码冲突、低一致性下界和 A 队 roster 冲突自动阻断。2240 observation 中自动覆盖
+  70（3.125%），33/34 tracklet 仍 pending，连续 3 次逐字节一致。
+- [ ] t17 的 referee 角色仍未被模型自动识别；当前是号码/team-roster 证据阻断，不能冒充
+  role classifier 已完成。补 game-disjoint named-number/role Gold 后再校准 confidence。
+- [ ] 在 game-disjoint Gold 上选择零错并阈值，不使用 test11 track ID 常量。
+
+## Phase 3 — Team and role reject option
+
+- [x] 建成 test11 development candidate：逐 observation 保留双分量 GMM posterior，并输出
+  A/B/unknown/outlier；track summary 不再反写覆盖逐帧序列。2240 observation 全守恒，
+  2090 accepted / 150 outlier；track 为 16 accepted / 11 outlier / 4 suspected transition /
+  3 unknown。
+- [x] 用 strong-number 的 t27→A#22 自动定向颜色簇；只有单队锚时明确记录 opponent
+  complement inference；无锚单测固定 `cluster_only + team=unknown`，不冒充 A/B 语义。
+- [ ] 联合 detector、pose 区域、颜色 outlier、roster 冲突生成 role evidence。
+- [x] test11 已记录 t17：12 observation 中 8 outlier、4 A，track outlier fraction=0.667，
+  自动进入 role/team reject option；但当前只叫 `non_player_or_colour_model_outlier`，不宣称
+  已自动分类为 referee。t2 保留 A(90)/B(73)+7 outlier 的时序变化并标 suspected transition。
+- [ ] 缺少 game-disjoint true team/role Gold；GMM posterior 不是 team correctness calibration，
+  当前 candidate 固定 production promotion disabled。
+
+## Phase 4 — Splitter bakeoff and purity promotion
+
+- [x] 建立现有 drift detector 的 Gold baseline（包含 30 same-component / 2 cross-component / 55 unknown-or-outside 复核结果）。
+- [x] 以完整 7 场 7896 observation / 144 raw track 运行 GTA 官方 splitter：官方默认
+  在 137 个纯 Gold component 中切碎 36 个（2084 observation 偏离组件多数簇），LOO
+  严格门仍在 test6 切碎 1 个 component/12 observation；因此只保留 advisory，不晋升。
+- [x] 完成 exact-frame multi-cue 全扫描：7896 observation、144 raw track、7270 相邻边界；
+  加入 OSNet anchor/window、固定躯干颜色、YOLOv8m pose 肩胯区域颜色、team change、号码诊断、
+  motion/box continuity 与 occlusion。895 张实际消费源帧逐张 SHA256 绑定；pose 有效
+  7855/7896，缺失保持 missing；pair-only 号码证据明确禁止用于 full-track scan。
+- [x] 完成 7 场 leave-one-game-out gate：通用 grid 为 3 wrong / 1 true；满足独立证据定义的
+  OSNet+双颜色结构门为 1 wrong / 1 true；相关的双颜色门虽为 0 wrong / 1 true，但
+  evidence-independence gate 失败。全 development 事后 strict 点为 0 wrong / 2 true，
+  仅冻结作下一 unseen candidate，不冒充 LOO，自动切分继续关闭。
+- [ ] 自动切轨保持 observation conservation，保护带写 unknown transition。
+
+## Phase 5 — Constrained global identity graph
+
+- [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
+- [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
+- [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
+- [ ] 以全局重求解产生 assignment change 与 correction event/latency。
+- [ ] 输出自动/人工/pending 分层及唯一内部 ID。
+- [ ] 对 `without_court` / `with_court` 做同折消融；readiness 已能消费独立
+  checksum-bound v46 court 包，下一步接 global graph，court 缺失不得变成负证据。
+- [x] 完成 connector pair 级 court advisory 诊断：126 对 owner Gold 中 96 对位于
+  test5–9，89 对两端有 usable court；固定 8m/s 物理可达性诊断不改变
+  frozen visual+team 的任何连接，只阻断 structural rule 的 1 条 wrong merge。
+  结论为当前 v46 court 对 connector 边际价值近零，继续 advisory，不升 hard constraint。
+- [x] 按 owner 要求追加 development tuning：在 frozen visual+team baseline 上把 visual
+  扩展门扫描到 round threshold `score<=-0.5`，再经 spatial hard-negative constraint
+  graph 顺序合并，closure 从 6/26 提到 10/26、wrong merge 仍 0。加入 court
+  `speed<=4m/s` 后结果完全相同，说明提升来自 visual 放宽+约束图，不来自 court。
+  该阈值看过当前 Gold，仅冻结为下一 unseen 候选，不晋升 production。
+- [x] 追查“court 为什么没生效”：原先仅用 endpoint speed 作 reject，信息被 visual
+  baseline 完全覆盖；改为把 `log1p(clipped court speed)` + availability 放进严格
+  7-fold LOO multi-cue LR 后，direct same 8→11、wrong merge 4→2，证明 court 有真实
+  增量。但剩余 2 个 test6 wrong merge 均为 same-team 且 court 物理可达，spatial
+  constraint graph 也无法阻断；因此 court 应作为 soft ranking feature，而非单独 hard gate。
+- [x] 将上述 court soft feature 正式固化进 checksum-bound connector evaluator：config
+  绑定 `court-connector-advisory-diagnostic-v1` manifest，逐折仅用 training-fold 可用
+  court speed 中位数填补缺失并携带 availability；正式输出同时报告原 11 维 LOO、
+  `+court soft` 与其 spatial constraint graph。实跑仍复现 direct 11/26、wrong merge=2；
+  constraint graph 为 10/26、wrong merge=2。该方法有真实增量但未过零错并门，推荐生产
+  基线保持 6/26、wrong merge=0，`production_change_allowed=false`。
+
+## Phase 6 — Validation and promotion
+
+- [ ] 7 场 leave-one-game-out 报告 wrong merge/split、unknown promotion、coverage、collision、convergence。
+- [x] 完成 cross-track connector 子范围的 7 场 LOO wrong merge/split 与 closure/hard-constraint
+  报告；该报告不冒充 observation/named identity/correction latency 的全管线验收。
+- [x] splitter/connector 子基准中 94 clean 进入主分；7 questionable held 单列诊断，
+  禁止进入拟合或主准确率分母；全管线其余分项仍待统一报告。
+- [ ] 自动区 wrong merge=0、unknown/non-player promotion=0、collision=0。
+- [ ] 输出 `wrong merge=0` 下的 coverage Pareto 曲线，并在完成开发基准后把冻结 promotion 点写回 PRD；50% 只作阶段目标。
+- [ ] test11 无人工 lock smoke 达到 t17/t2/t18/t27 合同。
+- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（497 passed；8 个既有 PyTorch warning）；
+  新 GTA splitter 与 multi-cue 评估均连续 3 次输出 byte-for-byte 一致。
+- [ ] 所有 manifest 明确 `test10_opened=false`。
+
+## Phase 7 — Spec and handoff
+
+- [ ] 更新 track-atoms、team、number-anchor 和 tracks I/O 自动化合同。
+- [x] 更新 `SESSION_HANDOFF.md` 为 2026-08-07 当前唯一权威交接；旧版原样备份到
+  `SESSION_HANDOFF_HISTORY_2026-08-06.md`。新交接面向能力较弱/便宜模型，已写明自动覆盖、
+  剩余人工比例、未过门项、工作树基线、精确复现命令、SHA256、失败恢复、场景矩阵、
+  test10 封存门与可直接复制的后继启动提示词。
+- [ ] 提交前按 Trellis check / update-spec / batched commit 流程执行。
+- [ ] test10 首考前再次取得用户批准。

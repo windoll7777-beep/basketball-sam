@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -79,6 +80,19 @@ BAND_BOTTOM = 0.60
 UPSCALE = 3
 SAMPLES_PER_TRACKLET = 12
 DEFAULT_MAX_NEIGHBOR_OVERLAP = 0.10
+DEFAULT_STRONG_NUMBER_POLICY = {
+    "min_full_reads": 3,
+    "min_agreement_fraction": 0.80,
+    "min_consensus_lower_bound": 0.70,
+    "consensus_z": 1.96,
+    "min_frame_span": 16,
+    "temporal_bucket_frames": 8,
+    "min_temporal_buckets": 2,
+    "min_box_height": 120.0,
+    "min_back_score_fraction": 0.10,
+    "require_no_full_conflict": True,
+    "require_roster_membership": True,
+}
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -191,7 +205,14 @@ def stage_build_crops(
     k: int = DEFAULT_K,
     max_neighbor_overlap_allowed: float = DEFAULT_MAX_NEIGHBOR_OVERLAP,
 ) -> dict:
-    selected = select_top_k_frames(load_jsonl(scores), k=k)
+    score_rows = load_jsonl(scores)
+    selected = select_top_k_frames(score_rows, k=k)
+    score_lookup: dict[tuple[str, int], dict] = {}
+    for score_row in score_rows:
+        score_key = (str(score_row["tracklet_key"]), int(score_row["frame_idx"]))
+        if score_key in score_lookup:
+            raise ValueError(f"duplicate orientation score: {score_key}")
+        score_lookup[score_key] = score_row
     tracklet_rows = load_jsonl(tracklets)
     boxes = {(r["tracklet_id"], r["frame_idx"]): r for r in tracklet_rows}
     boxes_by_frame: dict[int, list[dict]] = collections.defaultdict(list)
@@ -228,6 +249,9 @@ def stage_build_crops(
             if neighbor_overlap > max_neighbor_overlap_allowed:
                 rejected_subject_unsafe += 1
                 continue
+            score_row = score_lookup.get((key, f))
+            if score_row is None:
+                raise ValueError(f"missing orientation score for {key} frame {f}")
             x1, y1, x2, y2 = int(row["x1"]), int(row["y1"]), int(row["x2"]), int(row["y2"])
             h = y2 - y1
             band = frame[y1 + int(h * BAND_TOP): y1 + int(h * BAND_BOTTOM), max(0, x1):x2]
@@ -243,6 +267,9 @@ def stage_build_crops(
                 "frame_idx": f,
                 "subject_safe": True,
                 "max_neighbor_overlap": round(neighbor_overlap, 4),
+                "back_score": float(score_row["back_score"]),
+                "height": float(score_row["height"]),
+                "quality_provenance": "pose_back_score_v1+subject_overlap_v1",
             })
     manifest_path = out_dir / "manifest.jsonl"
     with manifest_path.open("w", encoding="utf-8") as fh:
@@ -416,6 +443,191 @@ def lock_numbers(vote_counts: dict[str, collections.Counter],
         detail[key] = dict(counter.most_common())
         if len(top) == 1 and top[0][1] >= min_votes:
             locks[key] = top[0][0]
+    return locks, detail
+
+
+def _wilson_lower_bound(successes: int, total: int, z: float) -> float:
+    """Wilson lower confidence bound for a repeated-read agreement rate."""
+    if total <= 0:
+        return 0.0
+    p = successes / total
+    z2 = z * z
+    denominator = 1.0 + z2 / total
+    centre = p + z2 / (2.0 * total)
+    radius = z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)
+    return max(0.0, (centre - radius) / denominator)
+
+
+def enrich_subject_safe_votes(
+    vote_rows: list[dict],
+    subject_safe_rows: list[dict],
+    orientation_rows: list[dict],
+) -> list[dict]:
+    """Join a historical read ledger to independently rebuilt safe crops.
+
+    The join is only by ``(tracklet_key, frame_idx)``.  Duplicate keys or a
+    safe crop without its original vote/orientation evidence fail closed.
+    This helper exists for checksum-bound regression replays; new reads carry
+    these manifest fields directly because ``read_jersey_numbers.py`` copies
+    every input manifest field to its output row.
+    """
+
+    def unique_by_key(rows: list[dict], description: str) -> dict[tuple[str, int], dict]:
+        indexed: dict[tuple[str, int], dict] = {}
+        for row in rows:
+            key = (str(row["tracklet_key"]), int(row["frame_idx"]))
+            if key in indexed:
+                raise ValueError(f"duplicate {description} row: {key}")
+            indexed[key] = row
+        return indexed
+
+    votes = unique_by_key(vote_rows, "number vote")
+    safe = unique_by_key(subject_safe_rows, "subject-safe manifest")
+    orientation = unique_by_key(orientation_rows, "orientation")
+    enriched = []
+    for key in sorted(safe):
+        if key not in votes:
+            raise ValueError(f"subject-safe row has no number vote: {key}")
+        if key not in orientation:
+            raise ValueError(f"subject-safe row has no orientation score: {key}")
+        safe_row = safe[key]
+        score_row = orientation[key]
+        enriched.append({
+            **votes[key],
+            "crop": safe_row.get("crop", votes[key].get("crop")),
+            "subject_safe": safe_row.get("subject_safe") is True,
+            "max_neighbor_overlap": safe_row.get("max_neighbor_overlap"),
+            "back_score": float(score_row["back_score"]),
+            "height": float(score_row["height"]),
+            "quality_provenance": "pose_back_score_v1+subject_overlap_v1",
+        })
+    return enriched
+
+
+def lock_strong_numbers(
+    vote_rows: list[dict],
+    rosters_by_tracklet: dict[str, list[int]] | None,
+    policy: dict | None = None,
+) -> tuple[dict[str, int], dict[str, dict]]:
+    """Lock a jersey number from stratified, subject-safe full reads.
+
+    Unlike ``aggregate_digit_bouts``, this does not require the player to
+    disappear and re-enter the video.  Correlation is controlled by temporal
+    buckets, a minimum frame span, image-quality gates and a Wilson lower
+    bound.  Any second quality-eligible full number remains a hard conflict.
+
+    The Wilson value measures *agreement uncertainty*, not calibration against
+    named-player Gold.  Reports must retain that distinction until a
+    game-disjoint jersey-number Gold set exists.
+    """
+    settings = {**DEFAULT_STRONG_NUMBER_POLICY, **(policy or {})}
+    numeric_positive = (
+        "min_full_reads", "min_frame_span", "temporal_bucket_frames",
+        "min_temporal_buckets", "min_box_height", "min_back_score_fraction",
+        "consensus_z",
+    )
+    if any(float(settings[name]) <= 0 for name in numeric_positive):
+        raise ValueError("strong number policy positive thresholds must be > 0")
+    for name in ("min_agreement_fraction", "min_consensus_lower_bound"):
+        if not 0.0 <= float(settings[name]) <= 1.0:
+            raise ValueError(f"{name} must be in [0, 1]")
+
+    by_key: dict[str, list[dict]] = collections.defaultdict(list)
+    for row in vote_rows:
+        by_key[str(row["tracklet_key"])].append(row)
+
+    locks: dict[str, int] = {}
+    detail: dict[str, dict] = {}
+    for key, rows in sorted(by_key.items()):
+        roster = set(rosters_by_tracklet.get(key, [])) if rosters_by_tracklet else set()
+        accepted_full: list[tuple[int, int, float]] = []
+        rejection_counts: collections.Counter = collections.Counter()
+        partial_or_unreadable = 0
+        for row in rows:
+            if row.get("subject_safe") is not True:
+                rejection_counts["subject_unsafe"] += 1
+                continue
+            height = row.get("height")
+            back_score = row.get("back_score")
+            if not isinstance(height, (int, float)) or not isinstance(back_score, (int, float)):
+                rejection_counts["quality_unavailable"] += 1
+                continue
+            height = float(height)
+            back_fraction = float(back_score) / height if height > 0 else 0.0
+            if height < float(settings["min_box_height"]):
+                rejection_counts["box_too_small"] += 1
+                continue
+            if back_fraction < float(settings["min_back_score_fraction"]):
+                rejection_counts["orientation_too_weak"] += 1
+                continue
+            parsed = parse_digits(str(row.get("raw", "")))
+            if parsed is None or parsed[0] is None or parsed[1] is None:
+                partial_or_unreadable += 1
+                continue
+            if not isinstance(row.get("frame_idx"), int):
+                rejection_counts["frame_unavailable"] += 1
+                continue
+            accepted_full.append(
+                (int(row["frame_idx"]), 10 * int(parsed[0]) + int(parsed[1]), back_fraction)
+            )
+
+        counts = collections.Counter(number for _, number, _ in accepted_full)
+        top_number = None
+        top_count = 0
+        if counts:
+            top_number, top_count = counts.most_common(1)[0]
+        total_full = sum(counts.values())
+        agreement = top_count / total_full if total_full else 0.0
+        support_frames = sorted(
+            frame for frame, number, _ in accepted_full if number == top_number
+        )
+        frame_span = support_frames[-1] - support_frames[0] if support_frames else 0
+        bucket_frames = int(settings["temporal_bucket_frames"])
+        first_frame = support_frames[0] if support_frames else 0
+        temporal_buckets = sorted({(frame - first_frame) // bucket_frames for frame in support_frames})
+        consensus_lower = _wilson_lower_bound(
+            top_count, total_full, float(settings["consensus_z"])
+        )
+
+        reasons = []
+        if total_full < int(settings["min_full_reads"]):
+            reasons.append("insufficient_full_reads")
+        if agreement < float(settings["min_agreement_fraction"]):
+            reasons.append("low_full_read_agreement")
+        if settings["require_no_full_conflict"] and len(counts) > 1:
+            reasons.append("conflicting_full_number")
+        if frame_span < int(settings["min_frame_span"]):
+            reasons.append("insufficient_frame_span")
+        if len(temporal_buckets) < int(settings["min_temporal_buckets"]):
+            reasons.append("insufficient_temporal_strata")
+        if consensus_lower < float(settings["min_consensus_lower_bound"]):
+            reasons.append("low_consensus_lower_bound")
+        if settings["require_roster_membership"]:
+            if not roster:
+                reasons.append("roster_unavailable")
+            elif top_number is not None and top_number not in roster:
+                reasons.append("number_not_in_team_roster")
+
+        status = "accepted" if top_number is not None and not reasons else "pending"
+        if status == "accepted":
+            locks[key] = int(top_number)
+        detail[key] = {
+            "status": status,
+            "number": top_number,
+            "quality_eligible_full_reads": total_full,
+            "full_read_counts": dict(counts.most_common()),
+            "agreement_fraction": round(agreement, 6),
+            "consensus_lower_bound": round(consensus_lower, 6),
+            "confidence_kind": "wilson_repeated_read_agreement_not_named_gold_calibration",
+            "frame_span": frame_span,
+            "temporal_buckets": temporal_buckets,
+            "partial_or_unreadable_rows": partial_or_unreadable,
+            "rejected_rows": dict(sorted(rejection_counts.items())),
+            "roster_available": bool(roster),
+            "roster_match": top_number in roster if top_number is not None and roster else False,
+            "reasons": reasons,
+            "policy": settings,
+        }
     return locks, detail
 
 
@@ -847,6 +1059,7 @@ def build_safe_assignments(
     bout_gap: int = DEFAULT_BOUT_GAP,
     min_obs: int = DEFAULT_MIN_OBS,
     require_subject_safe: bool = True,
+    strong_number_policy: dict | None = None,
 ) -> dict:
     """Run the pure fail-closed lock/grouping path without model or file I/O."""
     spans = load_spans(tracklet_rows)
@@ -863,13 +1076,26 @@ def build_safe_assignments(
         for tid in spans:
             team = candidate_teams.get(tid)
             roster_by_tracklet[tracklet_key(game, tid)] = (
-                team_rosters.get(team, roster or []) if team_rosters else roster or []
+                team_rosters.get(team, []) if team_rosters else roster or []
             )
-    vote_counts, bout_detail = aggregate_digit_bouts(
-        vote_rows, roster_by_tracklet, bout_gap=bout_gap,
-        require_subject_safe=require_subject_safe,
-    )
-    locks, lock_detail = lock_numbers(vote_counts, min_votes=min_votes)
+    if strong_number_policy is not None:
+        locks, lock_detail = lock_strong_numbers(
+            vote_rows, roster_by_tracklet, policy=strong_number_policy,
+        )
+        vote_counts = {
+            key: collections.Counter(row["full_read_counts"])
+            for key, row in lock_detail.items()
+            if row["full_read_counts"]
+        }
+        bout_detail = {}
+        lock_mode = "strong_stratified_full_read"
+    else:
+        vote_counts, bout_detail = aggregate_digit_bouts(
+            vote_rows, roster_by_tracklet, bout_gap=bout_gap,
+            require_subject_safe=require_subject_safe,
+        )
+        locks, lock_detail = lock_numbers(vote_counts, min_votes=min_votes)
+        lock_mode = "legacy_bout"
     overrides = overrides or {"tracklets": {}, "allow_overlap_merges": []}
     locks, roles, teams, manual_locked = apply_review_overrides(
         locks, roles, teams, overrides, game,
@@ -887,6 +1113,8 @@ def build_safe_assignments(
     for identity in identities.values():
         if any(tid in manual_locked for tid in identity["tracklets"]):
             identity["decision_tier"] = "manual_lock"
+        elif strong_number_policy is not None:
+            identity["decision_tier"] = "auto_number_strong"
 
     assignments: dict[int, dict] = {}
     anchor_tracklets: dict[int, str] = {}
@@ -907,6 +1135,7 @@ def build_safe_assignments(
         "game": game,
         "spans": spans,
         "locks": locks,
+        "lock_mode": lock_mode,
         "lock_detail": lock_detail,
         "bout_evidence": bout_detail,
         "team_evidence": team_evidence,
@@ -934,6 +1163,11 @@ def _cmd_assign(args: argparse.Namespace) -> dict:
         team_rosters = payload
         if roster is None:
             roster = sorted({number for numbers in payload.values() for number in numbers})
+    strong_number_policy = None
+    if args.strong_number_policy:
+        strong_number_policy = json.loads(args.strong_number_policy.read_text(encoding="utf-8"))
+        if not isinstance(strong_number_policy, dict):
+            raise ValueError("strong number policy must be a JSON object")
     core = build_safe_assignments(
         tracklet_rows=tracklet_rows,
         vote_rows=load_jsonl(args.votes),
@@ -945,6 +1179,7 @@ def _cmd_assign(args: argparse.Namespace) -> dict:
         min_votes=args.min_votes,
         bout_gap=args.bout_gap,
         min_obs=args.min_obs,
+        strong_number_policy=strong_number_policy,
     )
     spans = core["spans"]
     locks = core["locks"]
@@ -991,7 +1226,7 @@ def _cmd_assign(args: argparse.Namespace) -> dict:
             key: {
                 "number": n,
                 "votes": lock_detail.get(key, {}),
-                "source": "manual_review" if tracklet_id_of(key) in manual_locked else "bout_vote",
+                "source": "manual_review" if tracklet_id_of(key) in manual_locked else core["lock_mode"],
             }
             for key, n in sorted(locks.items())
         },
@@ -1062,6 +1297,9 @@ def main() -> int:
     p.add_argument("--min-votes", default=DEFAULT_MIN_VOTES, type=int)
     p.add_argument("--bout-gap", default=DEFAULT_BOUT_GAP, type=int,
                    help="maximum frame gap inside one correlated viewing bout")
+    p.add_argument("--strong-number-policy", default=None, type=Path,
+                   help="JSON thresholds for stratified subject-safe full-read locking; "
+                        "when omitted, retain the legacy bout lock")
     p.add_argument("--min-obs", default=DEFAULT_MIN_OBS, type=int,
                    help="tracklets with fewer observations never attach (junk detections)")
     p.add_argument("--rank-appearance", action="store_true",

@@ -58,6 +58,21 @@ A/B 对比排查结论（见 journal 2026-06-29）：RF-DETR 只给泛化 `playe
 - team 文件与人工 override 分层：自动 team 可被人工修正；人工修正必须落 checksum
   绑定的 review fixture，不能隐藏在脚本常量中。
 
+### Posterior + reject option 合同（2026-08-07）
+
+- 禁止把 per-observation 聚类结果用 per-id 多数票全程覆盖；每帧必须保留 component
+  posterior、原 component、A/B/unknown/outlier status，track summary 只能另表派生。
+- mixture 只在 isolated player box 上校准，低似然写 `outlier`，低 component posterior 写
+  `unknown`。它们都不是 A/B 的反证，也不得被迫分到距离更近的一队。
+- component 语义必须由 strong-number + team roster 或等价真实锚定向；无锚时只能输出
+  `cluster_only` 且 team=unknown。只有单队锚时若按两队比赛假设推断另一 component，报告
+  必须显式写 `single_anchor_complement_inference=true`。
+- GMM component posterior 不是经过 true-team Gold 校准的正确率。没有 game-disjoint team/role
+  Gold 时固定 `team_probability_calibrated=false`、`production_promotion_allowed=false`。
+- track 同时含足量 A/B 观察应写 `suspected_team_transition`，高 outlier 比例只能写
+  `non_player_or_colour_model_outlier`，不得直接等价为 referee。逐帧序列仍是 splitter/role
+  后续证据，不能被 summary 抹平。
+
 ---
 
 ## 文件清单

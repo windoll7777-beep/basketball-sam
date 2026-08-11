@@ -1,0 +1,112 @@
+{
+  "extractor_source": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/extract_component_pose.py",
+    "sha256": "66db1743ed0de482f7577d7d8d2a5c1ed70f785809c08fa6790349654dab93e6"
+  },
+  "games": {
+    "test3": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test3/observations.jsonl",
+        "sha256": "382884a061408716a1c162dd2aa1a8be24e9a00cb80ad0266ee6600eae9e9982"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test3/pose-manifest.json",
+        "sha256": "a1fcbc0b26fa39a7b31c12fcdf7eda7b68039bfd785a9d4c9d06a339bde89a1d"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test3/pose.jsonl",
+        "sha256": "bc59eb96dd0d58d50a1273286add4cd1ba8b6b9c201bf8c352f93b3073393919"
+      }
+    },
+    "test4": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test4/observations.jsonl",
+        "sha256": "66f5ee6d064196320416c6fb739aeeef484a39fa14d385bcfe0299d2dd31bdcf"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test4/pose-manifest.json",
+        "sha256": "cab29e9183652ea9f22899e610f52928b98f8273e9bd9b2a83f8453fe084d9c2"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test4/pose.jsonl",
+        "sha256": "40dcb82a31e0c5dbfdf8e99be272c7a4ac2204174b97f617aec2d81a05709be7"
+      }
+    },
+    "test5": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test5/observations.jsonl",
+        "sha256": "e259a7a81287b2ed188625fb7d892dfaeace55be2c911c15c6dc17973dc4b41a"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test5/pose-manifest.json",
+        "sha256": "129fa027035b076113e085f5dd4d143c5d93587fc2fc23c50affb1635b32b2bb"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test5/pose.jsonl",
+        "sha256": "45b75fa7ad112ef10aad80e60507947fbe6282e9b770ec6d409b5a464c8c3e4a"
+      }
+    },
+    "test6": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test6/observations.jsonl",
+        "sha256": "9c9399616aa1960486cb8b5ed4c717c226b7189afa98dce39117af1330c77b59"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test6/pose-manifest.json",
+        "sha256": "3a96237f3cbee80d4819b495865656039665533c94240383d61e2a233113be46"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test6/pose.jsonl",
+        "sha256": "40c9bba304a9fcfa38fc2d4edf52ef8f8f8e6c1fe824c4a7527e249b2ff3b162"
+      }
+    },
+    "test7": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test7/observations.jsonl",
+        "sha256": "feefc6f1c53cd8a8f7402708edad00e80757fabe96888e6fada19a379787f343"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test7/pose-manifest.json",
+        "sha256": "152e3fe4997144521c82a94b067fa16fcc4f3a0f9a0e8062059ce931c38f54b1"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test7/pose.jsonl",
+        "sha256": "f16cc658c9ab127791a9195058d091ac1d5f5372528fce65d4d4803c592dd540"
+      }
+    },
+    "test8": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test8/observations.jsonl",
+        "sha256": "2c00ba4539f9c5d42f1f9aeff1d11038eea1a0b17028ec0cd06c427087195c08"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test8/pose-manifest.json",
+        "sha256": "705eccb7f83f92999953ea360962aa832d0eea204ee59510b51b5ab1a313e58d"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test8/pose.jsonl",
+        "sha256": "c8d4eff355b977d4864c0c0a79d160b5b842e1b1647d12114a6fc3b75fadbbd2"
+      }
+    },
+    "test9": {
+      "input": {
+        "path": "outputs/multicue-pose-input-v1/test9/observations.jsonl",
+        "sha256": "13add5447b07a9d8644de1de1505304af4eeb217d5985812eeee4ca4e3c3b4ff"
+      },
+      "manifest": {
+        "path": "outputs/multicue-pose-v1/test9/pose-manifest.json",
+        "sha256": "abd26a7d6159373fca9d507a12b2c00b659d12485b5a5266fc70aa266f0ea1d1"
+      },
+      "rows": {
+        "path": "outputs/multicue-pose-v1/test9/pose.jsonl",
+        "sha256": "78b09eb169569b978aa0d4b673bae2920bbc972608ec866291a706f6490b3adc"
+      }
+    }
+  },
+  "model": {
+    "name": "yolov8m-pose.pt",
+    "sha256": "dbe539ea268db2534390942cfdf206e521f376f19e5415967a57f6a2ddfa3c90"
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}

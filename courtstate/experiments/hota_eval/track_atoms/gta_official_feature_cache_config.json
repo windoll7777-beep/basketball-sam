@@ -1,0 +1,53 @@
+{
+  "base_connector_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/owner_cross_track_connector_benchmark_config.json",
+    "sha256": "c54d1bfc54979be4fe0ca749aa3cb4ca27228f4067bf033b9f3de991ca337589"
+  },
+  "competition": "CBA",
+  "expected_feature_dimension": 512,
+  "official_generate_tracklets_source": {
+    "path": "outputs/external-method-audit/gta-link-official/generate_tracklets.py",
+    "sha256": "e6d5d763f43302c611d5d83c4174025cca14045acd9d234d74567b68acdd5771"
+  },
+  "official_osnet_source": {
+    "path": "outputs/external-method-audit/gta-link-official/reid/torchreid/models/osnet.py",
+    "sha256": "c7c1c29187d6330f859c91da229271531920464c7011aec13842a086b2263cae"
+  },
+  "official_refine_tracklets_source": {
+    "path": "outputs/external-method-audit/gta-link-official/refine_tracklets.py",
+    "sha256": "0e928dd507a0a9e39347db986013edb63c144394c4b53bc5d7119ad35cabeac9"
+  },
+  "official_repository": {
+    "commit": "e4d5cc4065ceb1ec3fa9dc7478455f13a8d7f9ca",
+    "url": "https://github.com/sjc042/gta-link.git"
+  },
+  "official_sportsmot_weight": {
+    "path": "outputs/external-method-audit/gta-link-official/reid_checkpoints/sports_model.pth.tar-60",
+    "sha256": "8d5b2fd8763db34c2aad69810466adf413f0426d9f8119d322227e0e639c5fbd"
+  },
+  "preprocessing": {
+    "image_size_height_width": [
+      256,
+      128
+    ],
+    "l2_normalize_output": true,
+    "pixel_mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "pixel_std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "source": "official_generate_tracklets.py"
+  },
+  "runtime": {
+    "batch_size": 16,
+    "device": "cpu",
+    "torch_num_threads": 4
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}

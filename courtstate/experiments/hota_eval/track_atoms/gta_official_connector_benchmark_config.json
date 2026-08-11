@@ -1,0 +1,18 @@
+{
+  "base_connector_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/owner_cross_track_connector_benchmark_config.json",
+    "sha256": "c54d1bfc54979be4fe0ca749aa3cb4ca27228f4067bf033b9f3de991ca337589"
+  },
+  "competition": "CBA",
+  "feature_cache_manifest": {
+    "path": "outputs/gta-official-feature-cache-v1/manifest.json",
+    "sha256": "3aad083d6e87cd20bddd37c5868901c25b9f1253e02ac1670a14cce7426004f1"
+  },
+  "frozen_baseline_manifest": {
+    "path": "outputs/cross-track-connector-baselines-v1/manifest.json",
+    "sha256": "fc217906a13fc3f60e6f9aee877128ecd76fd079222bd6027338f5b5e93376d7"
+  },
+  "official_default_merge_distance_threshold": 0.4,
+  "schema_version": 1,
+  "test10_opened": false
+}

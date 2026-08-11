@@ -1,0 +1,97 @@
+{
+  "competition": "CBA",
+  "expected": {
+    "assigned_component_observations": 6607,
+    "clean_pairs": 94,
+    "components": 137,
+    "games": 7,
+    "held_pairs": 7,
+    "observations": 7896,
+    "raw_tracks": 144
+  },
+  "feature_runtime": {
+    "batch_size": 64,
+    "device": "cuda",
+    "torch_num_threads": 4
+  },
+  "games": [
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/gold-cba-test3-500-freeze-v1/materialization/frames",
+      "game": "test3",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test3/manifest.json",
+        "sha256": "6e7d0c2cdb42159da0df222dd8ab160298c8ca8e9f4d707133b32512a736ec67"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test4-shot4-freeze-v1/materialization/frames",
+      "game": "test4",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test4/manifest.json",
+        "sha256": "7e7b829dbd05299c43ba11d81e530266a95b94fe930d30e9d5f82fd2eed2d04a"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test5-freeze-v1/materialization/frames",
+      "game": "test5",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test5/manifest.json",
+        "sha256": "d7fc0c3a88e6f722e580ff3267ba2cbd3c23c7044034edc6e0513ad129effd1f"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test6-freeze-v1/materialization/frames",
+      "game": "test6",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test6/manifest.json",
+        "sha256": "496a9d9fb5cf1d137312aa251cc955643803f7e8a201caa6649d31a15ded7b38"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test7-freeze-v1/materialization/frames",
+      "game": "test7",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test7/manifest.json",
+        "sha256": "40f5c0fe0f7e09c1b15a51ddd70cc74ec293b247cc1981fca6cafa3e9053116a"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test8-freeze-v1/materialization/frames",
+      "game": "test8",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test8/manifest.json",
+        "sha256": "c5d6a69823b53a13b776e48810c5fb0020cf0ba72bc0f44eb91feb7fc223806c"
+      }
+    },
+    {
+      "frame_root": "/home/d0ng/basketball-artifacts/cba-test9-freeze-v1/materialization/frames",
+      "game": "test9",
+      "materialization_manifest": {
+        "path": "outputs/gta-official-splitter-source-bindings-v1/test9/manifest.json",
+        "sha256": "dd97babd9896473b00327a3cc9caa863c388fc098982af67bb7b9ae05bbff043"
+      }
+    }
+  ],
+  "gold_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/number_anchor_gold_regression_config.json",
+    "sha256": "ea3fca94dbaee282b73ae77e7772ea4cdfb3556feee4808180159109e6ad8e9d"
+  },
+  "official_default": {
+    "eps": 0.6,
+    "max_k": 3,
+    "min_len": 100,
+    "min_samples": 10
+  },
+  "official_feature_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/gta_official_feature_cache_config.json",
+    "sha256": "34257da71352ba4126619778a844ac1632572bd799e3c29debd7854b5a5e3951"
+  },
+  "schema_version": 1,
+  "search_grid": {
+    "eps": [0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
+    "max_k": [2, 3],
+    "min_len": [30, 50, 100],
+    "min_samples": [3, 5, 10]
+  },
+  "test10_opened": false
+}

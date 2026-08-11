@@ -1,0 +1,120 @@
+{
+  "games": [
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test3-gold.jsonl",
+        "sha256": "eed9f4d89e3292e71fe57993acfead965afaadf6303aaddfd06dc9f4f49f03cf"
+      },
+      "game": "test3",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test3-500/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "5c4c09da128266c994568badd643f1ecfa9d4c61cd1b2348864703365cd388f6"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test3/team/tracks_team.jsonl",
+        "sha256": "fe58949eaae70172979546f346e48730ae7219d1d63c43167f9bb9416a86010a"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test4-gold.jsonl",
+        "sha256": "da9c37ee82dff337d7b5231e8d087fc84f6474afd8b53130c11bebd6720e9188"
+      },
+      "game": "test4",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test4-shot4/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "cd45a36deb69a09df6795dc62ce6a576c41058b524e64208359cae46cf68f258"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test5.jsonl",
+        "sha256": "fda584a5fb3a671afa55982d26f486e998cf0499a006050d9ccbed4573ffdbe6"
+      },
+      "game": "test5",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test5/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "d7ba6aad852ff0695c19bad961afc593dbaf1699ffd3e6698a0c5cedc22707f3"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test5/team/tracks_team.jsonl",
+        "sha256": "7223d56748a899ffb4ee1a9d706cb7f2f38662f3b9ea15ed573aa0b89315122b"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test6.jsonl",
+        "sha256": "6119028d58d221053c46c0c26d7121f5c612dc9bd5dc680abb33ee5b8cd5bfcc"
+      },
+      "game": "test6",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test6/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "eb3917a0dd28e5d98bcf0df80ce47f0b85c6c167171db44824424446b379679e"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test6/team/tracks_team.jsonl",
+        "sha256": "9dd0b63397877960c078c2c29b7e14a147444d6c8bf6cf97d189b7e8c8bd308b"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/attr-pilot/det-feats-v2-test7.jsonl",
+        "sha256": "5cda173f3e99d50beeb1243df202f9559fdd1fcfa07eb865ab37c7aa3a097a69"
+      },
+      "game": "test7",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test7/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "c0deb2255ac740fbadb261032c74f2781c7c78540fdba19d0439c99b5c7606c9"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test7/team/tracks_team.jsonl",
+        "sha256": "d129cd4698a0394f7999aa2cf81278103cbae9c7ee6e8e03dbda6c237a2686bb"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test8-gold.jsonl",
+        "sha256": "0caa905aa8563f78d541c0553adec7bc0b1212002941e85d04ad78a2c02c2517"
+      },
+      "game": "test8",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test8/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "958d18dd281b7d9c9d578f1300ecd353e4b0339c9383015e25db65d8f53e2d22"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test8/team/tracks_team.jsonl",
+        "sha256": "63625ab338aaced65a0e1d1d9c53a20536311774f5029233fe075fcfa15ee8fd"
+      }
+    },
+    {
+      "deterministic_features": {
+        "path": "outputs/feature-fit/det-feats-test9-gold.jsonl",
+        "sha256": "2c2af90b510b6e93ceacd243781b80f9208daae485c1dd3c5c4597aff484c6ce"
+      },
+      "game": "test9",
+      "simultaneous_manifest": {
+        "path": "outputs/gold-cba-test9/simultaneous-component-benchmark-gold-v1/manifest.json",
+        "sha256": "12d853a3d029bc960485c2d8fc4bdaa7f2c63a1d08bec6078d1c42a2b807c863"
+      },
+      "team_evidence": {
+        "path": "outputs/feature-fit/temporal-pairs-v1/test9/team/tracks_team.jsonl",
+        "sha256": "30cdc4d847d2a94dd2aedb74f34d7bea0c0e4c9ac2894946706a1cdc018e42b3"
+      }
+    }
+  ],
+  "gold_config": {
+    "path": "courtstate/experiments/hota_eval/track_atoms/number_anchor_gold_regression_config.json",
+    "sha256": "ea3fca94dbaee282b73ae77e7772ea4cdfb3556feee4808180159109e6ad8e9d"
+  },
+  "parameters": {
+    "context_samples_per_side": 6,
+    "minimum_feature_samples": 8,
+    "team_minimum_posterior": 0.75
+  },
+  "schema_version": 1,
+  "selection_model": {
+    "path": "outputs/feature-fit/temporal-pairs-v1/eval-v2-geo6.json",
+    "sha256": "faf5feb7a960552e84421bbb53a611b8aa28a386ceea0f6549d1ad03ce45342d"
+  },
+  "test10_opened": false
+}

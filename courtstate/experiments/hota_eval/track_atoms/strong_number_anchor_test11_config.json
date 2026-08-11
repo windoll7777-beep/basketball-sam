@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "benchmark_scope": "known_test11_failure_smoke_not_unseen",
+  "game": "test11",
+  "test10_opened": false,
+  "training_allowed": false,
+  "production_promotion_allowed": false,
+  "named_identity_calibration_available": false,
+  "inputs": {
+    "pipeline_source": {
+      "path": "courtstate/experiments/hota_eval/track_atoms/number_anchor_pipeline.py",
+      "sha256": "9d717c4c3f8f7bc02c141e47ed12d88dc10562556ea5883b6ecb6e60de7998dc"
+    },
+    "tracklets": {
+      "path": "outputs/test11-anchor/tracklets.jsonl",
+      "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+    },
+    "number_votes": {
+      "path": "outputs/test11-anchor/votes-digits.jsonl",
+      "sha256": "d452bfb6f8578af0d8a57ec0d803588baa78c081fd2fe8fbc5c484444c9e31d5"
+    },
+    "team_rows": {
+      "path": "outputs/test11-anchor/tracks_team.jsonl",
+      "sha256": "ece1b63687fc8c36dffaeb748d7e436d8df5e33da2d039f4d27c4571fc1a646f"
+    },
+    "subject_safe_manifest": {
+      "path": "outputs/test11-auto-audit/crops-v2/manifest.jsonl",
+      "sha256": "ccd5fbf12df10a6a92afffae3120b5a5340543cc42d08c4b0e781db16db8dda9"
+    },
+    "orientation_scores": {
+      "path": "outputs/test11-anchor/orientation-scores.jsonl",
+      "sha256": "f80a01f491f9b1cc04d2dd1443b1639a73559e8d93e2d4e5393512e6c3a5fff0"
+    },
+    "owner_review_fixture": {
+      "path": "courtstate/experiments/hota_eval/track_atoms/fixtures/test11-number-anchor-review-v1.json",
+      "sha256": "88ed555ad8a9da003a8eb3927e2a75df8154cab041fa8c791f5d8be3109a6e3d"
+    }
+  },
+  "team_rosters": {
+    "A": [1, 7, 10, 11, 12, 19, 22, 24, 77],
+    "B": [1, 2, 3, 5, 6, 7, 11, 14, 17, 18, 21, 35]
+  },
+  "strong_number_policy": {
+    "min_full_reads": 3,
+    "min_agreement_fraction": 0.8,
+    "min_consensus_lower_bound": 0.7,
+    "consensus_z": 1.96,
+    "min_frame_span": 16,
+    "temporal_bucket_frames": 8,
+    "min_temporal_buckets": 2,
+    "min_box_height": 120.0,
+    "min_back_score_fraction": 0.1,
+    "require_no_full_conflict": true,
+    "require_roster_membership": true
+  }
+}

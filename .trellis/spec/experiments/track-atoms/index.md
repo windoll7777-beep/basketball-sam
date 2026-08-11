@@ -8,6 +8,11 @@
 - 输出必须明确标记 `advisory_only=true`；规则或模型只能提出候选，不能自动切轨、
   合并身份或写入 global ID。
 - 每个候选必须携带 raw tracklet、边界前后帧、可复算特征、参数和输入 checksum。
+- court-space 进入 connector 时必须单列 `without_court` / `with_court` 同折消融；只能在
+  checksum-bound 且可用的 observation 上形成 soft feature。缺失、outside 或不可用 court
+  不得作为负证据；填补统计只能来自当前 training fold，并携带 availability indicator。
+- court 的物理可达只能否定明显瞬移，不能证明同一身份；未在 game-disjoint Gold 达到
+  `wrong merge=0` 前必须保持 `advisory_only=true` / `production_change_allowed=false`。
 - 人工 Gold ledger 存在冻结 artifact 目录，不提交真实比赛逐帧真值到 Git。
 - 图片缺失、描述子不可用或证据冲突时必须安全降级；不得用默认身份填补未知值。
 - reviewed ledger 重放后的 atom 仍是 `identity-unassigned`：旧 `gid/team` 只能改名保留为
@@ -894,6 +899,90 @@ KPR 与 target prompt 均覆盖 237/237，无 CPU fallback。质量加权时序 
 0.844444：15 个 hard negative 中 11 个不高于 same 最大距离，9 个 same 中 3 个不低于
 hard-negative 最小距离，分布明显重叠；`threshold=null`，通用 KPR 仍只能作为 weak evidence。
 
+## 跨 raw connector development benchmark 合同
+
+- connector 准确率必须消费真实跨 `source_tracklet_key` 的 reviewed same/different；人工切半、
+  同 raw gap 和号码伪标签只能是 proxy，不得替代 cross-track Gold。
+- 候选全集若只覆盖有既存特征的 component，必须同时写
+  `candidate_universe_complete_within_frozen_feature_scope=true` 与
+  `global_candidate_universe_complete=false`；模型/team 分数只可排序，不能先过滤再用同一 Gold
+  声称候选召回完整。
+- 单 reviewer 只有用户明确批准时才允许作 development Gold，review tier 固定
+  `owner_single_review`、`independent_dual_review=false`；uncertain 和传递闭包仍冲突的 same edge
+  必须排除，不得脚本猜标签。
+- 同帧 different 逻辑负样本必须先排除重复检测：只有 bbox `IoU<=0.10` 且中心距至少
+  `0.50` 个平均框高才进入 spatial hard negative；不同 component 本身不够。
+- 每种 connector 同时报**直接 pair metrics**和把 same edge 当身份等价关系后的
+  **equivalence-closure metrics**。晋升安全以 closure wrong merge 为准；禁止只报逐边 precision，
+  因为多个零散 edge 可能经传递闭包制造额外错并。
+- 无约束 pairwise baseline 还必须报告 closure 内违反多少 spatial hard negative；constraint
+  graph 按 same-score 顺序尝试 union，并在任一 hard-negative 节点对将进入同一 component 时
+  阻断，记录 blocked edge 及阻断对。
+- leave-one-game-out 的 feature model 与 threshold provenance 分开写。只在其他场选 threshold，
+  但底层模型曾用该 held game 的 proxy 数据时，只能声明 `game_disjoint_threshold_selection=true`，
+  不得声明整个 feature model game-disjoint。
+- 在全部 development Gold 上拟合/调阈值又在同一批 Gold 计分的结果只能放
+  `development_oracle`；即使 wrong merge=0，也固定 `production_promotion_allowed=false`。
+- 任何组合方法都要分别记录哪些部分在新 Gold 前冻结。已有 score/threshold 预先冻结，不代表
+  后加的 team hard reject 或约束组合也属于 pre-frozen 方法。
+- 输出绑定 source candidate、owner Gold、hard-negative ledger、模型/config 与逐 pair prediction
+  checksum；固定 `test10_opened=false`、`unseen_claim=false`，未另获批准不得读取 test10。
+
+### Tests Required
+
+- 合成三场且每个 LOO train fold 同时含 same/different，验证 zero-wrong-merge threshold 用
+  `nextafter(minimum_different_score, -inf)` 排除边界 tie。
+- 构造 A-B、B-C same candidate 与 A-C hard negative，断言 constraint graph 接受第一条、
+  阻断第二条，closure hard-negative violation=0。
+- 篡改 candidate/Gold/model 任一 checksum、score 无法由绑定模型复算、scope count 不一致、
+  输出目录已存在或路径含 test10，均失败关闭且不写新输出。
+- 相同冻结输入重复运行逐字节一致；报告必须保留 owner-single-review、global scope incomplete、
+  production/training disabled 与 unseen false。
+
+## Full-track splitter development benchmark 合同
+
+- splitter 必须消费 7 场 Gold 的完整 7896 observation / 144 raw track，不得用 connector
+  review 的少量端点 crop 或不足 DBSCAN `min_samples` 的示意帧冒充 full-track 实验。
+- 原帧必须由 materialization manifest 逐帧 SHA256 绑定；特征抽取只接收 game/raw/frame/bbox，
+  不得把 `identity_component_id`、temporal pair label 或 held verdict 送入模型。
+- GTA 复现必须绑定官方 commit、`generate_tracklets.py`、`refine_tracklets.py`、OSNet source 与
+  SportsMOT weight，按官方 `StandardScaler -> cosine DBSCAN -> noise reassignment -> max_k`
+  语义运行。官方默认迁移、LOO 选参和 all-development oracle 必须分表。
+- 94 clean temporal pair 只检验已审边界，不足以证明“没有过切”。安全门还必须遍历 137 个
+ 完整 Gold component：同一 component 的 observation 若落入多个预测 cluster，即记
+  `fragmented_component`；偏离该 component 多数 cluster 的 observation 计
+  `wrong_cut_observation`。任一 LOO held game 出现 component fragmentation，自动切轨关闭。
+- 没有 clean temporal pair 的游戏仍必须进入 component safety fold；不得因 pair 分母为 0
+  从 LOO 删除。7 个 questionable held 只列诊断，不参与选参或主分。
+- unknown transition 不当正/负标签，但必须守恒；输出 observation 数必须等于输入 7896，
+  同时报告 eligible track、split track、output cluster 和相邻 observation cluster 跳变数。
+- 在全部 development Gold 上选出的 zero-wrong-cut 点只叫 development oracle，即便找到真切点
+  也固定 `production_promotion_allowed=false`；只有 game-disjoint held 汇总同时满足 boundary
+  wrong cut=0、fragmented component=0，才允许提出下一轮冻结候选。
+- GPU 抽取必须在隔离环境显式验证 CUDA，不能无提示降级 CPU；相同冻结 cache 的 evaluator
+  至少连续三次逐字节一致。所有 manifest 固定 `test10_opened=false`、training/production
+  disabled、`unseen_claim=false`。
+
+### Multi-cue change-point 特征与独立证据合同
+
+- multi-cue splitter 必须扫描每条 raw track 的全部相邻 observation，并分别报告 full-scan
+  候选和已审 temporal-pair 端点证据；pair 两侧才存在的号码读号不得伪装成 full-track
+  change-point cue。本轮冻结输入为 7896 observation / 144 raw track / 7270 个可计算边界。
+- 所有 appearance、固定几何躯干颜色和 pose 区域颜色必须从 materialization manifest 绑定的
+  exact JPEG 抽取；bbox 相同但 JPEG checksum 不同的旧缓存一律拒绝。当前 pose 抽取覆盖
+  7855/7896 observation，其余保持 missing，不得填成相似或不相似证据。
+- legacy team 是 forced binary A/B，frame gap、长跨度 velocity extrapolation 和单次 team flip
+  都不具备独立 hard-cut 资格；它们只能做诊断或候选排序。号码只有 full digits、足够质量、
+  一致性和时间/姿态分层同时满足时才可作独立证据，否则保持 unavailable。
+- 固定躯干 HSV 与 pose shoulder-hip HSV/Lab 都主要表达球衣颜色；两者即使在 LOO 上达成
+  zero wrong cut，也仍属于相关证据，不满足“至少两类独立证据”晋升门。
+- 当前 7 场 LOO 的通用多线索 grid 为 3 wrong / 1 true；OSNet anchor + 双颜色共识为
+  1 wrong / 1 true；双颜色局部化共识虽为 0 wrong / 1 true，但独立性门失败。因此
+  `automatic_split_enabled=false`。全 development 上事后得到的严格阈值可登记为下一 unseen
+  候选，但不得回写成 LOO 成绩或据此开启生产。
+- 所有 multi-cue 报告继续固定 `test10_opened=false`、training/production disabled 和
+  `unseen_claim=false`；wrong cut 非零或证据独立性失败时只允许 advisory 输出。
+
 ## 晋升条件
 
 迁入 `consumers/` 或改变默认 tracking 前至少满足：
@@ -1382,6 +1471,15 @@ tune 同口径指标、逐对距离分布、失败对明细(帧区间+组件)、
   频繁翻转、非 player/role_unknown 同样 pending。
 - 单位数/残缺数字只有在队级 roster 留下唯一解释时才能投票；一个连续可见区间最多一票。
   任意第二号码解释触发 suspected-impure，不允许多数票覆盖冲突。
+- strong-number 模式允许同一次连续可见过程形成机器锚，但必须同时满足：subject-safe、
+  pose back-score/box-height 质量门、完整两位读号、最小帧跨度、至少两个固定时间桶、
+  team-specific roster、无第二完整号码，以及 Wilson 重复一致性下界。它解决“连续 12 张
+  一致读到 22 却被单 bout 压成一票”的过度保守问题；若一两张高质量图片读成另一完整
+  号码则仍失败关闭，而不是用多数票吞掉疑似串人。
+- Wilson 下界只量化重复读号的一致性不确定度，**不是**经过 named-player Gold 校准的号码
+  正确率。没有 game-disjoint named-number Gold 时，报告必须固定
+  `named_identity_calibration_available=false`、`production_promotion_allowed=false`；
+  test11 owner-review smoke 只证明已知 t27/t2/t18/t17 夹具行为。
 - 确定性特征 LR 只产 `rank-only` 人工队列 proposal，永不自动挂锚。test9 历史 t23→#14
   已证实为错挂，作为禁止恢复自动 attachment 的回归案例。
 - 渲染 `obj_id` 是内部唯一整数，不再等于球衣号码；号码、队伍、决策层和源轨分别写

@@ -1,0 +1,86 @@
+{
+  "competition": "CBA",
+  "court_pair_diagnostics_manifest": {
+    "path": "outputs/court-connector-advisory-diagnostic-v1/manifest.json",
+    "sha256": "9b9cd959629cb68117e32825701329adf9d91be77acbb93ccf880669ddf87372"
+  },
+  "court_soft_feature_policy": {
+    "feature_names": [
+      "log1p_clipped_court_required_speed_mps",
+      "court_available"
+    ],
+    "maximum_speed_clip_mps": 20.0,
+    "missing_value_policy": "training_fold_available_log_speed_median_plus_availability_indicator"
+  },
+  "development_games": [
+    "test3",
+    "test4",
+    "test5",
+    "test6",
+    "test7",
+    "test8",
+    "test9"
+  ],
+  "expected_scope": {
+    "candidate_pairs": 138,
+    "components": 137,
+    "components_with_feature_evidence": 96,
+    "eligible_different_pairs": 100,
+    "eligible_same_pairs": 26,
+    "excluded_reviewed_pairs": 12,
+    "spatial_hard_negative_pairs": 716
+  },
+  "frozen_proxy_report": {
+    "path": "outputs/feature-fit/temporal-pairs-v1/eval-v2-geo6.json",
+    "sha256": "faf5feb7a960552e84421bbb53a611b8aa28a386ceea0f6549d1ad03ce45342d"
+  },
+  "frozen_proxy_threshold": -0.7968936545588083,
+  "multicue_features": [
+    "d_shoe",
+    "d_face",
+    "d_knee_r",
+    "d_knee_l",
+    "d_skin",
+    "d_upperarm",
+    "log1p_temporal_gap_frames",
+    "endpoint_distance_body_heights",
+    "same_shot_transition",
+    "team_relation_same",
+    "team_relation_opposite"
+  ],
+  "multicue_logistic_regression": {
+    "C": 1.0,
+    "max_iter": 1000,
+    "random_state": 0,
+    "solver": "lbfgs",
+    "standardization": "training_fold_population_mean_std",
+    "tol": 0.0001
+  },
+  "owner_gold_manifest": {
+    "path": "outputs/cross-track-identity-owner-single-review-gold-v1/manifest.json",
+    "sha256": "794c511694d71ab5ef1efd95283b9f3481c54643f5eb8e124aeb6666793e9217"
+  },
+  "schema_version": 1,
+  "source_candidate_manifest": {
+    "path": "outputs/cross-track-identity-review-v2-owner-a/manifest.json",
+    "sha256": "8f6c6f5e8123a64106d7178b9f4f4fde85baafa137029c068a92d90241f95187"
+  },
+  "structural_continuation_rule": {
+    "maximum_endpoint_distance_body_heights": 1.0,
+    "maximum_temporal_gap_frames": 30,
+    "require_same_shot_transition": true
+  },
+  "team_reject_relations": [
+    "opposite"
+  ],
+  "test10_opened": false,
+  "threshold_rule": "predict_same_below_nextafter_minimum_training_different_score",
+  "visual_features": [
+    "d_shoe",
+    "d_face",
+    "d_knee_r",
+    "d_knee_l",
+    "d_skin",
+    "d_upperarm"
+  ]
+}
