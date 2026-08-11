@@ -6,6 +6,8 @@
 > `court-space-pipeline.md` —— tracklets → 场上坐标时序的端到端编排合同
 > (shots → court_project → tracklet_summary → associate → 汇总;stage 间 schema
 > 校验、motion-only 硬守卫、Kali 资产缺失 fail-closed)。
+> `v46-advisory-join.md` —— v46 逐帧 H → observation court 坐标 → checksum-bound
+> advisory package 的 opt-in 接入合同（exact frame join、unavailable 不回填）。
 
 ---
 
