@@ -1,27 +1,47 @@
-# venv
+# venv / caches
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.DS_Store
 
-# model weights
+# model weights & checkpoints
 *.pt
+*.pth
+*.ckpt
 *.safetensors
 *.onnx
+*.bin
 weights/
 hf_cache/
+checkpoints/
 
-# data + outputs
+# data + outputs (never publish raw media / run artifacts)
 *.mp4
 *.mov
 *.avi
+*.mkv
 outputs/
 out/
+runs/
+input_video/
 *.jsonl
 frames/
+*.npy
+*.npz
 
-# courtstate runtime
+# local secrets / env
+.env
+.env.*
+!.env.example
+
+# courtstate runtime / agent harness
 .claude/
 .codegraph/
+.start-fresh-session.sh
 start-fresh-session.sh
 
 # OMC / harness session state (regenerated each session)
@@ -29,9 +49,7 @@ start-fresh-session.sh
 .omc/*
 !.omc/skills/
 
-# harness backups
+# harness backups / local handoff dumps (keep git history clean going forward)
 *.bak-*
 *.bak
-
-# macOS
-.DS_Store
+SESSION_HANDOFF_HISTORY_*.md
