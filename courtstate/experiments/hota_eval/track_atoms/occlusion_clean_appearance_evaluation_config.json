@@ -1,0 +1,63 @@
+{
+  "baseline_evaluation_manifest": {
+    "path": "outputs/occlusion-reacquisition-evaluation-v6/manifest.json",
+    "sha256": "476038c8e919a9d786a09df83d7a7bdc423c081e36f14bea3b08c40ec17bffbb"
+  },
+  "kpr_manifests": [
+    {
+      "game": "test3",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test3/kpr-manifest.json",
+        "sha256": "e4d8f53609a98381285d7e911971a44d334e4ad0bf25c12441c1f6fb59ffc87b"
+      }
+    },
+    {
+      "game": "test4",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test4/kpr-manifest.json",
+        "sha256": "a59629476c9c42d95420975b63c2c2233c404ff9fe4e3a8e1c666f7eb6d1dd2d"
+      }
+    },
+    {
+      "game": "test5",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test5/kpr-manifest.json",
+        "sha256": "3a253ff35a54069a2ed4d51b18e183d0e057ffd2cceac28af6180a5802a5f1f0"
+      }
+    },
+    {
+      "game": "test6",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test6/kpr-manifest.json",
+        "sha256": "0a86faf042ac3a3213a6a5c66a313917d705b9b53bf2424288a798067eaa6a27"
+      }
+    },
+    {
+      "game": "test7",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test7/kpr-manifest.json",
+        "sha256": "a62b2bbfc339e6bed990e92e2ca889f7ff4746001d8745b979d684c6dfa9704b"
+      }
+    },
+    {
+      "game": "test8",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test8/kpr-manifest.json",
+        "sha256": "9406f2f8bef5ed82e1a20d501f938d0c828b328fe412df71556c7190941103af"
+      }
+    },
+    {
+      "game": "test9",
+      "manifest": {
+        "path": "outputs/occlusion-clean-appearance-frames-v2/test9/kpr-manifest.json",
+        "sha256": "954fcd833df2f2e1e7462c3e913cf33d0faaa430f55b19e90432cc942324cde1"
+      }
+    }
+  ],
+  "request_manifest": {
+    "path": "outputs/occlusion-clean-appearance-requests-v4/manifest.json",
+    "sha256": "4b8bb708a78ef6b2bd9be745bdf7f814a174f6f898e73b8f98860fd470bffbc1"
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}

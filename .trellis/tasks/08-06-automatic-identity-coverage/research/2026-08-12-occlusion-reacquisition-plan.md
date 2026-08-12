@@ -280,3 +280,29 @@ observation 取最多 5 个。遮挡 observation 直接跳过，绝不更新 mem
 可请求覆盖为 69.6%，共 1512 个去重 clean sample。所有 request 仍为 pending，自动 identity
 decision 为 0；缺失 clean source/target 不作为不同人证据。下一步是逐场物化 checksum-bound
 frame/pose/KPR 特征并回灌同一 evaluator，而不是降低 clean gate 来追覆盖。
+
+### Clean KPR 实跑
+
+已在 bb198 使用 `/home/d0ng/venv/bin/python`、YOLOv8m-pose 与 frozen KPR 完成 1512 个
+sample 的特征提取，并回传 checksum-bound pose/KPR manifest。正式 evaluator 输出：
+`outputs/occlusion-clean-appearance-evaluation-v2/`。
+
+| 指标 | 结果 |
+|---|---:|
+| 全部真实候选 | 1815 |
+| KPR 可用候选 | 1263 |
+| 含 reviewed same 且 KPR 可用的 event | 4 |
+| top1 same | 4/4 |
+| top1 reviewed different | 0 |
+| top1 unknown/outside | 0 |
+| top2 contains same | 4/4 |
+
+首次运行曾得到 3/4，追查发现 test4 错绑了 6966 帧全场 `test4.mov`，而 production
+tracklets 实际来自 1409 帧 `cba_test4_shot4.mp4`。两者虽同分辨率但 frame index 不同，
+导致 pose missing=417/822、平均 quality=0.158。改用远端 production 同源视频（SHA256
+`981109a4…`）后，pose missing 降至 21/822、平均 quality 升至 0.630，原失败 event 的
+reviewed same 恢复 top1，最终为 4/4。
+
+这证明“让已有方案真正有效”的关键之一确实是输入 lineage/时序严格同源，而不是继续调
+算法。但 4 个 eligible event 仍远不足以校准 production gate；当前只能确认 clean KPR
+ranking 方向有效，所有 identity decision 继续为 pending，下一步需扩充遮挡复位 Gold。

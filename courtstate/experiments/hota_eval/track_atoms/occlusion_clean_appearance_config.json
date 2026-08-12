@@ -13,7 +13,7 @@
   "test10_opened": false,
   "videos": [
     {"game": "test3", "path": "/Users/zhangwendong/Downloads/test3.mp4", "sha256": "820e4935c77a8031f4bc4e2ea5c2efefe843d0a634cc73234c14f75b0fd90671"},
-    {"game": "test4", "path": "/Users/zhangwendong/Downloads/test4.mp4", "sha256": "372f0c10675f905ba29a63bdbe0a0c4d2f7d6b75482c36b654662559729effa5"},
+    {"game": "test4", "path": "/Users/zhangwendong/Downloads/cba_test4_shot4.mp4", "sha256": "981109a46b3b49f75e0d2a6fa048e2e54e1376a6b95a814e06c4f4f9f0a38e03"},
     {"game": "test5", "path": "/Users/zhangwendong/Downloads/test5.mp4", "sha256": "d1d1313168ef768a6b56cf45a6b74d2f31534e87431510afd89439147143e888"},
     {"game": "test6", "path": "/Users/zhangwendong/Downloads/test6.mp4", "sha256": "7a31f43b8d21c98ecc3f9d55652e9c71e2b6c4d729ae301ab8db99a64c49d5a0"},
     {"game": "test7", "path": "/Users/zhangwendong/Downloads/test7.mp4", "sha256": "b80843b083cb17ee4690a306a67f05908c7a319dc86aa69bc0a9c34501667118"},
