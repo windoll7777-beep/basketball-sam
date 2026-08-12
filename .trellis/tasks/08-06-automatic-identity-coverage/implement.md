@@ -165,6 +165,9 @@
   mask overlap<0.25。但逐图可见相当一部分只是把相邻独立人员、广告/篮架碎片分别分开，
   “两个低重叠 mask”不等于原大框成功拆出两名球员。结果冻结为 owner quality pending，
   不回灌 tracker、不更新 appearance memory。
+- [x] owner quality 11/11：4 真双球员、6 假第二实例、1 uncertain，确认瓶颈在 proposal/
+  初始 bbox 而非 SAM2 抠图。RTX 3060 Ti 事件旁路 warm benchmark 为约 234ms/event；完整帧
+  SAM2 encode 约 143ms，与 ROI encode 约 137ms 接近，支持改为完整帧 mask+bbox repair。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

@@ -92,6 +92,16 @@
   “原合框内两个真人”成功。冻结 artifact 为
   `outputs/occlusion-sam2-dual-instance-diagnostic-v1/`，11 个 case 全部
   `owner_quality_label=pending` / `automatic_split_allowed=false`。
+- owner 完成 11/11 质量复核：4 `true_two_player_split`、6 `false_second_instance`、1
+  `uncertain`。owner 同时确认 SAM2 对给定目标的 mask 通常准确，主要失败来自扩大 ROI 后
+  选到场外人员/框外目标，以及初始 detector bbox 没有完整覆盖人物。因此后续重点是 full-frame
+  proposal/bbox repair，不是继续调 SAM2 mask 阈值。
+- bb198 RTX 3060 Ti 上完成事件旁路速度基准（11 个 owner-selected case）：warm per-case
+  局部 pose 53.34ms、局部 RF-DETR 28.75ms、SAM2 base-plus image encode 136.99ms、两个
+  mask 14.55ms，合计 233.63ms/event；完整原帧 SAM2 encode 为 142.63ms，说明切回完整帧
+  在该样本上没有显著额外代价。模型加载合计约 2.12s，常驻进程可摊销。该数字不含主检测/
+  tracker GPU 竞争和视频解码，且 selection 看过 owner label，不能冒充整场 FPS；若极端把
+  307 个 dormant event 全部触发旁路，纯 warm inference 粗上界约 72s/场。
 
 ## 安全边界
 
