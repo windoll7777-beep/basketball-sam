@@ -85,6 +85,13 @@
   `high_priority_temporal_multi_instance`，5/26 仅保留 RF+pose 重复证据，10/26 仍证据不足。
   轨迹运动能排除部分静止篮架/广告碎片，但运动的场边人员或跟随主体的错误大框仍可能通过，
   所以这 11 个只适合作为下一步 SAM2/owner quality 小样本，不是 automatic splitter 输入。
+- 11 个 high-priority case 已在 bb198 用 SAM2 base-plus 跑双实例可见 mask：每个实例消费
+  匹配 RF box，并用另一 pose box 中心作负点。11/11 非空，10/11 的两 mask 相对较小 mask
+  overlap<0.25；`occ-862de84b0bc0d485` overlap=0.981，明确未分开。逐图检查同时证明低
+  overlap 也会把邻近独立人员、篮架/广告碎片分成两个 mask，因此数值分离成功不能冒充
+  “原合框内两个真人”成功。冻结 artifact 为
+  `outputs/occlusion-sam2-dual-instance-diagnostic-v1/`，11 个 case 全部
+  `owner_quality_label=pending` / `automatic_split_allowed=false`。
 
 ## 安全边界
 

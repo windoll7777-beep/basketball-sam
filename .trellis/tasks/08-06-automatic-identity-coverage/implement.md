@@ -160,6 +160,11 @@
   中位身高。26 个 uncertain 分为 11 个 high-priority temporal multi-instance、5 个只有
   RF+pose 重复证据、10 个证据不足；仍全部禁止自动拆分。该 motion span 只能排除部分
   静止篮架/碎片，不证明提案中的两个框都是完整真人。
+- [x] 对 11 个 high-priority case 运行 SAM2 base-plus 双实例可见 mask 诊断：每个实例用
+  匹配的 RF box 提示，并把另一 pose box 中心设为负点；11/11 均产生非空 mask，10/11
+  mask overlap<0.25。但逐图可见相当一部分只是把相邻独立人员、广告/篮架碎片分别分开，
+  “两个低重叠 mask”不等于原大框成功拆出两名球员。结果冻结为 owner quality pending，
+  不回灌 tracker、不更新 appearance memory。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
