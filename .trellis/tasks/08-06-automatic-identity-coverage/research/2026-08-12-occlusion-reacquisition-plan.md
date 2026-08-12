@@ -306,3 +306,9 @@ reviewed same 恢复 top1，最终为 4/4。
 这证明“让已有方案真正有效”的关键之一确实是输入 lineage/时序严格同源，而不是继续调
 算法。但 4 个 eligible event 仍远不足以校准 production gate；当前只能确认 clean KPR
 ranking 方向有效，所有 identity decision 继续为 pending，下一步需扩充遮挡复位 Gold。
+
+补充 pair-level 诊断（仅描述排序能力，不冒充准确率）：4 个 reviewed same 与 26 个
+reviewed different 的 KPR similarity AUC=0.798；same 范围 0.613–0.833，different 范围
+0.476–0.799，明显重叠。也就是说 event 内相对排序目前 4/4，但不存在可直接照搬的全局
+similarity threshold。下一步 Gold 必须优先覆盖每个 event 的 top1/top2 unknown pair 与
+小 margin 情形，随后按 game-disjoint 方式校准 no-assignment/pending gate。

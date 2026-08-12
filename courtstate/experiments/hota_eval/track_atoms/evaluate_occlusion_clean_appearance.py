@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from audit_automatic_identity_benchmark_readiness import ReadinessError, _read_json, _read_jsonl, _reject_test10, _verify_file, sha256_file
 from evaluate_boundary_endpoint_kpr import aggregate_side, index_unique, side_similarity
 
@@ -40,6 +42,29 @@ def _ranking_metrics(ranked: dict[str, list[dict]]) -> dict:
         "top1_unknown": sum(value == "unknown_or_outside" for value in top1),
         "top2_contains_same": sum(any(row["gold_relation"] == "same_identity" for row in rows[:2]) for rows in eligible),
     }
+
+
+def _distribution(values: list[float]) -> dict:
+    if not values:
+        return {"count": 0, "maximum": None, "median": None, "minimum": None}
+    array = np.asarray(values, dtype=np.float64)
+    return {
+        "count": len(values),
+        "maximum": round(float(array.max()), 6),
+        "median": round(float(np.median(array)), 6),
+        "minimum": round(float(array.min()), 6),
+    }
+
+
+def _pair_auc(positives: list[float], negatives: list[float]) -> float | None:
+    if not positives or not negatives:
+        return None
+    wins = sum(
+        1.0 if positive > negative else 0.5 if positive == negative else 0.0
+        for positive in positives
+        for negative in negatives
+    )
+    return round(wins / (len(positives) * len(negatives)), 6)
 
 
 def evaluate(config_path: Path, repo_root: Path) -> dict:
@@ -109,6 +134,14 @@ def evaluate(config_path: Path, repo_root: Path) -> dict:
             by_event.setdefault(key[0], []).append(row)
     ranked = {event_id: sorted(rows, key=lambda row: (-row["kpr_similarity"], row["target_tracklet_id"])) for event_id, rows in by_event.items()}
     metrics = _ranking_metrics(ranked)
+    relation_scores = {
+        relation: [
+            row["kpr_similarity"]
+            for row in scored
+            if row["gold_relation"] == relation and row["kpr_similarity"] is not None
+        ]
+        for relation in ("same_identity", "different_identity", "unknown_or_outside")
+    }
     ranked_rows = [
         {**row, "rank": rank}
         for event_id in sorted(ranked)
@@ -123,7 +156,19 @@ def evaluate(config_path: Path, repo_root: Path) -> dict:
             "request_manifest": {"path": str(request_manifest_path), "sha256": request_sha},
         },
         "candidate_universe_complete": len(scored) == len(gold),
-        "metrics": {**metrics, "available_candidates": len(scored) - unavailable, "total_candidates": len(scored), "unavailable_candidates": unavailable},
+        "metrics": {
+            **metrics,
+            "available_candidates": len(scored) - unavailable,
+            "pair_auc_same_over_reviewed_different": _pair_auc(
+                relation_scores["same_identity"], relation_scores["different_identity"]
+            ),
+            "relation_distributions": {
+                relation: _distribution(values)
+                for relation, values in relation_scores.items()
+            },
+            "total_candidates": len(scored),
+            "unavailable_candidates": unavailable,
+        },
         "missing_appearance_is_negative_evidence": False,
         "production_change_allowed": False,
         "ranked": ranked_rows,
