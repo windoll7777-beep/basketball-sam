@@ -130,6 +130,13 @@
   的目标 mask IoU 为 `[0.980198,0.730687]` 和 `[0.972989,0.983656]`，目标双 mask 互相重叠率
   均为 0。视觉上较长传播明显稳定，但仍是看过 owner 标签的开发诊断，且 tracklet 本身可能
   已在更早处串人；只能作为“短窗+固定轨+双向一致性”有价值的依据，不能证明自动拆人准确率。
+- owner 复核发现双向一致性较弱案例的紫色 mask 实际同时罩住两个人，揭示 mask-to-mask
+  overlap 与 forward/reverse agreement 都无法检查“一个 mask 内多人”。补充完整帧 pose
+  containment 后，该例正向/反向的 `pose_instances_per_mask` 均为 `[1,2]`，准确命中 owner
+  观察；另外两例为 `[1,1]`。当前判定采用每套骨架至少 4 个 conf>=0.25 关键点、其中至少
+  35% 落入 mask 的开发口径。由此将 `single_person_mask_gate_passes=false` 作为硬拒绝，
+  但 true 不能反推成功：pose 漏检仍可能把多人 mask 误报为单人，必须与 RF proposal、
+  双向一致性及 owner Gold 联合验证。
 
 ## 安全边界
 

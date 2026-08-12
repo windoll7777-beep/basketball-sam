@@ -184,6 +184,12 @@
   `[0.973,0.984]`，且双实例 overlap 为 0。视觉上短窗显著减少跨人漂移，但该 4 例是
   label-informed development scope，仍固定 `automatic_split_allowed=false` / pending；
   单轨 collapsed case 证明真正上游缺检测时，SAM2 后处理无法凭空恢复第二条身份轨迹。
+- [x] 按 owner 指出的“第二行紫色罩两人”增加单 mask 人数诊断：在目标完整帧独立运行
+  YOLO pose，每套骨架需至少 4 个 conf>=0.25 关键点且至少 35% 落入 mask 才计入。
+  指定案例的紫色 mask 在正向和反向均命中 2 套骨架（`[1,2]`），因此即使双向 mask
+  IoU 为 0.731、两个彩色 mask 互不重叠也必须判 `multi_person_mask` 失败。其余可运行
+  两例为 `[1,1]`；样本过小且 pose 会漏检，仍不授权自动拆框。正式门必须同时要求
+  direction agreement、跨 mask 一对一 pose assignment、每 mask 恰好一人，否则 pending。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
