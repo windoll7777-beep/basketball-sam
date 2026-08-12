@@ -117,6 +117,10 @@
   36/1815 个真实候选有现成 appearance，但 5 个含 reviewed same 的 event 上 available-subset
   top1 从 motion 的 4/5 提到 5/5，且无 reviewed-different top1。该结果只证明方向值得继续，
   下一步必须补齐 subject-safe clean appearance，缺失值继续保持 pending，不能按负证据处理。
+  已完成全候选 label-free clean appearance request 物化：以其他 player symmetric IOA `<0.15`
+  为 clean gate，source 从最近 120 个 observation 取最多 5 个 clean memory sample，target 从
+  首 30 个 observation 取最多 5 个 confirmation sample。1815 个真实候选中 1263 个
+  （69.6%）两侧均可请求特征，共去重为 1512 个 sample；其余不补造、不判负，继续 pending。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

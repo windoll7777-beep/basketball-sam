@@ -255,3 +255,28 @@ game-disjoint correctness calibration，继续作为 development soft/reject dia
 5 个 same event 远不足以称自动方案有效。下一步不是调 frozen visual threshold，而是为
 完整 reacquisition universe 生成 subject-safe、遮挡冻结的 clean appearance，再做相同
 ranking；若缺失率仍高则保持 no-assignment/pending。
+
+### Clean appearance request 全集
+
+新增 `build_occlusion_clean_appearance_requests.py`，只读取冻结 candidate package、production
+tracklets 与 checksum-bound 原视频，不读取 Gold/identity label，也不提取 embedding。clean
+定义为目标 player bbox 对同帧任一其他 player 的 symmetric IOA 均 `<0.15`；source memory
+从最近 120 个 observation 取最多 5 个 clean sample，target confirmation 从最初 30 个
+observation 取最多 5 个。遮挡 observation 直接跳过，绝不更新 memory。
+
+正式输出 `outputs/occlusion-clean-appearance-requests-v2/`：
+
+| game | real candidates | both sides ready | source missing | target missing |
+|---|---:|---:|---:|---:|
+| test3 | 127 | 87 | 22 | 21 |
+| test4 | 1258 | 936 | 138 | 206 |
+| test5 | 82 | 31 | 23 | 34 |
+| test6 | 129 | 96 | 12 | 21 |
+| test7 | 90 | 36 | 23 | 39 |
+| test8 | 84 | 48 | 13 | 27 |
+| test9 | 45 | 29 | 8 | 8 |
+| **total** | **1815** | **1263** | — | — |
+
+可请求覆盖为 69.6%，共 1512 个去重 clean sample。所有 request 仍为 pending，自动 identity
+decision 为 0；缺失 clean source/target 不作为不同人证据。下一步是逐场物化 checksum-bound
+frame/pose/KPR 特征并回灌同一 evaluator，而不是降低 clean gate 来追覆盖。
