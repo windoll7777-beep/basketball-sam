@@ -128,6 +128,10 @@
   appearance，top1=4/4、top2=4/4、reviewed-different top1=0。方向有效但 Gold 样本太少，
   仍不接 production、不调阈值，继续保持 pending。pair-level same-vs-reviewed-different
   AUC=0.798，且分数区间明显重叠，确认不能从当前 4 个正例推出全局阈值。
+- [x] 生成 owner 遮挡复位盲审包：每场优先覆盖高 top1 similarity 与小 top1/top2 margin，
+  仅选择尚未覆盖的 unknown pair；test3–8 各 10 例、test9 5 例，共 65 例。公开页面只含
+  左右证据图与匿名 review_id，不含 game/frame/raw ID/KPR score/Gold relation；所有私有
+  映射和 crop 均 checksum-bound。该包是 candidate-only owner review，尚非 Gold。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
@@ -167,7 +171,7 @@
 - [ ] 自动区 wrong merge=0、unknown/non-player promotion=0、collision=0。
 - [ ] 输出 `wrong merge=0` 下的 coverage Pareto 曲线，并在完成开发基准后把冻结 promotion 点写回 PRD；50% 只作阶段目标。
 - [ ] test11 无人工 lock smoke 达到 t17/t2/t18/t27 合同。
-- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（615 passed；8 个既有 PyTorch warning）；
+- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（616 passed；8 个既有 PyTorch warning）；
   新 GTA splitter 与 multi-cue 评估均连续 3 次输出 byte-for-byte 一致。
 - [ ] 所有 manifest 明确 `test10_opened=false`。
 

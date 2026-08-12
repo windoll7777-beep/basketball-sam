@@ -312,3 +312,11 @@ reviewed different 的 KPR similarity AUC=0.798；same 范围 0.613–0.833，di
 0.476–0.799，明显重叠。也就是说 event 内相对排序目前 4/4，但不存在可直接照搬的全局
 similarity threshold。下一步 Gold 必须优先覆盖每个 event 的 top1/top2 unknown pair 与
 小 margin 情形，随后按 game-disjoint 方式校准 no-assignment/pending gate。
+
+### Owner 遮挡复位盲审包
+
+已生成 `outputs/occlusion-reacquisition-owner-review-v1/index.html`，共 65 个 candidate-only
+case：test3–8 各 10 个、test9 5 个。其中 37 个 top1 KPR similarity `>=0.7`，24 个
+top1/top2 margin `<=0.1`。选择策略只决定人工队列优先级，不产生 label；公开 HTML 已核验
+不含 `event_id`、raw track ID、KPR score 或既有 Gold relation。owner 导出结果后仍需经过
+checksum/binding 校验，且 owner single review 只能作为 development Gold，不能冒充独立双审。
