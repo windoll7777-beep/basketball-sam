@@ -91,6 +91,33 @@
 
 ## Phase 5 — Constrained global identity graph
 
+### Phase 5A — Occlusion-safe memory and delayed reacquisition
+
+- [x] 固化遮挡复位方案：复用现有 overlap appearance-freeze guard，以 SAM2Long 式
+  top-K pathway、LOMM 式 new/reappearance 分流、SLAM 式 component consistency 作为
+  首版结构；`no_assignment` 必须是候选，遮挡期禁止更新 identity memory。
+- [x] 首版已将 same-class bbox overlap 附近的 track end 物化为 checksum-bound
+  `occlusion_events.jsonl`：test3–9 共 307 个 dormant event；每个事件固定
+  `memory_update_allowed=false` / `identity_decision=pending`。SAM quality 与更细状态仍待接入。
+- [ ] 为每个 dormant end 枚举完整 reacquisition candidate universe，并保留
+  `new_anonymous/non_player/pending/no_assignment`，缺失 court/appearance 不过滤。首版已完成
+  同 shot、冻结 gap window 内全部 later track start + `no_assignment`：共产生 2122 个候选，
+  其中 307 个显式 `no_assignment`，身份决策为 0；`new_anonymous/non_player` 需在下一层
+  role/open-set hypothesis 中显式拆分，不能在本层凭 bbox 猜。
+- [x] 实现首版 10/20/30 observation top-K delayed motion replay，与 immediate motion 做
+  同输入 ranking A/B，并绑定 component Gold + owner connector Gold。307 event 中只有 5 个
+  含 reviewed same、14 个含 reviewed different、290 个没有可判 connector Gold；immediate
+  与 delayed 均 top1 same=4/5、top2 contains same=5/5，延迟 motion 本身没有增益。所有
+  307 event 仍保留 `no_assignment`，自动身份决策为 0；下一步需接 visual/number/team/role
+  后再校准 pending/confirmation latency，不能用这 5 个 event 晋升。
+- [ ] 接 spatial/number/team/role component-level cannot-link；任一冲突保持 pending，
+  不可逆 union 不进入默认实现。
+- [ ] 做 bbox overlap / SAM-mask clean memory / pose-part appearance 消融；训练新模型前先
+  验证现有视觉证据是否能降低 identity takeover。首个 frozen visual 子范围已完成：仅
+  36/1815 个真实候选有现成 appearance，但 5 个含 reviewed same 的 event 上 available-subset
+  top1 从 motion 的 4/5 提到 5/5，且无 reviewed-different top1。该结果只证明方向值得继续，
+  下一步必须补齐 subject-safe clean appearance，缺失值继续保持 pending，不能按负证据处理。
+
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
@@ -129,7 +156,7 @@
 - [ ] 自动区 wrong merge=0、unknown/non-player promotion=0、collision=0。
 - [ ] 输出 `wrong merge=0` 下的 coverage Pareto 曲线，并在完成开发基准后把冻结 promotion 点写回 PRD；50% 只作阶段目标。
 - [ ] test11 无人工 lock smoke 达到 t17/t2/t18/t27 合同。
-- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（497 passed；8 个既有 PyTorch warning）；
+- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（608 passed；8 个既有 PyTorch warning）；
   新 GTA splitter 与 multi-cue 评估均连续 3 次输出 byte-for-byte 一致。
 - [ ] 所有 manifest 明确 `test10_opened=false`。
 

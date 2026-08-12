@@ -1,0 +1,20 @@
+{
+  "competition": "CBA",
+  "games": [
+    {"game": "test3", "tracklets": {"path": "outputs/gold-cba-test3-500/production-tracklets.jsonl", "sha256": "274655b3a1dfcf52d847551a7704a72b2eecce7ff8e730daaac4aa8dce21136b"}},
+    {"game": "test4", "tracklets": {"path": "outputs/gold-cba-test4-shot4/production-tracklets.jsonl", "sha256": "b7026c2a545b5b1902b6754f2c06b2d7cb4bd7bca2d1fc1e555dd61dfc51c879"}},
+    {"game": "test5", "tracklets": {"path": "outputs/gold-cba-test5/production-tracklets.jsonl", "sha256": "3222c0033d33b7b36963931b6b034b03e552e1edacad408ea40f6b7e06fc2233"}},
+    {"game": "test6", "tracklets": {"path": "outputs/gold-cba-test6/production-tracklets.jsonl", "sha256": "dafe7a0a1375bd579e3cfa865fdbcf6821709f06fd2676f53f3f5d9da886d3fd"}},
+    {"game": "test7", "tracklets": {"path": "outputs/gold-cba-test7/production-tracklets.jsonl", "sha256": "5c43f67b7079b11c044d0f044b388f5fa133d614c35f9c461761c8d6a03b88a1"}},
+    {"game": "test8", "tracklets": {"path": "outputs/gold-cba-test8/production-tracklets.jsonl", "sha256": "75ee2bca24abda11b8aa792e15f048b8a4f03fe2620c171d051ac8920674b31e"}},
+    {"game": "test9", "tracklets": {"path": "outputs/gold-cba-test9/production-tracklets.jsonl", "sha256": "c794dbb1b0e723a87f51a4154542761ce18a3d4cd725b6737d1af6b8f19745fe"}}
+  ],
+  "parameters": {
+    "event_window_frames": 3,
+    "maximum_gap_frames": 60,
+    "minimum_gap_frames": 1,
+    "overlap_ioa": 0.25
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}
