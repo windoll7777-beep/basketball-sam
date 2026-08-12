@@ -320,3 +320,10 @@ case：test3–8 各 10 个、test9 5 个。其中 37 个 top1 KPR similarity `>
 top1/top2 margin `<=0.1`。选择策略只决定人工队列优先级，不产生 label；公开 HTML 已核验
 不含 `event_id`、raw track ID、KPR score 或既有 Gold relation。owner 导出结果后仍需经过
 checksum/binding 校验，且 owner single review 只能作为 development Gold，不能冒充独立双审。
+
+飞书交互卡片已完成 65/65：答案状态与 append-only event audit 分离，revision 1–65 连续，
+全部来自同一 owner open_id，package binding 一致。标签为 same=25、different=20、uncertain=20。
+`finalize_occlusion_owner_review.py` 已冻结输出
+`outputs/occlusion-reacquisition-owner-development-gold-v1/`：仅 45 个确定关系进入 development
+评估，20 uncertain 保留但不进入分母。人工判断只回答“是不是同一个人”；即使画面主体是
+裁判，也不会由 identity relation 自动推导 role，`role_inference_allowed=false`。
