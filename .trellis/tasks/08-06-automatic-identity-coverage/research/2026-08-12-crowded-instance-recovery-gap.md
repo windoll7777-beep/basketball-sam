@@ -110,6 +110,16 @@
   `automatic_bbox_repair_allowed=false`。后续若需要 tracker 的完整框，应输出单列
   `visible_bbox` 与 `amodal_bbox_advisory`：后者只能由遮挡前完整框、pose 尺度/骨架和运动预测
   联合估计，低置信时沿用 predicted/unknown，不得伪装成当前帧直接观测。
+- owner 进一步指出上述 mask 仍被 box prompt“框死”；复核代码确认该质疑成立：完整帧虽被
+  编码，但 SAM2 仍消费旧 RF box，随后显示的矩形又是 mask 外接框，所以“颜色都在框内”
+  本身没有证明 mask 能越过旧框恢复完整人物。
+- 已重跑严格 point-only 对照：旧框只用于从完整帧 YOLO pose 结果中关联两套骨架，SAM2
+  实际调用 `box=None`；每人用自身所有 conf>=0.25 关键点作正点、另一人关键点作负点。
+  4/4 失败，SAM score 分别约 `[0.0001,0.039]`、`[0.00005,0.00034]`、
+  `[0.00024,0.00096]`、`[0.00002,0.00002]`，mask 退化为大片球场或单像素。结论是全帧
+  拥挤场景下 pose point-only 的空间约束不足；不能据此生成 bbox，更不能送 owner 重审。
+  下一条正确路线是从遮挡前已确认 clean visible mask 做 SAM2 video propagation，并以历史
+  bbox/pose 构造宽松 advisory amodal region；若没有 clean prior，保持 pending。
 
 ## 安全边界
 

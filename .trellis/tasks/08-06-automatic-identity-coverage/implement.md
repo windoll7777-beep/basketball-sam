@@ -172,6 +172,11 @@
   复核仅 1/4 两框都完整，3/4 至少一框仍不完整。结论：完整帧解决 crop 截断，但 visible
   mask 的 bbox 天然不能补出被前景球员遮住的不可见肢体；不能把 visible bbox 当完整人物框。
   下一步必须把 visible mask 与历史完整框/pose 身体比例联合为 advisory amodal bbox。
+- [x] 按 owner 质疑重跑真正的完整帧 point-only SAM2：旧 RF box 只用于关联两套 pose，未
+  传给 SAM2；每人用自身 13–17 个关键点正提示、另一人关键点负提示。4/4 SAM score 接近
+  0（最高 0.039），产生整片球场巨型 mask 或单像素 mask，方法证伪。说明拥挤全帧中仅靠
+  通用 pose 点不能定义实例边界；后续不能在“旧紧框”和“完全无空间先验”之间二选一，
+  应从遮挡前 clean mask 做 SAM2 video propagation，或使用历史框/pose生成的宽松空间先验。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
