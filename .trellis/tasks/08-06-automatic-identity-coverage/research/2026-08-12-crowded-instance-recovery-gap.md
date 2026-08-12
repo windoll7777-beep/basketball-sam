@@ -38,6 +38,24 @@
    examples，并逐人保留独立框/可见 mask/遮挡关系；使用 game-disjoint 验证，重点报告
    crowded-person recall、merged-box rate 和漏人率，不只报告总体 mAP。
 
+## 2026-08-12 首轮 label-informed 诊断（provisional）
+
+- 仅对 26 个 owner `uncertain` 的 122 张既有证据 sample 做局部 ROI pose 第二意见；这是
+  label-informed failure analysis，不是 held-out 指标，也没有改变生产检测/跟踪。
+- 使用本地 `yolov8m-pose.pt`（SHA256
+  `dbe539ea268db2534390942cfdf206e521f376f19e5415967a57f6a2ddfa3c90`），把原框横向扩展
+  0.5 倍、上方 0.2 倍、下方 0.15 倍，在 bb198 以 `/home/d0ng/venv/bin/python`、
+  `conf=0.08/imgsz=512` 推理；只统计至少 4 个置信度 `>=0.25` 关键点且中心落入原框的实例。
+- 13/26 个 uncertain event 在至少 2 张证据图中出现 `>=2` 个 pose instance 中心；另有
+  10/26 只出现 1 张 multi-pose 信号，3/26 没有 multi-pose 信号。该结果证明“clean IOA
+  因没有第二 detector box 而漏过多人污染”是值得正式审计的强信号，但 pose 也可能把原框
+  附近的相邻人体计入，尚不能直接等价为 merged-box Gold。
+- 尝试在同一 114 个完整帧上回放 RF-DETR `conf=0.05` 的 NMS 前候选时安全停止：规定的
+  bb198 runtime `/home/d0ng/venv/bin/python` 当前缺少 `transformers`，报
+  `ModuleNotFoundError: No module named 'transformers'`。没有改环境、没有改用被禁止的其他
+  Python。下一步需先取得依赖安装许可或提供由合法 runtime 生成的 raw detection cache，
+  才能诚实拆分 detector 原始漏人和 NMS 误删。
+
 ## 安全边界
 
 - 本方向目前 `advisory_only=true`、`production_change_allowed=false`。
