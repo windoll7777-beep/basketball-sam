@@ -1,0 +1,45 @@
+# 拥挤多人实例恢复缺口（2026-08-12 owner 发现）
+
+## 已确认事实
+
+- 当前主检测权重不是普通行人模型。bb198 的
+  `weights/rfdetr_basketball/README.md` 说明它由 `Roboflow/rf-detr-nano` 在篮球广播
+  数据集上微调，类别为 `ball/player/referee`；模型 SHA256 为
+  `c141ac1f05ffce2ac678406df34143efb03d3470f32a6817505de3fdb8b76c35`。
+- 该训练集主要来自 Celtics 比赛，模型卡明确提示数据多样性不足；player AP=0.6228，
+  总 mAP=0.4681。因此“篮球专用”不等于已经覆盖 CBA 高重叠贴防场景。
+- 第二批 label-unseen owner 盲审 44/44 已完成：6 same / 12 different / 26 uncertain。
+  owner 明确观察到部分证据中一个大框同时罩住多人。
+- 冻结门在 18 个确定关系上的 label-unseen 结果：KPR top1+`score>=0.76`+team reject
+  为 same 6/6、different reject 12/12、wrong merge=0；margin+motion 门及两门交集均为
+  same 4/6、different reject 12/12、wrong merge=0。26 uncertain 不计分；merged-box 原因
+  尚未分层，因此结果只确认小 scope 安全性，不授权 production。
+- 当前已有 overlap IOA / SAM-mask quality gate、`multi_person` 拒绝、appearance memory
+  freeze 和 clean-sample selection；这些只能避免混合特征污染，不能把单个 merged box
+  恢复成两个实例。
+- `pose_split_sam2.py` 当前仍是“每个 detector box 提示一次 SAM2”，不是单框内多人
+  instance splitter；没有 front/back occlusion graph，也没有 visible/amodal/unknown 区域合同。
+
+## 后续调试清单（先诊断，后决定是否训练）
+
+1. 保存并对比 NMS 前候选、NMS 后检测和最终 track 输入，把失败拆成：
+   `detector_single_merged`、`nms_suppressed_second`、`dual_box_contaminated`、
+   `fully_occluded`。
+2. 对第二批 26 个 uncertain 回溯并增加质量原因；merged detection 不进入普通 ReID
+   阈值计分，避免把实例输入错误归因给 KPR。
+3. 在约 10 个代表性 ROI 上做局部高分辨率 RF-DETR 复检与多人 pose 第二意见；全局
+   阈值/NMS 不先改。
+4. 若得到两套可靠人体关键点，分别用本人的正点、另一人的负点和上一帧 mask 提示
+   SAM2，输出两个 `visible_mask`；无法归属的像素保持 unknown。
+5. 建立 `front/back/unknown` 遮挡图。完全不可见者保持 dormant/predicted，冻结 appearance
+   memory，不伪造可见框；分离后再做二对二身份复位。
+6. 只有诊断证明主要失败是 detector recall/localization，且 NMS/局部复检无法解决时，才
+   训练或微调 detector。训练数据必须增加 CBA 域的贴防、卡位、挡拆、多人纠缠 hard
+   examples，并逐人保留独立框/可见 mask/遮挡关系；使用 game-disjoint 验证，重点报告
+   crowded-person recall、merged-box rate 和漏人率，不只报告总体 mAP。
+
+## 安全边界
+
+- 本方向目前 `advisory_only=true`、`production_change_allowed=false`。
+- merged/multi-person/fully-occluded 证据不得更新 ReID memory；证据不足保持 pending。
+- court 仅作软证据；不碰密封数据，`test10_opened=false`。

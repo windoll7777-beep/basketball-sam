@@ -37,38 +37,79 @@ def _render(template: str, items: list[dict], binding: str, reviewer: str) -> st
         template.replace("__REVIEW_ITEMS_JSON__", json.dumps(items, ensure_ascii=False, separators=(",", ":")))
         .replace("__BINDING_JSON__", json.dumps(binding))
         .replace("__REVIEWER_JSON__", json.dumps(reviewer))
-        .replace("__NAMESPACE_JSON__", json.dumps("occlusion-reacquisition-v1"))
+        .replace("__NAMESPACE_JSON__", json.dumps(f"occlusion-reacquisition-{binding[:16]}"))
         .replace("跨轨球员身份盲审", "遮挡复位身份盲审")
     )
 
 
-def _select(rows: list[dict], per_game: int) -> list[dict]:
+def _select(
+    rows: list[dict],
+    per_game: int,
+    *,
+    excluded_events: set[str] | None = None,
+    motion: dict[tuple[str, int], dict] | None = None,
+    policies: list[dict] | None = None,
+) -> list[dict]:
+    excluded_events = excluded_events or set()
     by_game_event: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
-    for row in rows:
-        if row.get("gold_relation") == "unknown_or_outside" and int(row.get("rank", 999)) <= 2:
-            by_game_event[row["game"]][row["event_id"]].append(row)
+    if policies:
+        eligible_events = {
+            row["event_id"] for row in rows
+            if row["event_id"] not in excluded_events
+            and int(row.get("rank", 999)) == 1
+            and row.get("gold_relation") == "unknown_or_outside"
+        }
+        for row in rows:
+            if row["event_id"] in eligible_events:
+                by_game_event[row["game"]][row["event_id"]].append(row)
+    else:
+        for row in rows:
+            if row["event_id"] not in excluded_events and row.get("gold_relation") == "unknown_or_outside" and int(row.get("rank", 999)) <= 2:
+                by_game_event[row["game"]][row["event_id"]].append(row)
     selected = []
     for game in sorted(by_game_event):
         summaries = []
         for event_id, event_rows in by_game_event[game].items():
-            ordered = sorted(event_rows, key=lambda row: int(row["rank"]))
+            ordered = sorted(event_rows, key=lambda row: (-float(row["kpr_similarity"]), int(row["target_tracklet_id"])))
             top = ordered[0]
-            all_event = [row for row in rows if row["event_id"] == event_id]
-            scores = sorted((float(row["kpr_similarity"]) for row in all_event), reverse=True)
+            scores = [float(row["kpr_similarity"]) for row in ordered]
             margin = scores[0] - scores[1] if len(scores) > 1 else float("inf")
-            summaries.append((event_id, top, margin))
-        high = sorted(summaries, key=lambda item: (-float(item[1]["kpr_similarity"]), item[0]))
-        ambiguous = sorted(summaries, key=lambda item: (item[2], item[0]))
+            evidence = motion.get((event_id, int(top["target_tracklet_id"]))) if motion is not None else None
+            passed = []
+            for policy in policies or []:
+                if evidence is None:
+                    raise OcclusionReviewError(f"top1 candidate lacks motion evidence: {event_id}")
+                passed.append(
+                    float(top["kpr_similarity"]) >= float(policy["minimum_kpr_similarity"])
+                    and margin >= float(policy["minimum_top1_margin"])
+                    and float(evidence["immediate_motion_score"]) <= float(policy["maximum_motion_score"])
+                    and (not policy["reject_opposite_team"] or evidence["team_relation"] != "opposite")
+                )
+            category = "legacy" if not policies else "both" if all(passed) else "one" if any(passed) else "neither"
+            summaries.append((event_id, top, margin, category, passed, evidence))
+        if not policies:
+            pools = [sorted(summaries, key=lambda item: (-float(item[1]["kpr_similarity"]), item[0]))]
+        else:
+            # Round-robin across consensus passes, policy disagreements and rejects. This
+            # keeps the owner blind while ensuring that the frozen gates and controls are
+            # all represented in the next label-unseen batch.
+            pools = [
+                sorted((item for item in summaries if item[3] == category), key=lambda item: (-float(item[1]["kpr_similarity"]), -item[2], item[0]))
+                for category in ("both", "one", "neither")
+            ]
         chosen = []
-        for pool in (high, ambiguous):
-            for item in pool:
-                if item[0] not in {row[0] for row in chosen}:
-                    chosen.append(item)
-                if len(chosen) >= per_game:
-                    break
-            if len(chosen) >= per_game:
-                break
-        selected.extend({**row, "selection_margin": margin} for _, row, margin in chosen)
+        while len(chosen) < per_game and any(pools):
+            for pool in pools:
+                if pool and len(chosen) < per_game:
+                    chosen.append(pool.pop(0))
+        selected.extend({
+            **row,
+            "selection_margin": margin,
+            "selection_gate_category": category,
+            "selection_policy_passes": passed,
+            "selection_motion_score": evidence["immediate_motion_score"] if evidence else None,
+            "selection_team_relation": evidence["team_relation"] if evidence else None,
+        } for _, row, margin, category, passed, evidence in chosen)
     return sorted(selected, key=lambda row: (row["game"], row["event_id"]))
 
 
@@ -84,7 +125,32 @@ def build(config_path: Path, repo_root: Path, output: Path) -> dict:
     if evaluation.get("test10_opened") is not False or evaluation.get("production_change_allowed") is not False:
         raise OcclusionReviewError("evaluation safety mismatch")
     ranked_path = _output(evaluation_path, evaluation, "ranked_candidates.jsonl")
-    selected = _select(_read_jsonl(ranked_path, "ranked candidates"), int(config.get("events_per_game", 10)))
+
+    excluded_events: set[str] = set()
+    exclusion_binding = None
+    exclusion = config.get("exclude_review_manifest")
+    if exclusion is not None:
+        exclusion_path, exclusion_sha = _verify_file(repo_root, exclusion, "excluded review manifest")
+        exclusion_manifest = _read_json(exclusion_path, "excluded review manifest")
+        if exclusion_manifest.get("test10_opened") is not False or exclusion_manifest.get("review_tier") != "owner_single_review":
+            raise OcclusionReviewError("excluded review safety mismatch")
+        exclusion_private = _output(exclusion_path, exclusion_manifest, "private_manifest.jsonl")
+        excluded_events = {row["event_id"] for row in _read_jsonl(exclusion_private, "excluded private manifest")}
+        exclusion_binding = {"path": str(exclusion_path), "sha256": exclusion_sha, "excluded_event_count": len(excluded_events)}
+
+    motion = None
+    motion_binding = None
+    policies = config.get("frozen_policies")
+    if policies is not None:
+        if not isinstance(policies, list) or len(policies) != 2:
+            raise OcclusionReviewError("exactly two frozen policies are required")
+        motion_path, motion_sha = _verify_file(repo_root, config.get("motion_evaluation_manifest"), "motion evaluation manifest")
+        motion_manifest = _read_json(motion_path, "motion evaluation manifest")
+        if motion_manifest.get("test10_opened") is not False or motion_manifest.get("production_change_allowed") is not False:
+            raise OcclusionReviewError("motion evaluation safety mismatch")
+        motion = {(row["event_id"], int(row["target_tracklet_id"])): row for row in _read_jsonl(_output(motion_path, motion_manifest, "scored_candidates.jsonl"), "motion candidates")}
+        motion_binding = {"path": str(motion_path), "sha256": motion_sha}
+    selected = _select(_read_jsonl(ranked_path, "ranked candidates"), int(config.get("events_per_game", 10)), excluded_events=excluded_events, motion=motion, policies=policies)
 
     request_path, request_sha = _verify_file(repo_root, config.get("request_manifest"), "appearance request manifest")
     request_manifest = _read_json(request_path, "appearance request manifest")
@@ -134,7 +200,10 @@ def build(config_path: Path, repo_root: Path, output: Path) -> dict:
         "evaluation_manifest": {"path": str(evaluation_path), "sha256": evaluation_sha},
         "frames_manifest": {"path": str(frames_path), "sha256": frames_sha},
         "request_manifest": {"path": str(request_path), "sha256": request_sha},
-        "selection": "per game: highest top1 similarity then smallest top1/top2 margin; unknown relations only",
+        "excluded_review_manifest": exclusion_binding,
+        "frozen_policies": policies,
+        "motion_evaluation_manifest": motion_binding,
+        "selection": "per game round-robin: both frozen gates pass, exactly one passes, neither passes; label-unseen events only" if policies else "per game: highest top1 similarity; unknown relations only",
     }
     binding = hashlib.sha256(json.dumps(input_payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     items_path, private_path, binding_path = output / "review_items.json", output / "private_manifest.jsonl", output / "input_binding.json"

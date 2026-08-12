@@ -140,6 +140,16 @@
   opposite-team reject 为 18/25 same、0/20 wrong merge；KPR top1+`margin>=0.1`+
   motion `<=1.0` 同样为 18/25、0 wrong merge。两条独立门取交集为 14/25、0 wrong merge。
   三者都看过当前 development Gold，仅可冻结为下一 unseen 候选，production decisions 仍为 0。
+- [ ] owner 在下一批 44 题 label-unseen 盲审中发现单个大框罩住多人的实例输入错误；44/44
+  已答（6 same / 12 different / 26 uncertain），但冻结门计分前必须先把 merged detection、
+  NMS 误删、双框污染和完全遮挡分层。现 overlap/mask gate 只能拒绝污染并冻结 memory，
+  尚无单框多人拆分、front/back 遮挡图或独立 visible mask。完整诊断与训练判定门见
+  `research/2026-08-12-crowded-instance-recovery-gap.md`。
+- [x] 第二批冻结门 label-unseen 确认完成：排除 26 个 owner `uncertain` 后，18 个确定关系
+  为 6 same / 12 different。冻结 KPR top1+`score>=0.76`+opposite-team reject 命中
+  6/6 same、拒绝 12/12 different、wrong merge=0；margin+motion 门与两门交集均命中
+  4/6 same、拒绝 12/12 different、wrong merge=0。该结果确认冻结门在小型 label-unseen
+  scope 上未破零错，但 merged-box 质量未分层且样本仅 18，仍不授权 production 自动合并。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

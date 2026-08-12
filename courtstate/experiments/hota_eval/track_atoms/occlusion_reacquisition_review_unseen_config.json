@@ -1,0 +1,16 @@
+{
+  "evaluation_manifest": {"path": "outputs/occlusion-clean-appearance-evaluation-v3/manifest.json", "sha256": "2a01b71d52c3cd5e48a6f8b854a97e84eaaa1ff39ba7ef19a6345dc95dc6b8a4"},
+  "events_per_game": 10,
+  "exclude_review_manifest": {"path": "outputs/occlusion-reacquisition-owner-review-v1/manifest.json", "sha256": "10ff813134c0d182e8379d951efddebaadcb874e670af2977dfd713b798b6544"},
+  "frames_manifest": {"path": "outputs/occlusion-clean-appearance-frames-v2/manifest.json", "sha256": "64f43ad4aa3aa838441754b64edf922e534e44b1122a475eec37d8732508779d"},
+  "frozen_policies": [
+    {"maximum_motion_score": 99.0, "minimum_kpr_similarity": 0.76, "minimum_top1_margin": 0.0, "name": "development_zero_wrong_merge_kpr_plus_team_reject", "reject_opposite_team": true},
+    {"maximum_motion_score": 1.0, "minimum_kpr_similarity": 0.69, "minimum_top1_margin": 0.1, "name": "development_zero_wrong_merge_kpr_margin_motion", "reject_opposite_team": false}
+  ],
+  "motion_evaluation_manifest": {"path": "outputs/occlusion-reacquisition-evaluation-v6/manifest.json", "sha256": "476038c8e919a9d786a09df83d7a7bdc423c081e36f14bea3b08c40ec17bffbb"},
+  "request_manifest": {"path": "outputs/occlusion-clean-appearance-requests-v4/manifest.json", "sha256": "4b8bb708a78ef6b2bd9be745bdf7f814a174f6f898e73b8f98860fd470bffbc1"},
+  "review_tier": "owner_single_review",
+  "reviewer": "owner",
+  "schema_version": 1,
+  "test10_opened": false
+}

@@ -43,6 +43,9 @@ def evaluate(config_path: Path, repo_root: Path) -> dict:
     _reject_test10(config_path, "confirmation gate config")
     if config.get("schema_version") != 1 or config.get("test10_opened") is not False:
         raise ConfirmationGateError("config safety mismatch")
+    evaluation_scope = config.get("evaluation_scope", "development_post_gold")
+    if evaluation_scope not in {"development_post_gold", "label_unseen_frozen_policy_confirmation"}:
+        raise ConfirmationGateError("invalid evaluation_scope")
     gold_path, gold_sha = _verify_file(repo_root, config.get("owner_gold_manifest"), "owner Gold manifest")
     gold_manifest = _read_json(gold_path, "owner Gold manifest")
     if gold_manifest.get("review_tier") != "owner_single_review" or gold_manifest.get("production_change_allowed") is not False:
@@ -108,7 +111,8 @@ def evaluate(config_path: Path, repo_root: Path) -> dict:
         "schema_version": 1,
         "test10_opened": False,
         "training_allowed": False,
-        "unseen_claim": False,
+        "evaluation_scope": evaluation_scope,
+        "unseen_claim": evaluation_scope == "label_unseen_frozen_policy_confirmation",
     }
 
 

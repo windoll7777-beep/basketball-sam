@@ -15,3 +15,23 @@ def test_selection_is_per_game_unknown_and_deterministic() -> None:
     selected = _select(rows, 1)
     assert [(item["game"], item["event_id"]) for item in selected] == [("a", "a1"), ("b", "b1")]
     assert all(item["gold_relation"] == "unknown_or_outside" for item in selected)
+
+
+def test_frozen_gate_selection_excludes_seen_events_and_stratifies() -> None:
+    rows = [
+        row("a", "seen", 1, 0.99), row("a", "seen", 2, 0.10),
+        row("a", "both", 1, 0.90), row("a", "both", 2, 0.70),
+        row("a", "one", 1, 0.80), row("a", "one", 2, 0.78),
+        row("a", "neither", 1, 0.68), row("a", "neither", 2, 0.20),
+    ]
+    motion = {
+        (event, 1): {"immediate_motion_score": 0.5, "team_relation": "same"}
+        for event in ("both", "one", "neither", "seen")
+    }
+    policies = [
+        {"minimum_kpr_similarity": 0.76, "minimum_top1_margin": 0.0, "maximum_motion_score": 99.0, "reject_opposite_team": True},
+        {"minimum_kpr_similarity": 0.69, "minimum_top1_margin": 0.1, "maximum_motion_score": 1.0, "reject_opposite_team": False},
+    ]
+    selected = _select(rows, 3, excluded_events={"seen"}, motion=motion, policies=policies)
+    assert [item["selection_gate_category"] for item in selected] == ["both", "neither", "one"]
+    assert {item["event_id"] for item in selected} == {"both", "one", "neither"}
