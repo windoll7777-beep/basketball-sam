@@ -1,0 +1,11 @@
+{
+  "appearance_evaluation_manifest": {"path": "outputs/occlusion-clean-appearance-evaluation-v3/manifest.json", "sha256": "2a01b71d52c3cd5e48a6f8b854a97e84eaaa1ff39ba7ef19a6345dc95dc6b8a4"},
+  "motion_evaluation_manifest": {"path": "outputs/occlusion-reacquisition-evaluation-v6/manifest.json", "sha256": "476038c8e919a9d786a09df83d7a7bdc423c081e36f14bea3b08c40ec17bffbb"},
+  "owner_gold_manifest": {"path": "outputs/occlusion-reacquisition-owner-development-gold-v1/manifest.json", "sha256": "39eac8ca2fbb49ce4c69f4cb163f819eee0badb674d6cc3756cd9b22eef02c9f"},
+  "policies": [
+    {"maximum_motion_score": 99.0, "minimum_kpr_similarity": 0.76, "minimum_top1_margin": 0.0, "name": "development_zero_wrong_merge_kpr_plus_team_reject", "reject_opposite_team": true},
+    {"maximum_motion_score": 1.0, "minimum_kpr_similarity": 0.69, "minimum_top1_margin": 0.1, "name": "development_zero_wrong_merge_kpr_margin_motion", "reject_opposite_team": false}
+  ],
+  "schema_version": 1,
+  "test10_opened": false
+}

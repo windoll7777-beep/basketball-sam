@@ -136,6 +136,10 @@
   同一 operator 与 package SHA；25 same、20 different、20 uncertain。finalizer 验证连续
   65 revision、完整 review_id 覆盖和单 operator 后，冻结 45 个确定关系为 development-only
   owner-single-review Gold；20 uncertain 继续不可评估，且所有 relation 禁止推断 player/referee role。
+- [x] 在 45 个 owner development 确定关系上固化零错门诊断：KPR top1+`score>=0.76`+
+  opposite-team reject 为 18/25 same、0/20 wrong merge；KPR top1+`margin>=0.1`+
+  motion `<=1.0` 同样为 18/25、0 wrong merge。两条独立门取交集为 14/25、0 wrong merge。
+  三者都看过当前 development Gold，仅可冻结为下一 unseen 候选，production decisions 仍为 0。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
@@ -175,7 +179,7 @@
 - [ ] 自动区 wrong merge=0、unknown/non-player promotion=0、collision=0。
 - [ ] 输出 `wrong merge=0` 下的 coverage Pareto 曲线，并在完成开发基准后把冻结 promotion 点写回 PRD；50% 只作阶段目标。
 - [ ] test11 无人工 lock smoke 达到 t17/t2/t18/t27 合同。
-- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（617 passed；8 个既有 PyTorch warning）；
+- [x] `.venv/bin/python -m pytest -q courtstate` 全绿（618 passed；8 个既有 PyTorch warning）；
   新 GTA splitter 与 multi-cue 评估均连续 3 次输出 byte-for-byte 一致。
 - [ ] 所有 manifest 明确 `test10_opened=false`。
 

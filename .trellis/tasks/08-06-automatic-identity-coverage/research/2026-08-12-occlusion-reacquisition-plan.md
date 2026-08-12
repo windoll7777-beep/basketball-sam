@@ -327,3 +327,19 @@ checksum/binding 校验，且 owner single review 只能作为 development Gold�
 `outputs/occlusion-reacquisition-owner-development-gold-v1/`：仅 45 个确定关系进入 development
 评估，20 uncertain 保留但不进入分母。人工判断只回答“是不是同一个人”；即使画面主体是
 裁判，也不会由 identity relation 自动推导 role，`role_inference_allowed=false`。
+
+### Development 零错确认门
+
+`evaluate_occlusion_confirmation_gate.py` 将 owner development Gold 与完整 KPR、motion、team
+证据 checksum-bound 连接。当前 Gold 上两条不同结构都找到零 wrong merge 点：
+
+| development gate | correct same | missed same | correct reject | wrong merge |
+|---|---:|---:|---:|---:|
+| KPR top1 + score>=0.76 + opposite-team reject | 18 | 7 | 20 | 0 |
+| KPR top1 + margin>=0.10 + motion<=1.0 | 18 | 7 | 20 | 0 |
+| 两门交集 | 14 | 11 | 20 | 0 |
+
+这说明保守自动复位已出现可用的 development 安全点，但不能宣称商用通过：规则是在当前
+45 个确定关系上选择的，且样本选择本身偏向高相似/小 margin hard cases。正式状态仍是
+`automatic_identity_decisions=0`、`production_change_allowed=false`；把两门及其交集冻结后，
+必须在下一批 unseen owner/双审关系上比较，任何 wrong merge 都回退 pending。
