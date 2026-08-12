@@ -79,6 +79,12 @@
   该门只减少单模型假阳性，不能排除 RF 与 pose 对篮架/身体碎片的相关误检；因此全部
   `automatic_split_allowed=false`、`identity_decision=pending`，下一步仍需原轨时序运动/
   人体完整性约束和 owner quality Gold 后才能试 SAM2 双实例。
+- evaluator 已继续绑定 occlusion candidate manifest 及逐场 production tracklets，并为左右
+  证据轨分别计算 observation count 与中心轨迹跨度（按中位 bbox height 归一化）。要求多人
+  重复证据所在侧至少 3 个 observation、span>=0.2 后，11/26 进入
+  `high_priority_temporal_multi_instance`，5/26 仅保留 RF+pose 重复证据，10/26 仍证据不足。
+  轨迹运动能排除部分静止篮架/广告碎片，但运动的场边人员或跟随主体的错误大框仍可能通过，
+  所以这 11 个只适合作为下一步 SAM2/owner quality 小样本，不是 automatic splitter 输入。
 
 ## 安全边界
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -63,7 +65,9 @@ def evaluate(config_path: Path, repo_root: Path) -> tuple[list[dict], list[dict]
     minimum_pose_keypoints = int(parameters.get("minimum_pose_keypoints", 4))
     minimum_match_iou = float(parameters.get("minimum_match_iou", 0.25))
     minimum_repeat = int(parameters.get("minimum_repeat_per_side", 2))
-    if not (0 < rf_confidence < 1 and 0 < nms_iou <= 1 and minimum_pose_keypoints > 0 and 0 < minimum_match_iou <= 1 and minimum_repeat >= 2):
+    minimum_track_observations = int(parameters.get("minimum_track_observations", 3))
+    minimum_track_span_heights = float(parameters.get("minimum_track_span_heights", 0.2))
+    if not (0 < rf_confidence < 1 and 0 < nms_iou <= 1 and minimum_pose_keypoints > 0 and 0 < minimum_match_iou <= 1 and minimum_repeat >= 2 and minimum_track_observations >= 2 and minimum_track_span_heights >= 0):
         raise CrowdedDiagnosticError("invalid diagnostic parameters")
 
     package_path, package_sha = _verify_file(repo_root, config.get("owner_review_manifest"), "owner review manifest")
@@ -99,6 +103,34 @@ def evaluate(config_path: Path, repo_root: Path) -> tuple[list[dict], list[dict]
     if set(pose) != set(rf):
         raise CrowdedDiagnosticError("pose and RF sample scope mismatch")
 
+    candidate_path, candidate_sha = _verify_file(repo_root, config.get("candidate_manifest"), "occlusion candidate manifest")
+    candidate_manifest = _read_json(candidate_path, "occlusion candidate manifest")
+    if candidate_manifest.get("test10_opened") is not False or candidate_manifest.get("production_change_allowed") is not False:
+        raise CrowdedDiagnosticError("candidate manifest safety mismatch")
+    track_bindings = (candidate_manifest.get("inputs") or {}).get("tracklets")
+    if not isinstance(track_bindings, dict):
+        raise CrowdedDiagnosticError("candidate manifest lacks tracklets")
+    tracks: dict[tuple[str, int, int], list[dict]] = collections.defaultdict(list)
+    for game, binding in track_bindings.items():
+        track_path, _ = _verify_file(repo_root, binding, f"{game} candidate tracklets")
+        for row in _read_jsonl(track_path, f"{game} candidate tracklets"):
+            tracks[(game, int(row.get("shot_id", 0)), int(row.get("tracklet_id", row.get("obj_id"))))].append(row)
+    event_path = candidate_path.parent / "occlusion_events.jsonl"
+    if sha256_file(event_path) != (candidate_manifest.get("outputs") or {}).get("occlusion_events.jsonl"):
+        raise CrowdedDiagnosticError("occlusion events checksum mismatch")
+    events = {row["event_id"]: row for row in _read_jsonl(event_path, "occlusion events")}
+
+    def track_motion(game: str, shot: int, track_id: int) -> dict:
+        rows = tracks.get((game, shot, track_id), [])
+        if not rows:
+            raise CrowdedDiagnosticError(f"missing source track: {(game, shot, track_id)}")
+        heights = [float(row["y2"]) - float(row["y1"]) for row in rows]
+        median_height = statistics.median(heights)
+        centers = [((float(row["x1"]) + float(row["x2"])) / 2, (float(row["y1"]) + float(row["y2"])) / 2) for row in rows]
+        span = math.hypot(max(x for x, _ in centers) - min(x for x, _ in centers), max(y for _, y in centers) - min(y for _, y in centers))
+        normalized_span = span / median_height if median_height > 0 else 0.0
+        return {"observation_count": len(rows), "span_heights": normalized_span, "temporal_motion_supported": len(rows) >= minimum_track_observations and normalized_span >= minimum_track_span_heights}
+
     sample_rows = []
     sample_result = {}
     uncertain_ids = sorted(review_id for review_id, answer in answers["answers"].items() if answer.get("label") == "uncertain")
@@ -130,10 +162,24 @@ def evaluate(config_path: Path, repo_root: Path) -> tuple[list[dict], list[dict]
             samples = [row for row in sample_rows if row["review_id"] == review_id and row["evidence_side"] == side]
             repeated_by_side[side] = sum(row["multi_instance_proposal"] for row in samples)
         repeated = any(count >= minimum_repeat for count in repeated_by_side.values())
+        private_row = private[review_id]
+        event = events.get(private_row["event_id"])
+        if event is None:
+            raise CrowdedDiagnosticError(f"missing occlusion event: {private_row['event_id']}")
+        game, shot = private_row["game"], int(event["shot_id"])
+        motion_by_side = {
+            "left": track_motion(game, shot, int(event["source_tracklet_id"])),
+            "right": track_motion(game, shot, int(private_row["target_tracklet_id"])),
+        }
+        high_priority = any(
+            repeated_by_side[side] >= minimum_repeat and motion_by_side[side]["temporal_motion_supported"]
+            for side in ("left", "right")
+        )
         event_rows.append({
             "automatic_split_allowed": False,
-            "diagnostic_class": "repeated_rf_pose_multi_instance" if repeated else "insufficient_repeated_multi_instance_evidence",
+            "diagnostic_class": "high_priority_temporal_multi_instance" if high_priority else "repeated_rf_pose_multi_instance" if repeated else "insufficient_repeated_multi_instance_evidence",
             "identity_decision": "pending",
+            "motion_by_side": motion_by_side,
             "repeat_count_by_side": repeated_by_side,
             "review_id": review_id,
         })
@@ -142,6 +188,7 @@ def evaluate(config_path: Path, repo_root: Path) -> tuple[list[dict], list[dict]
         "advisory_only": True,
         "bindings": {
             "diagnostic_manifest": {"path": str(diagnostic_path), "sha256": diagnostic_sha},
+            "candidate_manifest": {"path": str(candidate_path), "sha256": candidate_sha},
             "owner_answers": {"path": str(answers_path), "sha256": sha256_file(answers_path)},
             "owner_review_manifest": {"path": str(package_path), "sha256": package_sha},
         },

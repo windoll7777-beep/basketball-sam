@@ -155,6 +155,11 @@
   16/26 有 repeated multi-instance proposal，10/26 证据不足。所有 event 仍固定
   `automatic_split_allowed=false` / `identity_decision=pending`；该 selection 看过 owner
   uncertain 且两模型可能共同误检篮架/碎片，不能冒充拆人准确率或直接送 tracker。
+- [x] 在上述多人提案上追加原轨时序运动支持：绑定 candidate manifest 与逐场 production
+  tracklets，要求产生重复多人证据的一侧至少 3 个 observation、中心轨迹跨度至少 0.2 个
+  中位身高。26 个 uncertain 分为 11 个 high-priority temporal multi-instance、5 个只有
+  RF+pose 重复证据、10 个证据不足；仍全部禁止自动拆分。该 motion span 只能排除部分
+  静止篮架/碎片，不证明提案中的两个框都是完整真人。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

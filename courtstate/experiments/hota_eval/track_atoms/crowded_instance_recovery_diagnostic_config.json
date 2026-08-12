@@ -1,10 +1,13 @@
 {
   "diagnostic_manifest": {"path": "outputs/occlusion-crowded-diagnostic-input-v1/manifest.json", "sha256": "11b55005459c156e9e36f25640626b354d8860b4420715a5aa301c124902a5e6"},
+  "candidate_manifest": {"path": "outputs/occlusion-reacquisition-candidates-v1/manifest.json", "sha256": "6f3036b829598f000a0d28a7bd02e074433292d050468710610b22c80ec2ed62"},
   "owner_review_manifest": {"path": "outputs/occlusion-reacquisition-owner-review-v2-unseen/manifest.json", "sha256": "1dd4e474b6b83491e2d51ab438022c52266829ede3264d1a18cb77ebcde196a6"},
   "parameters": {
     "minimum_match_iou": 0.25,
     "minimum_pose_keypoints": 4,
     "minimum_repeat_per_side": 2,
+    "minimum_track_observations": 3,
+    "minimum_track_span_heights": 0.2,
     "nms_iou": 0.7,
     "rf_confidence": 0.3
   },
