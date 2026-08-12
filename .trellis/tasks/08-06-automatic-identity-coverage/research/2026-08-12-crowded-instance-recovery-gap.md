@@ -56,6 +56,23 @@
   Python。下一步需先取得依赖安装许可或提供由合法 runtime 生成的 raw detection cache，
   才能诚实拆分 detector 原始漏人和 NMS 误删。
 
+### 依赖批准后的 RF-DETR 回放
+
+- owner 随后批准继续；在规定 runtime 中安装模型卡对应的 `transformers==5.10.2` 后，
+  成功对 114 个完整帧回放篮球 RF-DETR `conf=0.05` 原始候选。当前等价的
+  `conf>=0.30 + player NMS IoU=0.70` 下，122 个 sample 中 111 个原框内只有 1 个 player
+  center，11 个有 `>=2`；降到 `conf=0.05` 后分别为 88 和 34。NMS 在 6 个 sample 中把
+  原框内 2 个 `conf>=0.30` center 压到 1 个，但这些高 IoU 候选可能只是同一人的重复框，
+  不能据此宣称 NMS 错删真人。
+- 与 pose 信号按 event 做保守的重复证据分层：4/26 在当前全帧检测已有重复双人候选，
+  9/26 仅在低阈值全帧检测重复恢复第二候选，7/26 是 pose 重复多人而 RF-DETR 仍单人，
+  6/26 没有重复多人信号。说明失败不是单一 NMS 原因。
+- 局部放大 ROI 在原 `conf=0.30` 上使 19/26 event 重复输出多个 player 候选，低阈值再增
+  6 个；但逐图检查发现大量篮架广告、身体碎片、场边工作人员和邻近人物假框。结论是
+  **局部放大能提高 recall，但单独使用会严重损害 precision**，不能直接回灌 tracker，
+  也不能把“候选数增加”冒充成功拆人。下一步必须做 RF box + 独立 pose skeleton +
+  时序前后轨迹三方一致性，只把稳定的多实例提案送入 SAM2；其余保持 pending。
+
 ## 安全边界
 
 - 本方向目前 `advisory_only=true`、`production_change_allowed=false`。
