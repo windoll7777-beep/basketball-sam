@@ -120,6 +120,16 @@
   拥挤场景下 pose point-only 的空间约束不足；不能据此生成 bbox，更不能送 owner 重审。
   下一条正确路线是从遮挡前已确认 clean visible mask 做 SAM2 video propagation，并以历史
   bbox/pose 构造宽松 advisory amodal region；若没有 clean prior，保持 pending。
+- 首轮 30 帧左右的自由视频传播虽保留两个彩色 mask，但 owner 复核指出大量串人。追查后
+  确认根因之一是初始化按当前 pose/RF 邻近匹配，未绑定原 production tracklet；传播时间
+  过长后 SAM2 只维持视觉连续区域，不能保证身份连续。
+- 已做固定轨迹的 13 帧短窗对照：以同一 production tracklet ID 在目标前/后 5 帧的框为
+  seed，只传播到目标拥挤帧。4 个真双人视觉案例中，1 个在 source tracklets 中两个 proposal
+  都只对应 track 33，判 `unavailable_collapsed_to_one_source_track`，不伪造第二轨；1 个仅有
+  遮挡后双轨 observation，因此只反向传播；另 2 个可双向传播，forward/reverse 对同一实例
+  的目标 mask IoU 为 `[0.980198,0.730687]` 和 `[0.972989,0.983656]`，目标双 mask 互相重叠率
+  均为 0。视觉上较长传播明显稳定，但仍是看过 owner 标签的开发诊断，且 tracklet 本身可能
+  已在更早处串人；只能作为“短窗+固定轨+双向一致性”有价值的依据，不能证明自动拆人准确率。
 
 ## 安全边界
 

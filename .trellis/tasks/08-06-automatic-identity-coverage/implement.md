@@ -177,6 +177,13 @@
   0（最高 0.039），产生整片球场巨型 mask 或单像素 mask，方法证伪。说明拥挤全帧中仅靠
   通用 pose 点不能定义实例边界；后续不能在“旧紧框”和“完全无空间先验”之间二选一，
   应从遮挡前 clean mask 做 SAM2 video propagation，或使用历史框/pose生成的宽松空间先验。
+- [x] 对 owner 指出的长传播串人做固定轨迹短窗对照：不再按邻近 pose 临时选人，而以
+  production tracklet ID 在目标帧前/后 5 帧初始化，分别正向/反向传播到目标帧。4 例中
+  1 例在输入 tracklets 已退化为单轨，明确 unavailable；1 例仅具备反向 seed；2 例具备
+  双向 seed，目标帧同实例 forward/reverse mask IoU 分别为 `[0.980,0.731]` 与
+  `[0.973,0.984]`，且双实例 overlap 为 0。视觉上短窗显著减少跨人漂移，但该 4 例是
+  label-informed development scope，仍固定 `automatic_split_allowed=false` / pending；
+  单轨 collapsed case 证明真正上游缺检测时，SAM2 后处理无法凭空恢复第二条身份轨迹。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
