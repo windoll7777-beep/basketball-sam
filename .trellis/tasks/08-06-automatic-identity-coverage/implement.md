@@ -168,6 +168,10 @@
 - [x] owner quality 11/11：4 真双球员、6 假第二实例、1 uncertain，确认瓶颈在 proposal/
   初始 bbox 而非 SAM2 抠图。RTX 3060 Ti 事件旁路 warm benchmark 为约 234ms/event；完整帧
   SAM2 encode 约 143ms，与 ROI encode 约 137ms 接近，支持改为完整帧 mask+bbox repair。
+- [x] 将 4 个 owner 确认真双球员案例映射回完整原帧做 SAM2 visible-mask bbox repair；owner
+  复核仅 1/4 两框都完整，3/4 至少一框仍不完整。结论：完整帧解决 crop 截断，但 visible
+  mask 的 bbox 天然不能补出被前景球员遮住的不可见肢体；不能把 visible bbox 当完整人物框。
+  下一步必须把 visible mask 与历史完整框/pose 身体比例联合为 advisory amodal bbox。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

@@ -102,6 +102,14 @@
   在该样本上没有显著额外代价。模型加载合计约 2.12s，常驻进程可摊销。该数字不含主检测/
   tracker GPU 竞争和视频解码，且 selection 看过 owner label，不能冒充整场 FPS；若极端把
   307 个 dormant event 全部触发旁路，纯 warm inference 粗上界约 72s/场。
+- 对 4 个 owner 确认真双球员案例改为完整原帧 SAM2，并以 visible mask 外接框作为修复框。
+  owner 4/4 复核结果为仅 1 个 `both_player_boxes_complete`，3 个
+  `one_or_both_boxes_incomplete`，没有框错人。说明完整帧能消除 ROI 边界截断，却不能恢复
+  被另一人遮住而当前没有像素的肢体；SAM2 visible mask 准确与 full-person bbox 完整是两个
+  不同合同。artifact 为 `outputs/occlusion-fullframe-sam2-bbox-repair-owner-quality-v1/`，
+  `automatic_bbox_repair_allowed=false`。后续若需要 tracker 的完整框，应输出单列
+  `visible_bbox` 与 `amodal_bbox_advisory`：后者只能由遮挡前完整框、pose 尺度/骨架和运动预测
+  联合估计，低置信时沿用 predicted/unknown，不得伪装成当前帧直接观测。
 
 ## 安全边界
 
