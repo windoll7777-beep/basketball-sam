@@ -150,6 +150,11 @@
   6/6 same、拒绝 12/12 different、wrong merge=0；margin+motion 门与两门交集均命中
   4/6 same、拒绝 12/12 different、wrong merge=0。该结果确认冻结门在小型 label-unseen
   scope 上未破零错，但 merged-box 质量未分层且样本仅 18，仍不授权 production 自动合并。
+- [x] 将 26 个 uncertain 的拥挤诊断固化为 checksum-bound advisory evaluator：局部 RF-DETR
+  player box 与独立 pose skeleton 做一对一 IoU 匹配，并要求同一证据侧至少 2 帧重复；
+  16/26 有 repeated multi-instance proposal，10/26 证据不足。所有 event 仍固定
+  `automatic_split_allowed=false` / `identity_decision=pending`；该 selection 看过 owner
+  uncertain 且两模型可能共同误检篮架/碎片，不能冒充拆人准确率或直接送 tracker。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

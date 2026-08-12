@@ -72,6 +72,13 @@
   **局部放大能提高 recall，但单独使用会严重损害 precision**，不能直接回灌 tracker，
   也不能把“候选数增加”冒充成功拆人。下一步必须做 RF box + 独立 pose skeleton +
   时序前后轨迹三方一致性，只把稳定的多实例提案送入 SAM2；其余保持 pending。
+- 已新增 checksum-bound `evaluate_crowded_instance_recovery_diagnostic.py`：先对局部 RF player
+  box 做 IoU=0.70 NMS，再与至少 4 个可见关键点的 pose box 按 IoU>=0.25 一对一匹配，最后
+  要求同一 left/right 证据侧至少 2 帧均有 `>=2` 个匹配实例。正式输出为 16/26
+  `repeated_rf_pose_multi_instance`、10/26 `insufficient_repeated_multi_instance_evidence`。
+  该门只减少单模型假阳性，不能排除 RF 与 pose 对篮架/身体碎片的相关误检；因此全部
+  `automatic_split_allowed=false`、`identity_decision=pending`，下一步仍需原轨时序运动/
+  人体完整性约束和 owner quality Gold 后才能试 SAM2 双实例。
 
 ## 安全边界
 
