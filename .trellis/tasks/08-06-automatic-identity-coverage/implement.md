@@ -350,6 +350,12 @@
   KPR part embedding推迟到出现“多个非零bidir distractor”的新独立scope再做，避免为无判别
   样本增加复杂度。
 
+- [x] 按 owner 提醒将 SAM2 双向传播扩大到 test3–9 既有 Gold：从307个遮挡事件中选择
+  含至少一条 reviewed same/different 的17事件，并保留这些事件的全部79条候选边。17事件中
+  15个有双向证据；5条 reviewed-same 仅3条双向可用，其中1条高分、2条塌缩为0；同时4条
+  reviewed-different 的事件最佳边 `bidir>=0.95`。因此七场 Gold 推翻“test11 上可用阈值可直接
+  泛化”的印象：SAM2闭环证明像素路径可回环，不证明身份相同。该证据降级为 soft path cue，
+  禁止单独自动merge；下一步必须与appearance/team/role/number/cannot-link和no_assignment联合。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。

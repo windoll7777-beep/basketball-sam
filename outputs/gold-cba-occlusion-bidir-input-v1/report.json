@@ -1,0 +1,53 @@
+{
+  "advisory_only": true,
+  "gold_eligible": false,
+  "per_game": {
+    "test3": {
+      "all_edges": 16,
+      "different_edges": 6,
+      "events": 3,
+      "same_edges": 1
+    },
+    "test4": {
+      "all_edges": 9,
+      "different_edges": 3,
+      "events": 2,
+      "same_edges": 2
+    },
+    "test5": {
+      "all_edges": 9,
+      "different_edges": 4,
+      "events": 2,
+      "same_edges": 0
+    },
+    "test6": {
+      "all_edges": 21,
+      "different_edges": 9,
+      "events": 3,
+      "same_edges": 0
+    },
+    "test7": {
+      "all_edges": 9,
+      "different_edges": 0,
+      "events": 1,
+      "same_edges": 1
+    },
+    "test8": {
+      "all_edges": 3,
+      "different_edges": 0,
+      "events": 1,
+      "same_edges": 1
+    },
+    "test9": {
+      "all_edges": 12,
+      "different_edges": 7,
+      "events": 5,
+      "same_edges": 0
+    }
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "selection": "all occlusion events containing at least one reviewed same/different edge; retain every candidate edge in those events",
+  "test10_opened": false,
+  "training_allowed": false
+}

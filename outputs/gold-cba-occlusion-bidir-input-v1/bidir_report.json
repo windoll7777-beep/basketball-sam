@@ -1,0 +1,62 @@
+{
+  "advisory_only": true,
+  "conclusion": "Seven-game Gold overturns the test11-only impression: bidirectional SAM2 is a spatial propagation cue, not an identity classifier. Only 3/5 reviewed-same edges have clean bidirectional evidence; one is high-score same, two collapse to zero. Four reviewed-different edges also score >=0.95, so no bidirectional threshold provides wrong-merge=0 with positive coverage on this development scope.",
+  "decision": "Do not promote bidirectional SAM2 as an automatic identity edge. Keep it as candidate/path evidence; require appearance/team/role/number constraints and no_assignment in the global solver.",
+  "development_label_seen": true,
+  "events_best_different": 9,
+  "events_best_same": 3,
+  "events_best_unknown": 3,
+  "events_with_bidir": 15,
+  "gold_scope_note": "Events were selected because at least one edge has reviewed same/different Gold; all candidate edges in each selected event were retained. Unknown edges remain unknown and are not converted to negatives.",
+  "production_change_allowed": false,
+  "same_edges_bidir_available": 3,
+  "same_edges_total": 5,
+  "schema_version": 1,
+  "selected_events": 17,
+  "test10_opened": false,
+  "threshold_scan": [
+    {
+      "accepted_best_different": 4,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 5,
+      "minimum_bidir_score": 0.5
+    },
+    {
+      "accepted_best_different": 4,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 5,
+      "minimum_bidir_score": 0.7
+    },
+    {
+      "accepted_best_different": 4,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 5,
+      "minimum_bidir_score": 0.8
+    },
+    {
+      "accepted_best_different": 4,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 5,
+      "minimum_bidir_score": 0.9
+    },
+    {
+      "accepted_best_different": 4,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 5,
+      "minimum_bidir_score": 0.95
+    },
+    {
+      "accepted_best_different": 3,
+      "accepted_best_same": 1,
+      "accepted_best_unknown": 0,
+      "accepted_events": 4,
+      "minimum_bidir_score": 0.98
+    }
+  ],
+  "training_allowed": false
+}

@@ -1,0 +1,45 @@
+{
+  "advisory_only": true,
+  "inputs": {
+    "candidate_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-reacquisition-candidates-v1/manifest.json",
+      "sha256": "6f3036b829598f000a0d28a7bd02e074433292d050468710610b22c80ec2ed62"
+    },
+    "evaluation_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-reacquisition-evaluation-v6/manifest.json",
+      "sha256": "476038c8e919a9d786a09df83d7a7bdc423c081e36f14bea3b08c40ec17bffbb"
+    }
+  },
+  "outputs": {
+    "bidir_edges.jsonl": "e9a150e29daca9fb69c39b026130a26b2e0dc9bd7f9df62385745fb8fd830a90",
+    "bidir_report.json": "d69c57922f630b28b3c6a36234f3b081055b30e9d4629c82fb804a17ac84237d",
+    "event_audit.jsonl": "25723729c3286a60943d29be3d54ccd2ca1ea3aff7b591a285f23ecdccdd0d16",
+    "report.json": "8e14f5ff572a3b8acd79554de0260835f6fa243db5860ca3a9180ac2b649e6d2",
+    "run_remote.py": "d79fb42500e5bcbc1b77e47ca03fb7449d287aef8f4ecadeda1fb607b2858019",
+    "test3/bidir_edges.jsonl": "d421f909abfcf8162dd6b84858a63565154fb6b357eff4cdadd9bf17fb3e3fa0",
+    "test3/nodes.jsonl": "71c053e3a029355fc4eb9c6265b61d2006842b2947956552e4e1f058a08eee15",
+    "test3/tracklets.jsonl": "274655b3a1dfcf52d847551a7704a72b2eecce7ff8e730daaac4aa8dce21136b",
+    "test4/bidir_edges.jsonl": "4cd573ffb96a5fa39517c0ce3d05e9f538ddb9475c249add19b5a4beefa38cd9",
+    "test4/nodes.jsonl": "12627132c1cd3b38364da87efbe11fb39b4b63fa59fc9bba067c2599b1afcbd8",
+    "test4/tracklets.jsonl": "b7026c2a545b5b1902b6754f2c06b2d7cb4bd7bca2d1fc1e555dd61dfc51c879",
+    "test5/bidir_edges.jsonl": "d4b269c4f387d9b744f0883fbed1f218765176051cc332e1dc32f99fd0efd331",
+    "test5/nodes.jsonl": "b0ec9ba31f52ccad402639493747868ad9b4e120cd4dfb8fb5c31fad88a93369",
+    "test5/tracklets.jsonl": "3222c0033d33b7b36963931b6b034b03e552e1edacad408ea40f6b7e06fc2233",
+    "test6/bidir_edges.jsonl": "ca9408ef7494fc7e5b4d3a88c228d5aa0167a1f87cdeed189583917d9e01cd51",
+    "test6/nodes.jsonl": "745a20a3f9a0ea879464f4523eaf7111bed5e009dabf6e817dfbf08f2740cecd",
+    "test6/tracklets.jsonl": "dafe7a0a1375bd579e3cfa865fdbcf6821709f06fd2676f53f3f5d9da886d3fd",
+    "test7/bidir_edges.jsonl": "197ddeeedfa753346f376e6275eb8979c368db5855dd4cf87178556bd714ba4f",
+    "test7/nodes.jsonl": "f103ad0dc2a489245b70c9813744752684f7860c759ffa92294401b7b6c9633c",
+    "test7/tracklets.jsonl": "5c43f67b7079b11c044d0f044b388f5fa133d614c35f9c461761c8d6a03b88a1",
+    "test8/bidir_edges.jsonl": "8faae4b13f767dbaf38e58ce9f6d6e7ab054c5b5d2b53fe7739d6033d9edfde1",
+    "test8/nodes.jsonl": "f2f547eb226f077dc996821f1b00c3b73eb0d375d6c1058e0554e2d4ee229074",
+    "test8/tracklets.jsonl": "75ee2bca24abda11b8aa792e15f048b8a4f03fe2620c171d051ac8920674b31e",
+    "test9/bidir_edges.jsonl": "83ee0ad234f9012eed5e02de9a21961582dd1ac569ac3ddf2869a298132499a4",
+    "test9/nodes.jsonl": "1712059b58802af7ebaeb6fcd077991ac9b618195afacb59f4b2df19292b1875",
+    "test9/tracklets.jsonl": "c794dbb1b0e723a87f51a4154542761ce18a3d4cd725b6737d1af6b8f19745fe"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
