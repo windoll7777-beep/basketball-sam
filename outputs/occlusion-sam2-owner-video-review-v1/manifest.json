@@ -1,0 +1,24 @@
+{
+  "advisory_only": true,
+  "labels": [
+    "stable_correct",
+    "missed_person",
+    "wrong_person_or_identity_swap",
+    "uncertain"
+  ],
+  "outputs": {
+    "owner_answers.json": "ab8a1d25d54972ef7ebcf503a2cb74c8fb5896100864766ec0c2429b7ea9393e",
+    "report.json": "07c7eddce68cfe8420e046cfb0c744af7dba6d7da6f17dc275bebee67f91a797",
+    "review_items.jsonl": "87dd80f885ed558c36721aab4c9b68c4507183dee7fae82dc3997beafc6ee4f1",
+    "test6-sam2-occlusion-review.mp4": "ad36598fac981ac93d3e7cb42e8a96115c1e301f4023ce3ed8c9a3ee08869ecf",
+    "test8-sam2-occlusion-review.mp4": "f68843d2a910087f740b5175918ffdc44d96442e73dc5c260a94afdf85698acd"
+  },
+  "owner_quality_review": true,
+  "owner_review_status": "completed",
+  "production_change_allowed": false,
+  "review_cases": 2,
+  "review_mode": "owner_video_sam2_occlusion_quality",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

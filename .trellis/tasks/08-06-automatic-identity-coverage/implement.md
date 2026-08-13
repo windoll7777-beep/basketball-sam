@@ -390,6 +390,12 @@
   候选实跑，6场10/10均形成请求，其中包含已验证成功的test3/test4/test7三事件；本步只完成
   自动触发/调度合同，批量GPU executor及自动输出质量拒绝门仍是下一步，不能把“已发请求”
   冒充10个事件均恢复成功。
+- [x] 按owner要求将效果验收改成连续视频，并补跑此前未进入长段验收的test6/test8：均以
+  目标帧SAM2独立visible mask为seed，双向传播覆盖`-10..+20`共31帧，视频固定显示完整画面、
+  不同颜色mask、P1/P2/P3和原始帧号。owner逐段目视确认两段均“完全没问题”，即本轮未见
+  漏人、罩错人或编号交换。连同此前test3/test4/test7，当前共有5个owner-reviewed多人事件
+  在27–31帧范围保持可见匿名身份稳定；仍是single-review development evidence，不冒充
+  pixel/identity Gold，其余自动触发请求也不得据此自动判成功。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。

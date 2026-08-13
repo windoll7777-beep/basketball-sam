@@ -1,0 +1,17 @@
+{
+  "advisory_only": true,
+  "conclusion": "Both 31-frame three-person SAM2 occlusion videos were visually accepted with no missed person, wrong-person mask, or identity swap.",
+  "identity_gold": false,
+  "instance_gold": false,
+  "missed_person": 0,
+  "owner_statement_zh": "完全没问题",
+  "production_change_allowed": false,
+  "review_tier": "owner_single_review",
+  "reviewed_cases": 2,
+  "schema_version": 1,
+  "stable_correct": 2,
+  "test10_opened": false,
+  "training_allowed": false,
+  "uncertain": 0,
+  "wrong_person_or_identity_swap": 0
+}
