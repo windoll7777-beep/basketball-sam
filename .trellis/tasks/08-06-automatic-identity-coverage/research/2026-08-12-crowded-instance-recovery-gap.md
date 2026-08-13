@@ -137,6 +137,12 @@
   35% 落入 mask 的开发口径。由此将 `single_person_mask_gate_passes=false` 作为硬拒绝，
   但 true 不能反推成功：pose 漏检仍可能把多人 mask 误报为单人，必须与 RF proposal、
   双向一致性及 owner Gold 联合验证。
+- 进一步对 seed→target 的每一传播帧运行同一 containment，并要求两个 mask 各恰好命中
+  一套且 pose index 不重复。失败例正向 unsafe source frames 为
+  `[775,776,777,780]`，反向为 `[779,780,781,782,783,784,785]`；另外两例各自全部路径
+  无 unsafe frame。失败从 seed 邻域即出现，说明 source track bbox 本身已罩多人，SAM2
+  只是忠实传播了污染 prompt。工程含义是 clean-seed gate 必须前置于 SAM2；若 seed 不是
+  单人一对一，不能启动传播，更不能期待后处理自动拆成两个身份。
 
 ## 安全边界
 

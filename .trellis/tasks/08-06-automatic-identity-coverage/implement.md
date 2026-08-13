@@ -190,6 +190,11 @@
   IoU 为 0.731、两个彩色 mask 互不重叠也必须判 `multi_person_mask` 失败。其余可运行
   两例为 `[1,1]`；样本过小且 pose 会漏检，仍不授权自动拆框。正式门必须同时要求
   direction agreement、跨 mask 一对一 pose assignment、每 mask 恰好一人，否则 pending。
+- [x] 将单帧 containment 扩展为传播全路径逐帧门：两例在全部可传播帧保持“两个 mask
+  各命中一套且 pose index 不重复”；owner 指出的失败例正向在 source frame
+  `775/776/777/780` 不通过，反向在 `779–785` 连续不通过。失败覆盖 seed 附近，证明并非
+  只在中途串人，而是 track bbox 初始化已经含多人。该路径门只能拒绝明显污染，不能因
+  pose 漏检而把 pass 当成功；自动授权仍为 false。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
