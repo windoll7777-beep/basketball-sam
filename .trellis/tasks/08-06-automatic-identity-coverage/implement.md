@@ -316,6 +316,14 @@
   但也会在 7 个 definite-none node 上照常给出 top-1，因此它只能排序、不能自动 merge；
   下一步把 duplicate successor 作为等价候选组，并接 role/team/number/cannot-link 后再做
   one-to-one/拒识求解，6 个 uncertain 原样保持 pending。
+- [x] 将此前验证过的 SAM2 visible-mask 思路接入这 20 个换轨节点做首轮 development
+  诊断：source 从结束前 30 条、target 从开始后 30 条 observation 中，只选与其他 player
+  symmetric IoA<0.15 的 clean seed；完整帧以 production bbox 提示 SAM2 base-plus，分别
+  比较遮挡前后 mask 内 HSV histogram。20 个节点中 14 个有双侧 clean mask；其中 resolved
+  6、definite-none 5、uncertain 3。mask 最相似候选命中 5/6 可用 positive；看过本轮标签后
+  扫描出的 distance<=0.40 在该小 scope 保留 5/6 positive、误接纳 0/5 definite-none，优于
+  “motion top1 无拒识”。但该阈值 label-seen 且 clean mask 缺失 6/20，只记录为下一独立视频
+  的冻结候选；缺失或冲突继续 pending，不晋升 production。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

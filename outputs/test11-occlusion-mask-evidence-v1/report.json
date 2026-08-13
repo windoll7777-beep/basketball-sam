@@ -1,0 +1,70 @@
+{
+  "advisory_only": true,
+  "candidate_observation": "On this label-seen test11 scope, mask distance <=0.40 keeps 5 of 6 mask-available positive nodes and accepts 0 of 5 mask-available definite-none nodes. This is a development candidate only, not a frozen accuracy claim.",
+  "development_label_seen": true,
+  "limitations": [
+    "clean SAM2 mask evidence unavailable on 6/20 nodes",
+    "bbox-prompted single-object masks do not split a merged detection by themselves",
+    "owner labels were used to inspect the threshold; independent video validation is required"
+  ],
+  "mask_available_nodes": 14,
+  "mask_best_correct_resolved_nodes": 5,
+  "none_mask_available": 5,
+  "production_change_allowed": false,
+  "resolved_mask_available": 6,
+  "review_nodes": 20,
+  "schema_version": 1,
+  "test10_opened": false,
+  "threshold_scan": [
+    {
+      "correct_positive_nodes": 2,
+      "false_accept_none_nodes": 0,
+      "maximum_mask_hist_distance": 0.3,
+      "missed_positive_nodes": 4
+    },
+    {
+      "correct_positive_nodes": 4,
+      "false_accept_none_nodes": 0,
+      "maximum_mask_hist_distance": 0.35,
+      "missed_positive_nodes": 2
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "maximum_mask_hist_distance": 0.4,
+      "missed_positive_nodes": 1
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "maximum_mask_hist_distance": 0.45,
+      "missed_positive_nodes": 1
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 3,
+      "maximum_mask_hist_distance": 0.5,
+      "missed_positive_nodes": 1
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 4,
+      "maximum_mask_hist_distance": 0.55,
+      "missed_positive_nodes": 1
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 4,
+      "maximum_mask_hist_distance": 0.6,
+      "missed_positive_nodes": 1
+    },
+    {
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 4,
+      "maximum_mask_hist_distance": 0.7,
+      "missed_positive_nodes": 0
+    }
+  ],
+  "training_allowed": false,
+  "uncertain_mask_available": 3
+}

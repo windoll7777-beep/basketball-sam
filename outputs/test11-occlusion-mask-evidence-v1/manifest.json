@@ -1,0 +1,29 @@
+{
+  "advisory_only": true,
+  "development_label_seen": true,
+  "inputs": {
+    "answers": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-node-review-v1/feishu_owner_answers.json",
+      "sha256": "81bd5b9a4f2888929e317658275e4be006ca57fc695a041ec0e8b3310eca6e8f"
+    },
+    "review_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-node-review-v1/manifest.json",
+      "sha256": "1e61bb51df117d4a0c82f43cef078604c93c4fc7f0e47346900f8a3e9944bf2d"
+    },
+    "video": "remote checksum-bound transfer from local ~/Downloads/test11.mp4"
+  },
+  "outputs": {
+    "mask_edges.jsonl": "c67412ece6d599f8741400740522755c33e8e5a752de98fae196d07a90b43c15",
+    "node_mask_audit.jsonl": "222c26c90f0e2ec5e5ee20cc1e30bc7d8ce9e2e940d0ea10321ab8eb5941f6fb",
+    "report.json": "e06ea669110ebc89de2b6a3e382372c7db3121a27399f32bc1be782bbc263c15"
+  },
+  "production_change_allowed": false,
+  "remote_runtime": {
+    "checkpoint": "sam2_hiera_base_plus.pt",
+    "python": "/home/d0ng/venv/bin/python",
+    "sam2_source": "/home/d0ng/sam2"
+  },
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
