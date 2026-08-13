@@ -252,6 +252,11 @@
   incidental_fragment / uncertain`。二级盲审完成：5 个为至少两人主体，1 个为一整人加
   局部第二人，无零碎肢体或 uncertain。5 个主体案例只获得进入独立 visible-instance 标注
   阶段的候选资格；当前仍无逐实例 Gold，所有事件继续禁止训练、评估或生产改动。
+- [ ] 对上述 5 个主体案例生成逐人 visible mask proposal 预检：在完整原帧上以去重后的
+  role-consistent pose bbox 提示 SAM2，并用其他 proposal 中心作负点；按“pose bbox 至少
+  35% 位于原 production 框内”保留，得到每例 `2/3/3/2/3` 个候选。已发送飞书 5 题，
+  owner 只判断“全部拆对 / 漏人 / 重复或框错 / 看不清”。该轮只是自动 proposal 质量门，
+  不冒充人工 visible-instance Gold；未通过案例保持 pending，禁止自动拆轨。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

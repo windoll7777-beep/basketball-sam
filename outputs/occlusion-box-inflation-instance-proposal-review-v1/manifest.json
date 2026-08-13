@@ -1,0 +1,20 @@
+{
+  "advisory_only": true,
+  "automatic_split_allowed": false,
+  "binding_sha256": "f2d89ff146f238bd2f7c5d4beb45beffbfa63a5c244c4420f3adb180059d7cf3",
+  "evaluation_allowed": false,
+  "labels": [
+    "all_people_separated_correctly",
+    "missing_visible_person",
+    "duplicate_or_wrong_instance",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "purpose": "Review SAM2 visible-instance proposals before any annotation promotion",
+  "review_cases": 5,
+  "review_mode": "blind_visible_instance_proposal_quality",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
