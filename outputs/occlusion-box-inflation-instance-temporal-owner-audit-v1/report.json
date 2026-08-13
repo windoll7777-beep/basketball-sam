@@ -1,0 +1,13 @@
+{
+  "advisory_only": true,
+  "conclusion": "Owner accepted all five temporal overlays; the predeclared one-to-one pose containment gate passes three and holds two as pending. Passed masks are reviewed seed proposals, not pixel-level Gold.",
+  "evaluation_allowed": false,
+  "instance_gold_events": 0,
+  "owner_temporal_accepted": 5,
+  "pose_gate_held_pending_events": 2,
+  "pose_gate_passed_events": 3,
+  "production_change_allowed": false,
+  "review_cases": 5,
+  "test10_opened": false,
+  "training_allowed": false
+}

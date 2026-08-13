@@ -1,0 +1,23 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "inputs": {
+    "owner_answers": {
+      "path": "outputs/occlusion-box-inflation-instance-temporal-review-v1/feishu_owner_answers.json",
+      "sha256": "e73b9636e07324153cf83c5b99f7f30ba75c055be04a29224545ca3d5ce0f82d"
+    },
+    "review_manifest": {
+      "path": "outputs/occlusion-box-inflation-instance-temporal-review-v1/manifest.json",
+      "sha256": "3a13f05ccc00f02bfe84423852260f0cc85ffb40385eeac7434b0e6c4ae23878"
+    }
+  },
+  "outputs": {
+    "pose_containment_diagnostics.jsonl": "48bae63a1114c9b8af2deb6e66846c544cf996d12a87e87ebc5635316dd4140c",
+    "report.json": "07bfd36558ec917600d5cb7cb0dfed97f350aab84feece79b651ab8b107cd32b",
+    "reviewed_events.jsonl": "1a6a9c635d1262c74c244edfcc6025ef090fb7561942bd7c69147a7d345aab21"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

@@ -1,0 +1,13 @@
+{
+  "advisory_only": true,
+  "annotation_kind": "owner_reviewed_auto_visible_mask_seed",
+  "evaluation_allowed": false,
+  "events": 3,
+  "frames": 15,
+  "instance_gold": false,
+  "instance_masks": 35,
+  "production_change_allowed": false,
+  "selection": "owner temporal pass plus all-five-frame one-to-one pose containment pass",
+  "test10_opened": false,
+  "training_allowed": false
+}

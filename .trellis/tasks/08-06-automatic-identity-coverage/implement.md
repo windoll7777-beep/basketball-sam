@@ -258,7 +258,11 @@
   owner 只判断“全部拆对 / 漏人 / 重复或框错 / 看不清”，结果 5/5 目标帧均选全部拆对。
   该结论仍不冒充人工 visible-instance Gold；已从目标 mask 向前后各传播 2 帧，形成 5 个
   事件、25 帧时序预检包，再审“稳定正确 / 罩到非人 / 串人混罩 / 看不清”。未通过案例
-  保持 pending，禁止自动拆轨。
+  保持 pending，禁止自动拆轨。owner 将 5/5 均判为五帧稳定正确；独立的一对一 pose
+  containment 门（每 mask 恰好命中一套骨架且 mask 间不复用）只让 3/5 全五帧通过，
+  `test6:f137` 的第三 mask 在 4/5 帧无可靠骨架，`test8:f68` 的后两 mask 多帧命中重复/
+  多套骨架，二者继续 pending。通过的 3 事件形成 15 帧、35 instance-mask 的
+  `owner_reviewed_auto_visible_mask_seed`，仍明确 `instance_gold=false`、禁止训练和生产回写。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
