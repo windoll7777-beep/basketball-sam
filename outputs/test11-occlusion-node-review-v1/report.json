@@ -1,12 +1,20 @@
 {
   "advisory_only": true,
+  "answer_contract": {
+    "disjoint_sets": true,
+    "non_player_candidates": "zero or more of B/C/D; advertising, basket, referee, staff, or erroneous detection",
+    "same_candidates": "zero or more of B/C/D; multiple selections mean duplicate tracks for A",
+    "terminal_status": [
+      "resolved",
+      "none",
+      "uncertain"
+    ]
+  },
   "candidate_only": true,
   "gold_eligible": false,
-  "instruction": "A is source before overlap; B/C/D are top motion-ranked post-overlap starts. Choose same person, none, or uncertain. No identity merge is performed.",
+  "instruction": "A is source before overlap. Select every B/C/D candidate that is the same person, separately mark non-player/error candidates, then submit; or choose none/uncertain. No identity merge is performed.",
   "labels": [
-    "B",
-    "C",
-    "D",
+    "resolved",
     "none",
     "uncertain"
   ],
