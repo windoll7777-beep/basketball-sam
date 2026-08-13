@@ -1,0 +1,26 @@
+{
+  "advisory_only": true,
+  "candidate_only": true,
+  "candidate_universe_rule": "same-shot track ends near same-class bbox overlap to every later track start in the frozen gap window plus no_assignment",
+  "identity_decisions_made": 0,
+  "parameters": {
+    "event_window_frames": 3,
+    "maximum_gap_frames": 60,
+    "minimum_gap_frames": 1,
+    "overlap_ioa": 0.25
+  },
+  "per_game": {
+    "test11": {
+      "candidates": 130,
+      "crowded_frames": 146,
+      "dormant_events": 20,
+      "no_assignment_candidates": 20,
+      "rows": 2240,
+      "tracklets": 34
+    }
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

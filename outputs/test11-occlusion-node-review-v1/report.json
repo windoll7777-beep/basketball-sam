@@ -1,0 +1,18 @@
+{
+  "advisory_only": true,
+  "candidate_only": true,
+  "gold_eligible": false,
+  "instruction": "A is source before overlap; B/C/D are top motion-ranked post-overlap starts. Choose same person, none, or uncertain. No identity merge is performed.",
+  "labels": [
+    "B",
+    "C",
+    "D",
+    "none",
+    "uncertain"
+  ],
+  "production_change_allowed": false,
+  "review_cases": 20,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

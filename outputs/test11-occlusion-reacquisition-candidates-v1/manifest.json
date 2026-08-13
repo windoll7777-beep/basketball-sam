@@ -1,0 +1,24 @@
+{
+  "advisory_only": true,
+  "inputs": {
+    "config": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-reacquisition-config-v1/config.json",
+      "sha256": "d4d53609716134016e3375c2ef634a10d6f52eb74e8c2b9df70dbadd53ecec0a"
+    },
+    "tracklets": {
+      "test11": {
+        "path": "/Users/zhangwendong/basketball-sam/outputs/test11-anchor/tracklets.jsonl",
+        "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+      }
+    }
+  },
+  "outputs": {
+    "occlusion_events.jsonl": "7f42348f7e1a723acb36e85e7aa92c2d6f836e3fc9b6a0a8dbe73a6750b957c8",
+    "reacquisition_candidates.jsonl": "7241c02fbbaa8b9940d8172cdec7aad4061e792573cbd61a029724ad54fc2742",
+    "report.json": "590d5e524c38713f7b57dd02de26ff9e02f85c0b0f1c2c90e0589e20f9100b28"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

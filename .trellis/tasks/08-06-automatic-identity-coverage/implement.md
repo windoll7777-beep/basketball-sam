@@ -304,6 +304,12 @@
   owner 结果为 5/5 单人/假候选：最终五帧门正确拒绝 5、false accept=0，并排除单帧门的
   3 个 false accept。由于该批真多人正例为 0，recall 明确 unavailable；只能证明本负例
   scope 的拒绝有效，不能证明对未来真合框不会漏检。
+- [x] 将 test11 的重叠换轨改按“遮挡事件节点”建候选，不直接 union identity：复用冻结
+  `IoA>=0.25`、事件邻域 `±3` 帧及同 shot 后续 `1..60` 帧起轨合同，从 2240 条 observation /
+  34 条 raw track 中物化 146 个拥挤帧、20 个 dormant node、110 条真实候选边和 20 条
+  `no_assignment`。现有 immediate motion 只用于盲审排序，20 个节点均保持 pending；首轮
+  review package 为每个 A 遮挡前端点并列展示 B/C/D top-3 后续候选，以及 none/uncertain，
+  不据 motion top-1 自动合并，也不再把 test11 称作 unseen。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

@@ -1,0 +1,13 @@
+{
+  "advisory_only": true,
+  "candidate_only": true,
+  "events": 20,
+  "identity_decisions_made": 0,
+  "production_change_allowed": false,
+  "ranking": "existing frozen immediate motion score; lower is better",
+  "real_candidate_edges": 110,
+  "test10_opened": false,
+  "top1_edges": 20,
+  "training_allowed": false,
+  "warning": "ranking is review prioritization only; it cannot merge identities"
+}

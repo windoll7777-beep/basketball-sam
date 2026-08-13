@@ -1,0 +1,20 @@
+{
+  "competition": "CBA",
+  "games": [
+    {
+      "game": "test11",
+      "tracklets": {
+        "path": "outputs/test11-anchor/tracklets.jsonl",
+        "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+      }
+    }
+  ],
+  "parameters": {
+    "event_window_frames": 3,
+    "maximum_gap_frames": 60,
+    "minimum_gap_frames": 1,
+    "overlap_ioa": 0.25
+  },
+  "schema_version": 1,
+  "test10_opened": false
+}

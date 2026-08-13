@@ -1,0 +1,22 @@
+{
+  "advisory_only": true,
+  "candidate_only": true,
+  "inputs": {
+    "candidate_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-reacquisition-candidates-v1/manifest.json",
+      "sha256": "a7197aa27754d70f98ea09fac0b0218c711832d0aff954a9b538dc87d02a1fa8"
+    },
+    "tracklets": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-anchor/tracklets.jsonl",
+      "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+    }
+  },
+  "outputs": {
+    "ranked_candidate_edges.jsonl": "6438ee4751c09d865cf019300f517732abe4f63fe9c4008cc5393e5f0dce2e81",
+    "report.json": "4abb73bca685aa73f2091ab84e98176c6d7c1685e6c88bfbae55bae893921c14"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
