@@ -209,6 +209,11 @@
   可维持两条一对一候选链（最大关联 cost 0.357，最小 best/second margin 0.269）；到 348
   只剩 1 个 role-consistent player proposal，因此确定性截断，而不是接上裁判。该结果只
   界定匿名双人候选的可见区间，仍不创建 identity 或 production track。
+- [x] 将完全相同的 Pose×RF role gate 和一对一关联应用到其余 3 个 owner 确认真双人案例，
+  均在目标前后各 6 帧（13 帧窗口）无角色冲突/歧义截断；逐例最大关联 cost 为
+  `0.399/0.730/0.328`，最小 best/second margin 为 `0.472/0.109/0.732`。可见双人短链
+  不是单例现象，但候选池每帧仍有 3–9 个 player，且部分 pose bbox 只覆盖身体局部；
+  因此只证明短窗归属候选可维持，不证明 proposal bbox 完整或可替换 detector 输出。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

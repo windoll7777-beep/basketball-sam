@@ -162,6 +162,12 @@
   最小 best/second margin 0.269，没有为了延长轨迹吞入裁判。注意 frame 350/357 仍分别有
   3/4 个 player proposal，表示候选集合包含邻人或重复骨架；一对一 margin 可做歧义拒绝，
   但当前单例不足以冻结阈值，输出继续 advisory/pending。
+- 横向复用同一未调参规则到另外 3 个真双人案例：每例取 target±6 共 13 帧，均能双向
+  关联完整窗口而不触发 player/referee 冲突或 margin<0.08；最大 total association cost
+  分别为 0.399、0.730、0.328，最小 best/second margin 分别为 0.472、0.109、0.732。
+  这支持 role-gated short chain 具有跨案例可复用性。不过每帧 role-consistent player
+  proposal 数仍达 3–9，且可视化中存在只覆盖头肩/半身的 pose bbox；“没有串角色”不能
+  等价为“框完整”。下一门应独立检查 bbox completeness/amodal extent，不用扩大时序窗口。
 
 ## 安全边界
 
