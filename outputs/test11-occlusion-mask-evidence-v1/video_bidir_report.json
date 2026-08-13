@@ -1,0 +1,72 @@
+{
+  "advisory_only": true,
+  "best_bidir_correct_when_owner_same_edge_available": 5,
+  "bidir_available_nodes": 14,
+  "definite_none_nodes_with_bidir": 5,
+  "development_label_seen": true,
+  "limitations": [
+    "clean bidirectional evidence exists for the owner-same edge on only 5/7 positive nodes",
+    "one owner-uncertain node also has high bidirectional consistency, so propagation cannot replace identity adjudication",
+    "the threshold was inspected on test11 and requires independent-video validation",
+    "pose single-person containment and mask-guided ReID are not yet fused into this score"
+  ],
+  "observed_result": "Among 5 positive nodes where an owner-same candidate had clean bidirectional evidence, SAM2 chose the correct candidate in 5/5. At bidir>=0.90 it accepted those 5 and 0/5 definite-none nodes, but also 1/3 owner-uncertain nodes; uncertain remains pending and the gate is label-seen development evidence only.",
+  "owner_positive_nodes": 7,
+  "owner_positive_nodes_with_same_edge_bidir_available": 5,
+  "production_change_allowed": false,
+  "review_nodes": 20,
+  "schema_version": 1,
+  "test10_opened": false,
+  "threshold_scan": [
+    {
+      "accepted_uncertain_nodes": 1,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.5
+    },
+    {
+      "accepted_uncertain_nodes": 1,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.7
+    },
+    {
+      "accepted_uncertain_nodes": 1,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.8
+    },
+    {
+      "accepted_uncertain_nodes": 1,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.85
+    },
+    {
+      "accepted_uncertain_nodes": 1,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.9
+    },
+    {
+      "accepted_uncertain_nodes": 0,
+      "correct_positive_nodes": 5,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.95
+    },
+    {
+      "accepted_uncertain_nodes": 0,
+      "correct_positive_nodes": 4,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.98
+    },
+    {
+      "accepted_uncertain_nodes": 0,
+      "correct_positive_nodes": 2,
+      "false_accept_none_nodes": 0,
+      "minimum_bidir_score": 0.99
+    }
+  ],
+  "training_allowed": false,
+  "uncertain_nodes_with_bidir": 3
+}

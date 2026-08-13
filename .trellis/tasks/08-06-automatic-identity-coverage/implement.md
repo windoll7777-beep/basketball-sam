@@ -324,6 +324,14 @@
   扫描出的 distance<=0.40 在该小 scope 保留 5/6 positive、误接纳 0/5 definite-none，优于
   “motion top1 无拒识”。但该阈值 label-seen 且 clean mask 缺失 6/20，只记录为下一独立视频
   的冻结候选；缺失或冲突继续 pending，不晋升 production。
+- [x] 进一步实跑真正的 SAM2 base-plus 短窗双向视频传播：从 source 最后 clean seed 向
+  后传播，并从每个 candidate 的首个 clean seed 反向传播，以双方 mask 对 endpoint bbox
+  的 symmetric IoA 几何均值作为 bidir consistency。20 个节点中 14 个有双向证据；7 个
+  owner-positive 中 5 个的正确 edge 可用，SAM2 在这 5/5 均把 owner-same 排第一；5 个
+  definite-none 可用节点的最佳 bidir 均 `<=0.009`。label-seen 扫描中 `>=0.95` 保留 5/5
+  可用 positive、0/5 none、0/3 uncertain，但这不是 unseen promotion threshold；另 2 个
+  positive 的正确 edge 因 clean evidence 缺失而不可评价/自动连接。证明双向传播比独立
+  mask 颜色更适合做强拒识候选，但仍须接 pose 单人门与 mask-guided ReID 后再冻结外测。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

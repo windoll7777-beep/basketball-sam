@@ -15,13 +15,17 @@
   "outputs": {
     "mask_edges.jsonl": "c67412ece6d599f8741400740522755c33e8e5a752de98fae196d07a90b43c15",
     "node_mask_audit.jsonl": "222c26c90f0e2ec5e5ee20cc1e30bc7d8ce9e2e940d0ea10321ab8eb5941f6fb",
-    "report.json": "e06ea669110ebc89de2b6a3e382372c7db3121a27399f32bc1be782bbc263c15"
+    "report.json": "e06ea669110ebc89de2b6a3e382372c7db3121a27399f32bc1be782bbc263c15",
+    "video_bidir_edges.jsonl": "b083da751b019e3762d07f83fca3c4064bc0fd7d4b5d308ef3a539bcfbb8842f",
+    "video_bidir_node_audit.jsonl": "7a1511fdd4feb32272e7ab311c0760f0e35cc1688e39f3df14446011c401a8ca",
+    "video_bidir_report.json": "e3c5a51a641a17e6dfbeba770f8b099d91e071822fea95d3a8c066f91412e04a"
   },
   "production_change_allowed": false,
   "remote_runtime": {
     "checkpoint": "sam2_hiera_base_plus.pt",
     "python": "/home/d0ng/venv/bin/python",
-    "sam2_source": "/home/d0ng/sam2"
+    "sam2_source": "/home/d0ng/sam2",
+    "video_predictor": "SAM2 base-plus forward source clean seed plus per-candidate reverse clean seed"
   },
   "schema_version": 1,
   "test10_opened": false,
