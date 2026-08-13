@@ -195,6 +195,11 @@
   `775/776/777/780` 不通过，反向在 `779–785` 连续不通过。失败覆盖 seed 附近，证明并非
   只在中途串人，而是 track bbox 初始化已经含多人。该路径门只能拒绝明显污染，不能因
   pose 漏检而把 pass 当成功；自动授权仍为 false。
+- [x] 对唯一 `unavailable_collapsed_to_one_source_track` 案例回到检测端诊断：production
+  frame 351 只有 track 33，但完整帧 pose 经同骨架 NMS 后得到 3 个 proposal；与完整帧
+  RF-DETR 类别交叉后，1 个高置信 referee 被拒绝，剩余 2 个各有 13/17 个可见关键点的
+  player proposal，证明本例并非完全没有第二人视觉证据，而是 production NMS/tracker
+  没有保留独立实例。结果只生成 advisory proposal，不创建第二 identity、不回写 track。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

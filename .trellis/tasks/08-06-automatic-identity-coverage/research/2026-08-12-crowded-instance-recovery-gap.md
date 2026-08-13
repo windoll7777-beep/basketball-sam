@@ -143,6 +143,13 @@
   无 unsafe frame。失败从 seed 邻域即出现，说明 source track bbox 本身已罩多人，SAM2
   只是忠实传播了污染 prompt。工程含义是 clean-seed gate 必须前置于 SAM2；若 seed 不是
   单人一对一，不能启动传播，更不能期待后处理自动拆成两个身份。
+- 对 collapsed 单轨案例 `test3:shot1:track33:f351` 做检测端回溯：production 只有 bbox
+  `[674,297,740,463]`；完整帧 YOLO pose 在邻域经 IoU 0.55 骨架 NMS 后给出 3 个候选。
+  其中 `[748.7,219.3,793.7,348.9]` 与 RF-DETR 高置信 referee box IoU 0.848，按 role
+  冲突拒绝；另两套 pose box 分别为 `[670.5,320.1,751.8,473.2]`（13 kp）和
+  `[663.8,298.9,725.5,444.9]`（17 kp），均由 player detections 支持。说明该例可从
+  `merged production box -> two advisory player proposals` 恢复候选数量，但 proposal
+  高重叠、box 仍可能不完整；需要跨帧一对一稳定和 owner Gold 后才能考虑 tracker split。
 
 ## 安全边界
 
