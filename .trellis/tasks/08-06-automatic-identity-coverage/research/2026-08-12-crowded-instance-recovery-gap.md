@@ -168,6 +168,13 @@
   这支持 role-gated short chain 具有跨案例可复用性。不过每帧 role-consistent player
   proposal 数仍达 3–9，且可视化中存在只覆盖头肩/半身的 pose bbox；“没有串角色”不能
   等价为“框完整”。下一门应独立检查 bbox completeness/amodal extent，不用扩大时序窗口。
+- 针对第一例末帧紫色局部框，visible bbox 高仅 71px，而该轨历史框高约 137px。单纯保持
+  顶边并拉到历史身高会产生 `[528.8,246.5,609.1,383.5]`，明显把站立尺度错误施加到
+  当前屈曲/起跳姿态，并扩大邻人污染风险。骨架本身双髋 conf 0.924/0.933、双膝
+  0.558/0.600，但双踝仅 0.203/0.229；沿每侧 `hip→knee` 向量外推 0.9 倍得到缺失脚踝，
+  联合全部 conf>=0.25 关键点与肩宽 padding 后，姿态感知 bbox 为
+  `[530.1,257.1,610.5,355.2]`。结论：历史身高只能作尺度 sanity check，不能决定扩框方向；
+  姿态外推也仍是 `amodal_bbox_advisory`，没有 owner/amodal Gold 不得回写 detector bbox。
 
 ## 安全边界
 

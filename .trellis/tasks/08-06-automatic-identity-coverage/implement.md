@@ -214,6 +214,10 @@
   `0.399/0.730/0.328`，最小 best/second margin 为 `0.472/0.109/0.732`。可见双人短链
   不是单例现象，但候选池每帧仍有 3–9 个 player，且部分 pose bbox 只覆盖身体局部；
   因此只证明短窗归属候选可维持，不证明 proposal bbox 完整或可替换 detector 输出。
+- [x] 对最明显的局部 pose bbox 做完整度补全对照：visible 高 71px、历史完整框高 137px，
+  直接按历史身高向下拉到 y=384 会侵入邻人区域，方法证伪。该骨架双髋/双膝置信均
+  `>=0.558`，双踝 `<0.25`，改用髋→膝方向外推缺失脚踝，得到姿态感知 advisory bbox
+  `[530.1,257.1,610.5,355.2]`。该框只作可视化候选；未有 amodal Gold，仍禁止自动修框。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
