@@ -396,6 +396,12 @@
   漏人、罩错人或编号交换。连同此前test3/test4/test7，当前共有5个owner-reviewed多人事件
   在27–31帧范围保持可见匿名身份稳定；仍是single-review development evidence，不冒充
   pixel/identity Gold，其余自动触发请求也不得据此自动判成功。
+- [x] 执行剩余5个冻结触发请求：4个得到至少2个clean seed并生成31帧视频，test3:f127仅
+  1个clean seed，按合同保持`unavailable`而不伪造第二人。首轮test4:f1004的P2/P3实际是
+  同一人重复seed，owner视频验收发现后用mask IoU=0.905、较小mask containment≈1.0复核；
+  新增visible-mask seed去重门（IoU>=0.80或containment>=0.95），自动拒绝P3并以P1/P2重跑。
+  owner确认修正版及其余3段均“没问题，稳的一批，都没问题”。本轮最终4/4可审视频稳定、
+  1 unavailable、0强猜；原三seed视频明确superseded，不计成功。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。

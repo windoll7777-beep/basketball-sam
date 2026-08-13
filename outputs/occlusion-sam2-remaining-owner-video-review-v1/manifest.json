@@ -1,0 +1,21 @@
+{
+  "advisory_only": true,
+  "outputs": {
+    "006-test4-f000495.mp4": "82fb3aa8eddaf0128144fc2d2d6d49f6d80c31a407f863b129203509f9a107a6",
+    "008-test4-f001004-deduplicated.mp4": "97360ad242e9a02958d507918caa216ff2a10c936e680e0bcea68934337f8b76",
+    "008-test4-f001004.mp4": "432ec91e00306417b20ed4e225404965595de327a174af31f9ccfd957f1105cf",
+    "011-test5-f000064.mp4": "b329f3040c13d0355ac96a86446bbf01c7c3c1071f14a19249b28d0053968e41",
+    "020-test7-f000013.mp4": "cba46190851499d66c9668d8e98f3ede3432bef73e303130d6992b9e3a0eb7ff",
+    "owner_answers.json": "eb5938f10aca96c04cfdb799c9099a2ff361c24594a934256f0e2f73334ae52c",
+    "report.json": "51ba3dc3d7078016bdd6cb6440e34d95df4d39dc299a5d79b3f0585d3042288c",
+    "review_items.jsonl": "35cdd9cdbb0b3e713fb871f8c0f47c9b1442824018c148572f7fd482f3615557"
+  },
+  "owner_quality_review": true,
+  "owner_review_status": "completed",
+  "production_change_allowed": false,
+  "review_cases": 4,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false,
+  "unavailable": 1
+}

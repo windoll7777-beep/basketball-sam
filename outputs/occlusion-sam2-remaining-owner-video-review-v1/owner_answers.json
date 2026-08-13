@@ -1,0 +1,12 @@
+{
+  "answers": {
+    "002-test3-f000127": "unavailable_insufficient_clean_seeds",
+    "006-test4-f000495": "stable_correct",
+    "008-test4-f001004": "stable_correct_after_duplicate_seed_deduplication",
+    "011-test5-f000064": "stable_correct",
+    "020-test7-f000013": "stable_correct"
+  },
+  "owner_statement_zh": "没问题，稳的一批，都没问题",
+  "schema_version": 1,
+  "test10_opened": false
+}

@@ -1,0 +1,20 @@
+{
+  "accepted_corrected_video": "008-test4-f001004-deduplicated.mp4",
+  "advisory_only": true,
+  "duplicate_seed_detected_and_corrected": 1,
+  "identity_gold": false,
+  "instance_gold": false,
+  "owner_statement_zh": "没问题，稳的一批，都没问题",
+  "production_change_allowed": false,
+  "requested_events": 5,
+  "review_tier": "owner_single_review",
+  "reviewed_videos": 4,
+  "schema_version": 1,
+  "stable_correct": 4,
+  "superseded_video": "008-test4-f001004.mp4",
+  "test10_opened": false,
+  "training_allowed": false,
+  "unavailable_insufficient_clean_seeds": 1,
+  "uncertain": 0,
+  "wrong_person_or_identity_swap_after_correction": 0
+}
