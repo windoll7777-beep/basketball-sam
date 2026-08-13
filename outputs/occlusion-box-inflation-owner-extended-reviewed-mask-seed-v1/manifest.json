@@ -1,0 +1,43 @@
+{
+  "advisory_only": true,
+  "annotation_kind": "owner_reviewed_auto_visible_mask_seed",
+  "evaluation_allowed": false,
+  "events": 3,
+  "frames": 89,
+  "inputs": {
+    "mask_lineage": {
+      "004-test3-f000379": {
+        "forward_extension_mask_sha256": "bbbccc12e44459ae6a8fb3f1c573cf0a87409680d58eac7e3117842b5daed632",
+        "output_mask_sha256": "a0d449c2a293dbc90d925a46f1a75026f3071f7e5595bb57990e824b9c445f48",
+        "previous_extended_mask_sha256": "502fc6290ce73472c2da728f08bcb92bfa3dbc93f173244996f48361f5ed3d0b"
+      },
+      "007-test4-f001303": {
+        "forward_extension_mask_sha256": "cc834a6cbfe7d05efd400ff7a39235407eed9827a0186d11af66c7e3bb4afd96",
+        "output_mask_sha256": "bf9ae29986b5d0e01f99d131ab44c371bad14d8e866e68f0e7bd98e7bcae606c",
+        "previous_extended_mask_sha256": "acb86478f0f07572b0cee21153e5a3983146b54b7aaedbb634db828dd090885c"
+      },
+      "023-test7-f000040": {
+        "forward_extension_mask_sha256": "285a349462f604ecb9a251f18fa6587335fe9108eb2104daf16410a76ecbfabd",
+        "output_mask_sha256": "faa709427e2e25d2dec6e27b2d48fc23e1d36b8585d4e02c9e274c76e2487a67",
+        "previous_extended_mask_sha256": "f37258bfc890e25743d80e45d3615e125db52cec2a4900047ef1e161a97f9909"
+      }
+    },
+    "owner_forward_review_manifest": {
+      "path": "outputs/occlusion-box-inflation-forward-visual-review-v1/manifest.json",
+      "sha256": "ace17bb8039855929965a3d96fb8131b2438be58755c806a4e1869331b41f56c"
+    }
+  },
+  "instance_gold": false,
+  "instance_masks": 209,
+  "outputs": {
+    "annotation_items.jsonl": "07e56d738978e88c085174afb129e3373dbd9d5d89b307b61c922872f86edbca",
+    "masks/004-test3-f000379.npz": "a0d449c2a293dbc90d925a46f1a75026f3071f7e5595bb57990e824b9c445f48",
+    "masks/007-test4-f001303.npz": "bf9ae29986b5d0e01f99d131ab44c371bad14d8e866e68f0e7bd98e7bcae606c",
+    "masks/023-test7-f000040.npz": "faa709427e2e25d2dec6e27b2d48fc23e1d36b8585d4e02c9e274c76e2487a67"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "selection": "owner-confirmed no visible identity swap through extended SAM2 propagation",
+  "test10_opened": false,
+  "training_allowed": false
+}

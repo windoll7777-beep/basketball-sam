@@ -376,6 +376,13 @@
   SAM2 identity boundary；合同修正为pose一对一失败仅标`pose_evidence_unavailable`并触发
   review，不得单独截断传播或宣告身份交换。真正停止仍需mask消失、合并、明显串人或其他
   独立证据；本轮仍是`owner_single_review` development evidence，不是pixel/identity Gold。
+- [x] 将owner确认未串人的27/31/31帧SAM2结果实际接入现有遮挡sidecar全链路，而非只留
+  可视化：3事件/89帧/209个visible-instance mask经`materialize_crowded_instance_advisory`
+  转为209条identity-unknown实例，再由`build_crowded_anonymous_track_atoms`形成7条连续匿名
+  atom，最后与既有front/back图合成统一crowded-scene advisory（4对遮挡关系、3条有向
+  depth edge）。相对上一版40帧/93 observations增加到89帧/209 observations；独立重跑
+  payload逐字节一致，遮挡链路定向8测试与全量632测试均通过。该次证明现有流程能消费
+  扩展SAM2遮挡结果，但新事件自动触发与无需owner逐段确认的production gate仍未完成。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
