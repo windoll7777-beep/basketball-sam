@@ -1,0 +1,25 @@
+{
+  "advisory_only": true,
+  "identity_gold": false,
+  "identity_inference_allowed": false,
+  "inputs": {
+    "prior_boundary_audit_manifest": {
+      "path": "outputs/occlusion-box-inflation-first-ambiguity-audit-v1/manifest.json",
+      "sha256": "2b3f51da8d2633c07ec50197afa04ab8f03306a4db860be758856f7f9bd63d1b"
+    }
+  },
+  "instance_gold": false,
+  "outputs": {
+    "events.jsonl": "6d5ba427197d9fb8e944edfa631249061cc8eb63994f46d65bc1aa96bacf3341",
+    "report.json": "b200cd5b97cf75d3a1d512e338daf64412e5d303556069cc62ea35225792e9d4",
+    "test3-next-10-frames.jpg": "6bb5dab0ccfd8fd1e803886166a11074c9661ac995edabab8487b5c113da6d2b",
+    "test4-next-10-frames.jpg": "9fba8ab5865dfc1b8207a289f339c4b601fba59aa64476d942cacede7dc33b9e",
+    "test7-next-10-frames.jpg": "54f04f6a07ee0340caf5cfafb5b42c7b157c22e64cb3979bf40e9a47ebaf3112"
+  },
+  "production_change_allowed": false,
+  "purpose": "Owner visual review of SAM2 propagation beyond prior pose-gate failures",
+  "review_tier": "owner_single_review",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

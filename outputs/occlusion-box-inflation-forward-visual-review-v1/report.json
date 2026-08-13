@@ -1,0 +1,35 @@
+{
+  "advisory_only": true,
+  "conclusion": "SAM2 preserved visible anonymous identity across all three extended clips; the earlier pose one-to-one failures are supported as pose-gate false alarms, not observed SAM2 identity ambiguity.",
+  "contract_correction": "Pose containment failure marks pose_evidence_unavailable and may trigger review, but must not alone terminate SAM2 propagation or declare identity swap.",
+  "events": 3,
+  "identity_gold": false,
+  "identity_inference_allowed": false,
+  "instance_gold": false,
+  "owner_reviewed_events": 3,
+  "owner_statement_zh": "完全没有串人，做的非常好啊...",
+  "owner_visible_identity_swap_no": 3,
+  "production_change_allowed": false,
+  "review_tier": "owner_single_review",
+  "reviewed_ranges": {
+    "test3": {
+      "end_frame": 399,
+      "frames": 27,
+      "start_frame": 373
+    },
+    "test4": {
+      "end_frame": 1323,
+      "frames": 31,
+      "start_frame": 1293
+    },
+    "test7": {
+      "end_frame": 60,
+      "frames": 31,
+      "start_frame": 30
+    }
+  },
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false,
+  "warning": "Owner-reviewed development evidence; not pixel-level instance Gold or independent identity Gold."
+}

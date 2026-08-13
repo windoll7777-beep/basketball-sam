@@ -369,6 +369,13 @@
   （16帧）在46帧首次出现一个mask无pose。test3/test4在失败后虽有帧重新通过，但合同明确
   不跨首次失败点自动续接，边界外身份回到`uncertain`。checksum-bound产物记录3/3边界及
   原始`pose_hits`，继续`advisory_only=true`、`identity_inference_allowed=false`，未改模型或阈值。
+- [x] owner目视复核推翻了“首次pose失败=SAM2首次歧义”的解释：先看384/1306/46帧均未见
+  串人，再把三段从原目标帧重新向后传播到+20并逐帧展示新增10帧；owner确认“完全没有串人”。
+  现有development可见连续范围至少为test3 `373–399`（27帧）、test4 `1293–1323`
+  （31帧）、test7 `30–60`（31帧）。因此上一项产物只保留为pose gate触发记录，不再作为
+  SAM2 identity boundary；合同修正为pose一对一失败仅标`pose_evidence_unavailable`并触发
+  review，不得单独截断传播或宣告身份交换。真正停止仍需mask消失、合并、明显串人或其他
+  独立证据；本轮仍是`owner_single_review` development evidence，不是pixel/identity Gold。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
