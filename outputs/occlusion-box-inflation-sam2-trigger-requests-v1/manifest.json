@@ -1,0 +1,33 @@
+{
+  "advisory_only": true,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "candidates": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-frozen-trigger-candidates-v1/candidates.jsonl",
+      "sha256": "c99e791ab76afa82ed9567c67a6f8f7608d20dfdf35b198151d5f0029772eefb"
+    },
+    "source_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-frozen-trigger-candidates-v1/manifest.json",
+      "sha256": "2f67eca5cdfcf2d8362cc12f4302c0884b005135f419c66e2ff626f0682db90c"
+    }
+  },
+  "outputs": {
+    "report.json": "dcad88455422b169e015a0e042b1157af121a06858862f8870215d426a128d1e",
+    "sam2_requests.jsonl": "f2482f257397fd1bc812efbef742ac87ae16c2a4f598df38b5a8fa32199053dd"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "summary": {
+    "candidate_events": 10,
+    "games": 6,
+    "parameters": {
+      "frames_after": 20,
+      "frames_before": 10,
+      "max_requests_per_game": 5,
+      "minimum_repeat_frames": 3
+    },
+    "requests": 10
+  },
+  "test10_opened": false,
+  "training_allowed": false
+}

@@ -15,6 +15,9 @@
   `wrong merge=0` 前必须保持 `advisory_only=true` / `production_change_allowed=false`。
 - 人工 Gold ledger 存在冻结 artifact 目录，不提交真实比赛逐帧真值到 Git。
 - 图片缺失、描述子不可用或证据冲突时必须安全降级；不得用默认身份填补未知值。
+- SAM2遮挡触发请求必须保持有界计算量，并固定`identity_status=unknown`、
+  `identity_assignment_allowed=false`。Pose只用于提出多人seed或标记证据不可用，单独的
+  Pose漏检、复用或一对多命中不得终止SAM2传播、宣告身份交换或触发自动merge。
 - reviewed ledger 重放后的 atom 仍是 `identity-unassigned`：旧 `gid/team` 只能改名保留为
   `source_gid/source_team` provenance，不得作为活动标签或训练资格；
 - `different_identity` 和 `uncertain` 都必须断开 atom。连续转移中无法观察归属的保护区

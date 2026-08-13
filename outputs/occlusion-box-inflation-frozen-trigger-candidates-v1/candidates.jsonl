@@ -1,0 +1,10 @@
+{"area_ratio": 1.8997, "candidate_id": "002-test3-f000127", "frame_idx": 127, "frames_with_two_plus": 3, "game": "test3", "production_bbox": [504, 225, 605, 379], "tracklet_id": 5, "width_ratio": 1.616}
+{"area_ratio": 1.6627, "candidate_id": "004-test3-f000379", "frame_idx": 379, "frames_with_two_plus": 5, "game": "test3", "production_bbox": [745, 366, 853, 546], "tracklet_id": 17, "width_ratio": 1.4595}
+{"area_ratio": 2.4568, "candidate_id": "006-test4-f000495", "frame_idx": 495, "frames_with_two_plus": 4, "game": "test4", "production_bbox": [852, 472, 1051, 725], "tracklet_id": 53, "width_ratio": 1.9227}
+{"area_ratio": 2.3621, "candidate_id": "008-test4-f001004", "frame_idx": 1004, "frames_with_two_plus": 3, "game": "test4", "production_bbox": [286, 235, 437, 412], "tracklet_id": 124, "width_ratio": 2.0685}
+{"area_ratio": 2.3739, "candidate_id": "007-test4-f001303", "frame_idx": 1303, "frames_with_two_plus": 5, "game": "test4", "production_bbox": [630, 340, 786, 508], "tracklet_id": 165, "width_ratio": 2.2609}
+{"area_ratio": 1.7842, "candidate_id": "011-test5-f000064", "frame_idx": 64, "frames_with_two_plus": 5, "game": "test5", "production_bbox": [209, 307, 337, 462], "tracklet_id": 2, "width_ratio": 1.6}
+{"area_ratio": 1.9256, "candidate_id": "014-test6-f000137", "frame_idx": 137, "frames_with_two_plus": 3, "game": "test6", "production_bbox": [551, 238, 650, 391], "tracklet_id": 10, "width_ratio": 1.7368}
+{"area_ratio": 1.7937, "candidate_id": "020-test7-f000013", "frame_idx": 13, "frames_with_two_plus": 4, "game": "test7", "production_bbox": [445, 368, 594, 544], "tracklet_id": 5, "width_ratio": 1.7326}
+{"area_ratio": 1.746, "candidate_id": "023-test7-f000040", "frame_idx": 40, "frames_with_two_plus": 5, "game": "test7", "production_bbox": [210, 321, 337, 522], "tracklet_id": 5, "width_ratio": 1.4767}
+{"area_ratio": 2.3196, "candidate_id": "024-test8-f000068", "frame_idx": 68, "frames_with_two_plus": 5, "game": "test8", "production_bbox": [764, 273, 897, 480], "tracklet_id": 9, "width_ratio": 1.6024}

@@ -1,0 +1,11 @@
+{
+  "candidate_events": 10,
+  "games": 6,
+  "parameters": {
+    "frames_after": 20,
+    "frames_before": 10,
+    "max_requests_per_game": 5,
+    "minimum_repeat_frames": 3
+  },
+  "requests": 10
+}

@@ -1,0 +1,17 @@
+{
+  "advisory_only": true,
+  "inputs": {
+    "source_private_manifest": {
+      "path": "outputs/occlusion-box-inflation-owner-review-v1/private_manifest.jsonl",
+      "sha256": "7c4a719a3ead1967bc26cdb89832bf48abfbf545f1d0dedf7ab25093b3cde218"
+    }
+  },
+  "outputs": {
+    "candidates.jsonl": "c99e791ab76afa82ed9567c67a6f8f7608d20dfdf35b198151d5f0029772eefb"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "selection": "frozen pre-owner-label box-inflation plus repeated multi-person evidence",
+  "test10_opened": false,
+  "training_allowed": false
+}

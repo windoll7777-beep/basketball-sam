@@ -383,6 +383,13 @@
   depth edge）。相对上一版40帧/93 observations增加到89帧/209 observations；独立重跑
   payload逐字节一致，遮挡链路定向8测试与全量632测试均通过。该次证明现有流程能消费
   扩展SAM2遮挡结果，但新事件自动触发与无需owner逐段确认的production gate仍未完成。
+- [x] 增加有界的SAM2遮挡自动触发请求层：输入checksum-bound候选，只对至少3帧重复多人
+  证据的事件生成`10帧向前+20帧向后`任务，每场最多5个；请求固定执行完整帧visible-person
+  独立seed和multi-object propagation，且`identity_status=unknown`、禁止identity assignment。
+  Pose合同明确为advisory，单独失败不得终止SAM2。用冻结且不含owner答案的10个box-inflation
+  候选实跑，6场10/10均形成请求，其中包含已验证成功的test3/test4/test7三事件；本步只完成
+  自动触发/调度合同，批量GPU executor及自动输出质量拒绝门仍是下一步，不能把“已发请求”
+  冒充10个事件均恢复成功。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
