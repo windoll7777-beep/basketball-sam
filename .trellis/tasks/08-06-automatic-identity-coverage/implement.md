@@ -204,6 +204,11 @@
   第三个人；并从 frame 351 对两套 pose proposal 双向做一对一位置关联。frame 349–357
   可维持两候选，但回到 frame 348 时第二分支接到篮下 referee，说明纯空间关联仍会串角色。
   必须逐帧施加 role consistency 并在首个冲突处截断，不能据此创建第二 production track。
+- [x] 实跑逐帧 Pose×RF-DETR role gate：在 frame 348–357 对每套 pose 分别计算 player 与
+  referee 的 IoU×score 支持，只有 player 支持更强才进入二轨关联。门控后 frame 349–357
+  可维持两条一对一候选链（最大关联 cost 0.357，最小 best/second margin 0.269）；到 348
+  只剩 1 个 role-consistent player proposal，因此确定性截断，而不是接上裁判。该结果只
+  界定匿名双人候选的可见区间，仍不创建 identity 或 production track。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

@@ -155,6 +155,13 @@
   一对一关联时，349–357 可形成两条短候选链；但回溯至 348，第二链跳到此前已由 RF
   role 判为 referee 的骨架。由此确认 proposal 数量恢复只是第一步：时序链还必须带
   player/referee role consistency，冲突即截断并保持 pending，不能只凭中心距离延长。
+- 已加入逐帧 RF role evidence：对每套 pose box 比较 player/referee 的最大
+  `IoU * detector_score`，player 必须达到 0.10 且严格强于 referee。frame 348 的两套 pose
+  因此变成 1 player + 1 referee/conflict，双链在此停止；frame 349–357 均至少有 2 个
+  player-consistent proposal。以 351 为 seed 的一对一时序关联在该区间最大总 cost 0.357、
+  最小 best/second margin 0.269，没有为了延长轨迹吞入裁判。注意 frame 350/357 仍分别有
+  3/4 个 player proposal，表示候选集合包含邻人或重复骨架；一对一 margin 可做歧义拒绝，
+  但当前单例不足以冻结阈值，输出继续 advisory/pending。
 
 ## 安全边界
 
