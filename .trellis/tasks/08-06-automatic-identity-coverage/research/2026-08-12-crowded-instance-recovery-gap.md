@@ -195,6 +195,12 @@
   `true_multi_player / single_or_false / referee_or_staff / uncertain`，真多人再标逐实例 visible
   bbox+mask。所有 hard negative 原样保留；同 event 不跨 split，正式评估还必须 game-disjoint。
   当前仍只有 26 个事件且未完成实例标注，manifest 固定 training/evaluation=false。
+- 15 个无既有 quality label 的事件已生成
+  `outputs/occlusion-detector-event-triage-review-v1/` 飞书盲审包，binding SHA256 为
+  `c6cc3c68896fe469f8b4b3a8b6c88557800ce830612dcb0cb87d7856b3199bc6`。公开题面仅显示
+  黄色 target region 与四类事件按钮；private manifest 才保留 game/sample/mining provenance。
+  Hermes deterministic handler 已切换到该包并重启，开始卡已发送。该轮仅做事件分流，
+  不产生实例框、训练资格或 detector 指标。
 
 ## 安全边界
 

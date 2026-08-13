@@ -232,6 +232,10 @@
   insufficient 10，保留既有 4 真双人、6 假第二人、1 uncertain 和 15 未标事件。假 proposal、
   referee/staff 干扰必须作为 hard negative，不可只留成功案例；盲标 UI 不显示既有 owner
   provenance。标注未完成且无 game-disjoint split 前，训练/评估继续关闭。
+- [ ] 对事件池中 15 个未标事件完成 owner 飞书盲审分流；审核包只显示黄色目标区域，按钮为
+  `true_multi_player / single_or_false_proposal / referee_or_staff_interference / uncertain`，
+  不显示 mining class、模型分数或既有标签。2026-08-13 已生成 15 题 checksum-bound 包并
+  发送飞书开始卡；完成后只有 true_multi_player 进入逐实例 visible bbox+mask 标注。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
