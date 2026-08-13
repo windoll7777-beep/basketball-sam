@@ -1,8 +1,17 @@
 {
   "advisory_only": true,
+  "conclusion": "Owner visually accepted all three before/after identity-order sheets; together with the permutation audit this supports preserved local anonymous identity for these 11/13/16-frame reviewed clips. It remains development evidence, not independent identity Gold.",
   "events": 3,
   "identity_inference_allowed": false,
   "method": "first-vs-last visible-mask three-part HSV assignment across all permutations",
+  "owner_visual_review": {
+    "accepted_no_visible_identity_swap": 3,
+    "rejected": 0,
+    "review_tier": "owner_single_review",
+    "reviewed_events": 3,
+    "statement_zh": "看到了，没问题",
+    "uncertain": 0
+  },
   "production_change_allowed": false,
   "schema_version": 1,
   "status_counts": {
