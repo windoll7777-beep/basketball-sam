@@ -1,0 +1,20 @@
+{
+  "advisory_only": true,
+  "binding_sha256": "9c3d0d2ee21118c7d70463ab971d907bc51396c1de009c3248ee7a15558c3819",
+  "evaluation_allowed": false,
+  "labels": [
+    "first_in_front",
+    "second_in_front",
+    "no_clear_occlusion",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "purpose": "Owner review of pairwise front/back occlusion order",
+  "review_cases": 4,
+  "review_mode": "blind_pairwise_occlusion_order",
+  "schema_version": 1,
+  "selection": "predeclared max visible-bbox IoU >= 0.10 within accepted extended interval",
+  "test10_opened": false,
+  "training_allowed": false
+}

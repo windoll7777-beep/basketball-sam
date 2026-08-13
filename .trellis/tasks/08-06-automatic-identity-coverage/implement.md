@@ -283,6 +283,9 @@
   owner 已将 3/3 扩展段判为稳定正确；固化后仍为相同 7 条匿名 atom，但覆盖从 15 帧/35
   observations 增至 40 帧/93 observations（+58），每条 atom 保持单一来源轨迹且连续。
   扩展结果仍是 owner-reviewed automatic mask seed，不是 pixel Gold 或 named identity。
+- [ ] 对扩展匿名 atom 建立 front/back 遮挡图：预先按区间内最大 visible-bbox IoU>=0.10
+  选择 4 个 pair，展示最重叠帧及相邻时序，仅询问 A在前/B在前/无明确互挡/看不清。
+  该标签只描述局部可见层级，不推断身份；`uncertain` 原样保留，不用于调整 mask 或扩框。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

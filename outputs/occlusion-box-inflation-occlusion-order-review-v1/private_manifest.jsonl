@@ -1,0 +1,4 @@
+{"candidate_id": "004-test3-f000379", "first_object_index": 1, "owner_occlusion_order": "pending", "review_id": "depth-7d52ad12be9108dd", "second_object_index": 2, "selected_source_frame": 381, "visible_bbox_iou": 0.35593}
+{"candidate_id": "007-test4-f001303", "first_object_index": 1, "owner_occlusion_order": "pending", "review_id": "depth-155144b33d3ee74f", "second_object_index": 2, "selected_source_frame": 1296, "visible_bbox_iou": 0.185056}
+{"candidate_id": "007-test4-f001303", "first_object_index": 1, "owner_occlusion_order": "pending", "review_id": "depth-b4fd66bce09693a0", "second_object_index": 3, "selected_source_frame": 1302, "visible_bbox_iou": 0.22265}
+{"candidate_id": "023-test7-f000040", "first_object_index": 1, "owner_occlusion_order": "pending", "review_id": "depth-41303ab0aefe42f6", "second_object_index": 2, "selected_source_frame": 38, "visible_bbox_iou": 0.361989}
