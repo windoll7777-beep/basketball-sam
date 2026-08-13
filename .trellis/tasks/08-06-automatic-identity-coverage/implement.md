@@ -237,6 +237,11 @@
   不显示 mining class、模型分数或既有标签。2026-08-13 已生成 15 题 checksum-bound 包并
   发送飞书开始卡；提交 binding/coverage 均完整，结果为真多人 0、单人/假候选 5、裁判/
   场外干扰 5、看不清 5。新增实例精标事件为 0；uncertain 原样保留，不转负样本。
+- [x] 用 26 个已审事件回算 mining yield：high-priority 为 4 true / 6 false / 1 uncertain
+  （confirmed-positive yield 36.4%），repeated 为 0/5/0，insufficient 为 0/5/5；全部 4 个
+  confirmed positive 均在 high-priority。后两档在出现新独立信号前停止人工出题。对
+  high-priority 加逐帧 Pose×RF role consistency 后保留 4 true，同时排掉 2 false，但仍有
+  4 false+1 uncertain，yield 仅到 4/9；小样本且已看标签，不冻结为正式阈值或准确率。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

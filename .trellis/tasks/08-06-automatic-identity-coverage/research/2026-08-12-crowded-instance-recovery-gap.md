@@ -207,6 +207,13 @@
   `outputs/occlusion-detector-event-triage-owner-audit-v1/`；5 个 uncertain 不允许折算为
   hard negative，10 个明确非多人可用于未来 proposal false-positive/role rejection 诊断，
   但本轮没有新增任何可做双人实例精标的正事件，training/evaluation 继续关闭。
+- 26 题完整标签按原 mining class 回算：high-priority=`4 true/6 false/1 uncertain`（4/11），
+  repeated=`0/5/0`，insufficient=`0/5/5`；全部 true 均集中在 high-priority。未来默认只审
+  high-priority，可直接避免 15/26 个本轮无正例题，但这是 development scope 的队列优先级，
+  不是 recall 证明。进一步把逐帧 Pose proposal 与完整帧 RF player/referee 的
+  `IoU*score` role gate 应用于 11 个 high-priority：4 true 全保留，2 false 被排除，仍剩
+  4 false+1 uncertain，confirmed yield 从 4/11 到 4/9。说明 role gate 有一定省审价值但
+  无法解决邻近球员/重复骨架；禁止在该 11 题上继续扫阈值并报告泛化精度。
 
 ## 安全边界
 
