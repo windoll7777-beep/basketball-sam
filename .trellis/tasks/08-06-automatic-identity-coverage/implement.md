@@ -408,6 +408,13 @@
   去重后seed固定输出`unavailable`；可运行结果固定`pending_owner_video_review`，在owner确认前
   不进入identity assignment。由此遮挡路径已从“自动触发请求”接到“自动跑GPU并出审核视频”，
   不再依赖一次性手写远端脚本。
+- [x] 直接接入原appearance采集口径做bbox vs SAM2 visible-mask A/B，而非继续只看分割视频：
+  在3个owner已通过事件、209条遮挡观察上，用相同HSV描述子比较visible bbox全像素与精确
+  person mask。bbox内平均57.77%像素不属于该人的visible mask；mask采样令同帧不同人距离
+  `0.4182→0.5476`（+30.94%），但同一atom相邻帧距离也`0.1259→0.1448`（稳定性-15.03%）。
+  综合的“不同人分离/时序噪声”比值`3.322→3.782`（+13.83%）。结论是mask对遮挡下区分
+  不同人有净收益，但不能逐帧直接覆盖identity memory；应做多帧聚合并仅在mask质量可用时
+  更新，下一步接真实复位候选排名A/B，wrong merge仍须保持0。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。

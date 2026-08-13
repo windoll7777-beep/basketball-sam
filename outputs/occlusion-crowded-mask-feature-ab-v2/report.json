@@ -1,0 +1,24 @@
+{
+  "advisory_only": true,
+  "bbox_sampling": {
+    "mean_consecutive_same_atom_distance": 0.125878,
+    "mean_same_frame_other_person_distance": 0.418163
+  },
+  "different_person_separation_change_percent": 30.94,
+  "events": 3,
+  "mean_bbox_pixels_outside_person_mask": 0.577671,
+  "observations": 209,
+  "production_change_allowed": false,
+  "sam2_mask_sampling": {
+    "mean_consecutive_same_atom_distance": 0.144797,
+    "mean_same_frame_other_person_distance": 0.547553
+  },
+  "schema_version": 1,
+  "separation_to_temporal_noise_ratio": {
+    "bbox": 3.32197,
+    "change_percent": 13.83,
+    "sam2_mask": 3.781522
+  },
+  "temporal_stability_change_percent": -15.03,
+  "test10_opened": false
+}

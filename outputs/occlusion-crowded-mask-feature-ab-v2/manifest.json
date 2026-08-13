@@ -1,0 +1,21 @@
+{
+  "advisory_only": true,
+  "inputs": {
+    "advisory": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-owner-extended-crowded-instance-advisory-v1/crowded_instances_advisory.jsonl",
+      "sha256": "449da1cbdf5f6bded5d0faa8c54ffdc108ea8ae5ff30952423b314fa3c75d1d1"
+    },
+    "video_config": {
+      "path": "/Users/zhangwendong/basketball-sam/courtstate/experiments/hota_eval/track_atoms/occlusion_clean_appearance_config.json",
+      "sha256": "e73f396ae03668512a71b112bc9830ebd9b7678c8f99ea8e4d0c706c12caf144"
+    }
+  },
+  "outputs": {
+    "observations.jsonl": "55bb232255eddb88ecf2238f65713e931639472a12b8c2382362d1732d18998c",
+    "report.json": "7e49e4c0917dc5ebd7f16cf39a342c8a2ab66ad4f5c029370029f749b8fb3e4c"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
