@@ -1,0 +1,13 @@
+{
+  "accepted_frames": 40,
+  "accepted_instance_observations": 93,
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "identity_assignment_allowed": false,
+  "instance_gold": false,
+  "owner_extended_accepted": 3,
+  "production_change_allowed": false,
+  "review_cases": 3,
+  "test10_opened": false,
+  "training_allowed": false
+}

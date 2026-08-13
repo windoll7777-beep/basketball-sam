@@ -1,0 +1,24 @@
+{
+  "answers": {
+    "extend-6b3ce80b9cb0315a": {
+      "label": "extended_interval_stable_and_correct",
+      "review_id": "extend-6b3ce80b9cb0315a",
+      "reviewer": "owner",
+      "revision": 2
+    },
+    "extend-a17802f8110476d1": {
+      "label": "extended_interval_stable_and_correct",
+      "review_id": "extend-a17802f8110476d1",
+      "reviewer": "owner",
+      "revision": 1
+    },
+    "extend-c44413985a198f3e": {
+      "label": "extended_interval_stable_and_correct",
+      "review_id": "extend-c44413985a198f3e",
+      "reviewer": "owner",
+      "revision": 3
+    }
+  },
+  "binding_sha256": "3fa1a5929a4fa70c062d840032e7fa4f0e8cde1d856eb99743dbbfbe41e4e8f5",
+  "revision": 3
+}

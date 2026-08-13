@@ -1,0 +1,13 @@
+{
+  "advisory_only": true,
+  "annotation_kind": "owner_reviewed_auto_visible_mask_seed",
+  "evaluation_allowed": false,
+  "events": 3,
+  "frames": 40,
+  "instance_gold": false,
+  "instance_masks": 93,
+  "production_change_allowed": false,
+  "selection": "owner-accepted maximum contiguous all-frame one-to-one pose-gated intervals",
+  "test10_opened": false,
+  "training_allowed": false
+}

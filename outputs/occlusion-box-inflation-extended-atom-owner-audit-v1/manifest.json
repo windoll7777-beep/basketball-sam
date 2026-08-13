@@ -1,0 +1,23 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "owner_answers": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-extended-atom-review-v1/feishu_owner_answers.json",
+      "sha256": "d33dae8d27f135f7a09f2dc476d5b21a20b9ef95fb837e73e418de233948f08f"
+    },
+    "review_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-extended-atom-review-v1/manifest.json",
+      "sha256": "e3cb244a8289c0aa4f9aa74f57b7d6b819ed9395d979c024c39b0651781e6165"
+    }
+  },
+  "outputs": {
+    "report.json": "93504b7b850ed2bee89d59beb36685a4ce131b96a9c4ed2664aa324f3465ac93",
+    "reviewed_events.jsonl": "24a265392d51c1233a989873500c61ccadcd3bfa4d51329a5dca4b415aed0b5c"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
