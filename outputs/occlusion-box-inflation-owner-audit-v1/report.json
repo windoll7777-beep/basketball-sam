@@ -1,0 +1,16 @@
+{
+  "advisory_only": true,
+  "conclusion": "Box inflation produced 6 owner-confirmed multi-person regions out of 10; these include unknown visibility/completeness and require second-level review before any instance annotation.",
+  "counts": {
+    "single_or_false_proposal": 4,
+    "true_multi_player": 6
+  },
+  "evaluation_allowed": false,
+  "production_change_allowed": false,
+  "review_cases": 10,
+  "second_level_visibility_review_cases": 6,
+  "test10_opened": false,
+  "training_allowed": false,
+  "training_eligible_events": 0,
+  "uncertain_preserved": 0
+}

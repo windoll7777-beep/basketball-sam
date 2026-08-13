@@ -1,0 +1,66 @@
+{
+  "answers": {
+    "inflate-16a2662ce64d1914": {
+      "label": "true_multi_player",
+      "review_id": "inflate-16a2662ce64d1914",
+      "reviewer": "owner",
+      "revision": 10
+    },
+    "inflate-3b6176ca4610680f": {
+      "label": "single_or_false_proposal",
+      "review_id": "inflate-3b6176ca4610680f",
+      "reviewer": "owner",
+      "revision": 3
+    },
+    "inflate-4732ae7b85629958": {
+      "label": "true_multi_player",
+      "review_id": "inflate-4732ae7b85629958",
+      "reviewer": "owner",
+      "revision": 7
+    },
+    "inflate-558b7ddc5ee55114": {
+      "label": "single_or_false_proposal",
+      "review_id": "inflate-558b7ddc5ee55114",
+      "reviewer": "owner",
+      "revision": 4
+    },
+    "inflate-5f319f605f0547cf": {
+      "label": "single_or_false_proposal",
+      "review_id": "inflate-5f319f605f0547cf",
+      "reviewer": "owner",
+      "revision": 8
+    },
+    "inflate-65bb22534e06a261": {
+      "label": "single_or_false_proposal",
+      "review_id": "inflate-65bb22534e06a261",
+      "reviewer": "owner",
+      "revision": 1
+    },
+    "inflate-6b3ce80b9cb0315a": {
+      "label": "true_multi_player",
+      "review_id": "inflate-6b3ce80b9cb0315a",
+      "reviewer": "owner",
+      "revision": 5
+    },
+    "inflate-7248ff5dfddfa27d": {
+      "label": "true_multi_player",
+      "review_id": "inflate-7248ff5dfddfa27d",
+      "reviewer": "owner",
+      "revision": 6
+    },
+    "inflate-a17802f8110476d1": {
+      "label": "true_multi_player",
+      "review_id": "inflate-a17802f8110476d1",
+      "reviewer": "owner",
+      "revision": 2
+    },
+    "inflate-c44413985a198f3e": {
+      "label": "true_multi_player",
+      "review_id": "inflate-c44413985a198f3e",
+      "reviewer": "owner",
+      "revision": 9
+    }
+  },
+  "binding_sha256": "f054f5c3e632e683b23a17e429a981660126cc37fd68bfa3a29dc9b059140c6b",
+  "revision": 10
+}

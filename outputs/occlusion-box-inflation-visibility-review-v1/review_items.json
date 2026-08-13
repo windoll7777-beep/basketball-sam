@@ -1,0 +1,68 @@
+[
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-6e51521941ae6e03.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-6e51521941ae6e03",
+    "review_order": 1
+  },
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-598b521493c77d9c.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-598b521493c77d9c",
+    "review_order": 2
+  },
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-1d980da60fbc6ad0.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-1d980da60fbc6ad0",
+    "review_order": 3
+  },
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-7bf5f6bd5a689a22.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-7bf5f6bd5a689a22",
+    "review_order": 4
+  },
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-ee0de8fefcc39852.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-ee0de8fefcc39852",
+    "review_order": 5
+  },
+  {
+    "evidence": [
+      {
+        "order": 1,
+        "path": "images/visibility-d14fde02d71c9040.jpg",
+        "side": "comparison"
+      }
+    ],
+    "review_id": "visibility-d14fde02d71c9040",
+    "review_order": 6
+  }
+]

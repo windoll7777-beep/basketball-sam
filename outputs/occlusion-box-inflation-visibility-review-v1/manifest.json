@@ -1,0 +1,19 @@
+{
+  "advisory_only": true,
+  "binding_sha256": "44f038bf435edc6b03c61fa0cad03acd28f361eb332e8433d702538303c3ba22",
+  "evaluation_allowed": false,
+  "labels": [
+    "two_or_more_substantial_people",
+    "one_full_plus_partial_person",
+    "incidental_fragment",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "review_cases": 6,
+  "review_mode": "blind_multi_person_visibility_triage",
+  "schema_version": 1,
+  "selection": "owner-confirmed true_multi_player events only; original event labels retained as provenance",
+  "test10_opened": false,
+  "training_allowed": false
+}
