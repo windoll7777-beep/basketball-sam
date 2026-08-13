@@ -402,6 +402,12 @@
   新增visible-mask seed去重门（IoU>=0.80或containment>=0.95），自动拒绝P3并以P1/P2重跑。
   owner确认修正版及其余3段均“没问题，稳的一批，都没问题”。本轮最终4/4可审视频稳定、
   1 unavailable、0强猜；原三seed视频明确superseded，不计成功。
+- [x] 将此前远端临时命令收敛为正式批量GPU executor：消费checksum-bound SAM2 requests
+  与视频绑定，自动抽取有界窗口、Pose提出完整帧人体框、SAM2生成seed、visible-mask去重、
+  双向multi-object propagation，并逐事件输出匿名mask archive和owner review MP4。少于2个
+  去重后seed固定输出`unavailable`；可运行结果固定`pending_owner_video_review`，在owner确认前
+  不进入identity assignment。由此遮挡路径已从“自动触发请求”接到“自动跑GPU并出审核视频”，
+  不再依赖一次性手写远端脚本。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
