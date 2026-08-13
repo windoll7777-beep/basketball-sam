@@ -201,6 +201,12 @@
   黄色 target region 与四类事件按钮；private manifest 才保留 game/sample/mining provenance。
   Hermes deterministic handler 已切换到该包并重启，开始卡已发送。该轮仅做事件分流，
   不产生实例框、训练资格或 detector 指标。
+- owner 已完成 15/15，提交 binding 匹配、无 missing/extra，结果严格为：
+  `referee_or_staff_interference=5`、`single_or_false_proposal=5`、`uncertain=5`、
+  `true_multi_player=0`。与 owner 总结“基本都是看不清、篮筐或裁判”一致。结果冻结在
+  `outputs/occlusion-detector-event-triage-owner-audit-v1/`；5 个 uncertain 不允许折算为
+  hard negative，10 个明确非多人可用于未来 proposal false-positive/role rejection 诊断，
+  但本轮没有新增任何可做双人实例精标的正事件，training/evaluation 继续关闭。
 
 ## 安全边界
 
