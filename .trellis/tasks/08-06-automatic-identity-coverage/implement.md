@@ -89,6 +89,10 @@
   仅冻结作下一 unseen candidate，不冒充 LOO，自动切分继续关闭。
 - [ ] 自动切轨保持 observation conservation，保护带写 unknown transition。
 
+## 商用效果总路线
+
+- [x] 将此前多轮调研与商讨统一固化到 `research/2026-08-13-commercial-effect-roadmap.md`：覆盖 detection audit、visible-instance、遮挡图、SAM2Long式多路径、双向SAM2、mask-guided part ReID、hard constraints、全局one-to-one、anonymous/named分层、court advisory与未来CBA detector训练门；每项明确已完成/未完成及独立验证门，避免“记录过”被误解为“已经实现”。
+
 ## Phase 5 — Constrained global identity graph
 
 ### Phase 5A — Occlusion-safe memory and delayed reacquisition
@@ -332,6 +336,12 @@
   可用 positive、0/5 none、0/3 uncertain，但这不是 unseen promotion threshold；另 2 个
   positive 的正确 edge 因 clean evidence 缺失而不可评价/自动连接。证明双向传播比独立
   mask 颜色更适合做强拒识候选，但仍须接 pose 单人门与 mask-guided ReID 后再冻结外测。
+- [x] 在同一双向传播 endpoint mask 上加入完整帧 YOLO pose single-person containment：每套
+  pose 至少4个 `conf>=0.25` 关键点，至少35%落入mask才计入。5个owner-same最佳边中4个
+  双端各含恰好1套pose；另1个反向source mask含2套pose，被禁止写入clean identity memory。
+  `bidir>=0.95 + pose-single` 仍为0个definite-none/uncertain接纳，但自动clean coverage从
+  5降到4。该拒绝不表示identity边必错，只表示mask受多人污染；后续part ReID可继续为其
+  排序，但在获得新的clean streak前不得更新identity memory。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

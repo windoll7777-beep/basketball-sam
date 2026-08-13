@@ -16,8 +16,12 @@
     "mask_edges.jsonl": "c67412ece6d599f8741400740522755c33e8e5a752de98fae196d07a90b43c15",
     "node_mask_audit.jsonl": "222c26c90f0e2ec5e5ee20cc1e30bc7d8ce9e2e940d0ea10321ab8eb5941f6fb",
     "report.json": "e06ea669110ebc89de2b6a3e382372c7db3121a27399f32bc1be782bbc263c15",
+    "run_video_bidir_pose_remote.py": "4b3d07c4e4a79f8be4d072ddefb846493aad122008f76cc4241bacbfee8f17c2",
     "video_bidir_edges.jsonl": "b083da751b019e3762d07f83fca3c4064bc0fd7d4b5d308ef3a539bcfbb8842f",
     "video_bidir_node_audit.jsonl": "7a1511fdd4feb32272e7ab311c0760f0e35cc1688e39f3df14446011c401a8ca",
+    "video_bidir_pose_edges.jsonl": "452470ba4b51bacb8c6cfeadc9c26e6d32ebcd32e1a7c16dd7b48d886cbbe949",
+    "video_bidir_pose_node_audit.jsonl": "ef86c87fe2fd43e8025295341b5bcbc32463f99e801d847a738a5229bec84c43",
+    "video_bidir_pose_report.json": "0daa63687f39e9d3602d4cef1f55f4fe9932647227535d17c103416b34096c1f",
     "video_bidir_report.json": "e3c5a51a641a17e6dfbeba770f8b099d91e071822fea95d3a8c066f91412e04a"
   },
   "production_change_allowed": false,

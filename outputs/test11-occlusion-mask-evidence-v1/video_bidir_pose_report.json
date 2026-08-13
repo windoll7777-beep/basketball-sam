@@ -1,0 +1,15 @@
+{
+  "advisory_only": true,
+  "conclusion": "Endpoint pose containment flags one otherwise-correct owner-same propagation because the reverse source mask contains two poses. It preserves zero definite-none accepts but reduces clean automatic coverage from 5 to 4; this is appropriate for clean-memory safety, not evidence that the identity edge is wrong. The high-score uncertain node is not rejected by pose and remains pending by owner status.",
+  "development_label_seen": true,
+  "nodes_with_bidir": 14,
+  "none_accepted_at_bidir_095_and_pose_single": 0,
+  "owner_same_best_and_pose_single": 4,
+  "owner_same_best_nodes": 5,
+  "owner_same_best_rejected_as_multi_pose": 1,
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false,
+  "uncertain_accepted_at_bidir_095_and_pose_single": 0
+}
