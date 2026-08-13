@@ -1,0 +1,17 @@
+{
+  "advisory_only": true,
+  "conclusion": "Five events show at least two substantial people and may enter a separate visible-instance annotation stage; one event is full-plus-partial and remains occlusion evidence only. No event is training/evaluation eligible yet.",
+  "counts": {
+    "one_full_plus_partial_person": 1,
+    "two_or_more_substantial_people": 5
+  },
+  "evaluation_allowed": false,
+  "instance_annotation_candidates": 5,
+  "partial_person_events": 1,
+  "production_change_allowed": false,
+  "review_cases": 6,
+  "test10_opened": false,
+  "training_allowed": false,
+  "training_eligible_events": 0,
+  "uncertain_preserved": 0
+}

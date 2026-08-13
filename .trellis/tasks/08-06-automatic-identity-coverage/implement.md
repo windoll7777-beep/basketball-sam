@@ -249,7 +249,9 @@
   单人/假候选（confirmed-positive yield 60%）。owner 进一步指出“多人”并不等于两个完整
   人体，可能是一个完整人加另一个人的局部；因此原事件标签保持不变，6 个正例另开可见程度
   二级盲审，区分 `two_or_more_substantial_people / one_full_plus_partial_person /
-  incidental_fragment / uncertain`。二级结果出来前仍不允许逐实例标注、训练或生产改动。
+  incidental_fragment / uncertain`。二级盲审完成：5 个为至少两人主体，1 个为一整人加
+  局部第二人，无零碎肢体或 uncertain。5 个主体案例只获得进入独立 visible-instance 标注
+  阶段的候选资格；当前仍无逐实例 Gold，所有事件继续禁止训练、评估或生产改动。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

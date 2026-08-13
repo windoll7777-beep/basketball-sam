@@ -1,0 +1,22 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "inputs": {
+    "owner_answers": {
+      "path": "outputs/occlusion-box-inflation-visibility-review-v1/feishu_owner_answers.json",
+      "sha256": "955b38566d9fd2f95f6cf7e29ccb11291a4b0ac9255f146e62da1aebc7a46187"
+    },
+    "review_manifest": {
+      "path": "outputs/occlusion-box-inflation-visibility-review-v1/manifest.json",
+      "sha256": "b6c18a2655bed52a43dc7e749b13a91349f02580eaf546924ca85a72178e3094"
+    }
+  },
+  "outputs": {
+    "report.json": "0ae1107cf36a211e42687d97966fe3d19b9c6c1bd1e51eb17c4723eccb640e10",
+    "reviewed_events.jsonl": "070bc1fc8163879bd79446df4d924e6bcf9287bf04c21a55746e3628f1387df1"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
