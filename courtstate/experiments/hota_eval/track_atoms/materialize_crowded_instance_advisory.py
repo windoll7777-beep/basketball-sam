@@ -30,7 +30,7 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
 
 
-def materialize(seed: Path) -> tuple[list[dict], dict]:
+def materialize(seed: Path, source_events: Path) -> tuple[list[dict], dict]:
     _reject_test10(seed, "crowded-instance reviewed mask seed")
     manifest = _read_json(seed / "manifest.json", "reviewed mask seed manifest")
     if (
@@ -47,6 +47,11 @@ def materialize(seed: Path) -> tuple[list[dict], dict]:
     items = _read_jsonl(items_path, "reviewed mask annotation items")
     if len(items) != manifest.get("instance_masks"):
         raise CrowdedInstanceAdvisoryError("instance mask count mismatch")
+    _reject_test10(source_events, "crowded-instance source events")
+    event_rows = _read_jsonl(source_events, "crowded-instance source events")
+    events = {str(row.get("candidate_id")): row for row in event_rows}
+    if len(events) != len(event_rows) or "None" in events:
+        raise CrowdedInstanceAdvisoryError("source event candidate_id mismatch")
 
     archives: dict[Path, object] = {}
     rows: list[dict] = []
@@ -64,6 +69,11 @@ def materialize(seed: Path) -> tuple[list[dict], dict]:
             game = str(item["game"])
             frame = int(item["source_frame"])
             local_id = str(item["anonymous_local_id"])
+            candidate_id = str(item["candidate_id"])
+            event = events.get(candidate_id)
+            if event is None or event.get("identity_decision") != "unassigned":
+                raise CrowdedInstanceAdvisoryError(f"missing identity-unassigned source event: {candidate_id}")
+            source_tracklet_id = int(event["tracklet_id"])
             unique = (game, frame, local_id)
             if unique in seen:
                 raise CrowdedInstanceAdvisoryError(f"duplicate advisory instance: {unique}")
@@ -95,6 +105,7 @@ def materialize(seed: Path) -> tuple[list[dict], dict]:
                 "mask_key": key,
                 "production_change_allowed": False,
                 "source_candidate_id": str(item["candidate_id"]),
+                "source_tracklet_id": source_tracklet_id,
                 "visible_bbox_xyxy": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1],
             })
     finally:
@@ -107,18 +118,23 @@ def materialize(seed: Path) -> tuple[list[dict], dict]:
         "identity_unknown_instances": len(rows),
         "instance_gold": False,
     }
-    return rows, {"annotation_items": {"path": str(items_path), "sha256": sha256_file(items_path)}, "summary": summary}
+    return rows, {
+        "annotation_items": {"path": str(items_path), "sha256": sha256_file(items_path)},
+        "source_events": {"path": str(source_events), "sha256": sha256_file(source_events)},
+        "summary": summary,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", required=True, type=Path)
+    parser.add_argument("--source-events", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.output.exists():
             raise CrowdedInstanceAdvisoryError(f"output already exists: {args.output}")
-        rows, result = materialize(args.seed.resolve())
+        rows, result = materialize(args.seed.resolve(), args.source_events.resolve())
         args.output.mkdir(parents=True)
         instances = args.output / "crowded_instances_advisory.jsonl"
         report = args.output / "report.json"
@@ -128,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             "advisory_only": True,
             "evaluation_allowed": False,
             "identity_assignment_allowed": False,
-            "inputs": {"annotation_items": result["annotation_items"], "seed_manifest": {"path": str(args.seed / "manifest.json"), "sha256": sha256_file(args.seed / "manifest.json")}},
+            "inputs": {"annotation_items": result["annotation_items"], "seed_manifest": {"path": str(args.seed / "manifest.json"), "sha256": sha256_file(args.seed / "manifest.json")}, "source_events": result["source_events"]},
             "instance_gold": False,
             "outputs": {"crowded_instances_advisory.jsonl": sha256_file(instances), "report.json": sha256_file(report)},
             "production_change_allowed": False,

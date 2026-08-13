@@ -1,0 +1,37 @@
+{
+  "additional_anonymous_instance_hypotheses": 20,
+  "advisory_instances": 35,
+  "advisory_only": true,
+  "conclusion": "All 35 advisory instances bind to 15 existing merged source-track observations. The sidecar exposes 20 additional anonymous instance hypotheses without replacing production tracks or assigning identity.",
+  "evaluation_allowed": false,
+  "events": 3,
+  "frames": 15,
+  "games": [
+    {
+      "additional_anonymous_instance_hypotheses": 5,
+      "advisory_instances": 10,
+      "game": "test3",
+      "production_tracklets_sha256": "274655b3a1dfcf52d847551a7704a72b2eecce7ff8e730daaac4aa8dce21136b",
+      "source_production_observations": 5
+    },
+    {
+      "additional_anonymous_instance_hypotheses": 10,
+      "advisory_instances": 15,
+      "game": "test4",
+      "production_tracklets_sha256": "b7026c2a545b5b1902b6754f2c06b2d7cb4bd7bca2d1fc1e555dd61dfc51c879",
+      "source_production_observations": 5
+    },
+    {
+      "additional_anonymous_instance_hypotheses": 5,
+      "advisory_instances": 10,
+      "game": "test7",
+      "production_tracklets_sha256": "5c43f67b7079b11c044d0f044b388f5fa133d614c35f9c461761c8d6a03b88a1",
+      "source_production_observations": 5
+    }
+  ],
+  "identity_assignment_allowed": false,
+  "production_change_allowed": false,
+  "source_production_observations": 15,
+  "test10_opened": false,
+  "training_allowed": false
+}

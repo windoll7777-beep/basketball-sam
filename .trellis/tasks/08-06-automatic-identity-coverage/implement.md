@@ -267,7 +267,10 @@
   路径边界、安全 manifest 和唯一 `(game, frame, anonymous_local_id)`，再确定性导出
   `visible_bbox_xyxy`、mask archive/key、匿名局部 ID 与 `identity_status=unknown`。实跑输出
   3 事件/15 帧/35 个 advisory instance；不写 global identity，不替换 production tracklet，
-  `identity_assignment_allowed=false`、`instance_gold=false`、训练/评估/生产继续关闭。
+  `identity_assignment_allowed=false`、`instance_gold=false`、训练/评估/生产继续关闭。v2 进一步
+  checksum 绑定 owner event ledger，并把每个实例关联回 `source_tracklet_id`；与 test3/test4/
+  test7 production tracklets 核对无缺失，15 条原合框 observation 旁路暴露为 35 个匿名实例
+  hypothesis（净增 20），但不将该数字解释为 detector recall 或身份准确率。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

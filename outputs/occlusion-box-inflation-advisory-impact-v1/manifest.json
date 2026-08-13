@@ -1,0 +1,22 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "advisory_instances": {
+      "path": "outputs/occlusion-box-inflation-crowded-instance-advisory-v2/crowded_instances_advisory.jsonl",
+      "sha256": "9a2e705d9f34f12e303f368d603e3feeb96a7bc18ed62e4252c3023a4521759a"
+    },
+    "advisory_manifest": {
+      "path": "outputs/occlusion-box-inflation-crowded-instance-advisory-v2/manifest.json",
+      "sha256": "ab708a394eedd1800b48d79f4ac1760ae62b41101f9c291f1847725d8ce6d9d7"
+    }
+  },
+  "outputs": {
+    "report.json": "de5d71f8790bf13d52526a76839ed50c41f1efe759cc1b4950183937329e698a"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
