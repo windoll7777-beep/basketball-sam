@@ -1,0 +1,57 @@
+{
+  "advisory_only": true,
+  "bug_found": "The v1 endpoint score used max of directional coverages. A small mask fully contained by a candidate box could score 1.0, inflating confidence.",
+  "conclusion": "After correcting the overlap metric, exact near-1 confidence disappears, but the identity conclusion is unchanged: at strict score>=0.50 there are 1 reviewed-same and 4 reviewed-different best edges. SAM2 propagation alone cannot safely identify a person.",
+  "corrected_metric": "endpoint=sqrt(mask_coverage*box_coverage); bidirectional=sqrt(forward_endpoint*reverse_endpoint)",
+  "development_label_seen": true,
+  "events_with_bidir": 15,
+  "production_change_allowed": false,
+  "schema_version": 2,
+  "supersedes_metric": "v1 max(mask_coverage,box_coverage) endpoint score",
+  "test10_opened": false,
+  "threshold_scan": [
+    {
+      "accepted_events": 6,
+      "different": 5,
+      "minimum_strict_bidir_score": 0.2,
+      "same": 1,
+      "unknown": 0
+    },
+    {
+      "accepted_events": 5,
+      "different": 4,
+      "minimum_strict_bidir_score": 0.3,
+      "same": 1,
+      "unknown": 0
+    },
+    {
+      "accepted_events": 5,
+      "different": 4,
+      "minimum_strict_bidir_score": 0.4,
+      "same": 1,
+      "unknown": 0
+    },
+    {
+      "accepted_events": 5,
+      "different": 4,
+      "minimum_strict_bidir_score": 0.5,
+      "same": 1,
+      "unknown": 0
+    },
+    {
+      "accepted_events": 0,
+      "different": 0,
+      "minimum_strict_bidir_score": 0.55,
+      "same": 0,
+      "unknown": 0
+    },
+    {
+      "accepted_events": 0,
+      "different": 0,
+      "minimum_strict_bidir_score": 0.6,
+      "same": 0,
+      "unknown": 0
+    }
+  ],
+  "training_allowed": false
+}

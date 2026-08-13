@@ -10,7 +10,7 @@ def ioa_box(a,b):
  aa=max(1,(a[2]-a[0])*(a[3]-a[1])); bb=max(1,(b[2]-b[0])*(b[3]-b[1])); return max(inter/aa,inter/bb)
 def mask_box_ioa(mask,b):
  x1,y1,x2,y2=b.astype(int); bm=np.zeros(mask.shape,np.uint8); bm[max(y1,0):min(y2,mask.shape[0]),max(x1,0):min(x2,mask.shape[1])]=1
- inter=np.logical_and(mask,bm).sum(); return float(max(inter/max(1,mask.sum()),inter/max(1,bm.sum())))
+ inter=np.logical_and(mask,bm).sum(); mask_coverage=float(inter/max(1,mask.sum())); box_coverage=float(inter/max(1,bm.sum())); return float(np.sqrt(mask_coverage*box_coverage))
 def clean(seq, byf, side):
  ordered=seq[-30:][::-1] if side=='source' else seq[:30]
  for r in ordered:
