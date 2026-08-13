@@ -289,6 +289,10 @@
   owner 结果为 3 条明确 A在前、1 条无明确互挡、0 uncertain；转换为 3 条有向 front→back
   edge 和 1 条无向/无结论 pair，逐事件 cycle audit 为 0。manifest 固定禁止 identity inference
   与 amodal completion，避免把“谁在前”误当作“被挡身体应该长到哪里”。
+- [x] 将匿名 atom 与遮挡图合成统一 crowded-scene advisory：匿名 atom 明确携带稳定的
+  `anonymous_local_id`，joiner 校验两个端点必须存在且属于同一事件，再映射为内部唯一
+  `anonymous_track_atom_id`。正式 sidecar 汇总 7 atoms/93 observations/4 occlusion pairs，
+  其中仅 3 条可作 depth order；所有 edge 均禁止 identity inference 和 amodal completion。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

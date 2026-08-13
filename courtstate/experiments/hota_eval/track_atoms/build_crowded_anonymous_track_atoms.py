@@ -98,8 +98,9 @@ def build(advisory: Path) -> tuple[list[dict], list[dict], dict]:
             })
         atoms.append({
             "advisory_only": True,
+            "anonymous_local_id": local_id,
             "anonymous_track_atom_id": atom_id,
-            "continuity_scope": "owner_reviewed_five_frame_local",
+            "continuity_scope": "owner_reviewed_contiguous_local",
             "first_frame": frames[0],
             "frame_count": len(frames),
             "game": game,

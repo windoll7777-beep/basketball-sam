@@ -1,0 +1,31 @@
+{
+  "advisory_only": true,
+  "amodal_completion_allowed": false,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "atoms_manifest": {
+      "path": "outputs/occlusion-box-inflation-extended-anonymous-track-atoms-v2/manifest.json",
+      "sha256": "93edc63278202f8517932b99c6e99edd4a31a9f8364da5a8e2289fed5f2b2e99"
+    },
+    "occlusion_graph_manifest": {
+      "path": "outputs/occlusion-box-inflation-occlusion-graph-v1/manifest.json",
+      "sha256": "efab588290b7841afc2d2ecd7ceb567bdc6e2126f1d434e38c5129986666c5d8"
+    }
+  },
+  "outputs": {
+    "anonymous_track_atoms.jsonl": "8d4b427d192312d82e01c1c5b8812e75f87dbf53aa07ebe71ebc4f918e04a1a8",
+    "occlusion_edges.jsonl": "b18a7b3d7b8a6cb9986814c9a3a9f5a43661418877e563b644f8712ea7da179a",
+    "report.json": "c912b039c3194209969a641f0f1a523e4f2e22eaef39aafd9418e8be32d93bec"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "summary": {
+    "anonymous_atoms": 7,
+    "directed_depth_edges": 3,
+    "identity_eligible_atoms": 0,
+    "observations": 93,
+    "occlusion_pairs": 4
+  },
+  "test10_opened": false,
+  "training_allowed": false
+}

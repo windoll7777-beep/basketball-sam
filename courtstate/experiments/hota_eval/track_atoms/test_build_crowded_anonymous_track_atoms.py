@@ -46,6 +46,7 @@ def test_builds_contiguous_identity_unknown_atom(tmp_path: Path) -> None:
     observations, atoms, summary = build(_fixture(tmp_path))
     assert len(observations) == 2
     assert atoms[0]["frame_count"] == 2
+    assert atoms[0]["anonymous_local_id"] == "event-person-1"
     assert atoms[0]["identity_status"] == "unknown"
     assert atoms[0]["identity_component_id"] is None
     assert summary == {"anonymous_atoms": 1, "events": 1, "identity_eligible_atoms": 0, "observations": 2}
