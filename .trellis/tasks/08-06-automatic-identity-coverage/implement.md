@@ -363,6 +363,12 @@
   propagation mask上，不是独立identity Gold，故仅记 `identity_preserved_supported`，不开放
   global identity inference。owner已目视复核3个首末编号对照并确认“没问题”；该轮记为
   `owner_single_review` development evidence，下一步需把逐帧首次歧义点加入边界测量。
+- [x] 固化上述3段的逐帧首次歧义边界，而不是把SAM2能力写成固定“5–16帧”：test3安全段
+  `373–383`（11帧）在384帧首次出现单mask命中多套pose且pose被两个mask复用；test4安全段
+  `1293–1305`（13帧）在1306帧首次出现一个mask包含两套pose；test7安全段`30–45`
+  （16帧）在46帧首次出现一个mask无pose。test3/test4在失败后虽有帧重新通过，但合同明确
+  不跨首次失败点自动续接，边界外身份回到`uncertain`。checksum-bound产物记录3/3边界及
+  原始`pose_hits`，继续`advisory_only=true`、`identity_inference_allowed=false`，未改模型或阈值。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。

@@ -1,0 +1,31 @@
+{
+  "advisory_only": true,
+  "boundary_contract": "The usable interval ends at the first one-to-one pose failure. A later passing frame cannot reconnect identity across that failed boundary.",
+  "conclusion": "The observed SAM2 support is event-bounded rather than a fixed frame limit: these reviewed clips remain safe for 11, 13, and 16 frames, then stop for a concrete pose-containment ambiguity.",
+  "evaluation_allowed": false,
+  "events": 3,
+  "events_with_later_pass_after_failure": 2,
+  "first_ambiguity_boundary_detected": 3,
+  "first_failure_frames": {
+    "004-test3-f000379": 384,
+    "007-test4-f001303": 1306,
+    "023-test7-f000040": 46
+  },
+  "first_failure_reason_counts": {
+    "mask_contains_multiple_poses": 1,
+    "multi_pose_and_pose_reuse": 1,
+    "pose_missing_for_mask": 1
+  },
+  "identity_inference_allowed": false,
+  "identity_status_outside_safe_interval": "uncertain",
+  "production_change_allowed": false,
+  "purpose": "Measure the first frame where multi-person SAM2 anonymous identity support becomes ambiguous",
+  "safe_frame_counts": {
+    "004-test3-f000379": 11,
+    "007-test4-f001303": 13,
+    "023-test7-f000040": 16
+  },
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

@@ -1,0 +1,30 @@
+{
+  "advisory_only": true,
+  "boundary_policy": "stop_at_first_one_to_one_pose_failure_and_never_bridge_later_passes",
+  "evaluation_allowed": false,
+  "events": 3,
+  "identity_inference_allowed": false,
+  "inputs": {
+    "extended_review_manifest": {
+      "path": "outputs/occlusion-box-inflation-extended-atom-review-v1/manifest.json",
+      "sha256": "e3cb244a8289c0aa4f9aa74f57b7d6b819ed9395d979c024c39b0651781e6165"
+    },
+    "extended_review_private_manifest": {
+      "path": "outputs/occlusion-box-inflation-extended-atom-review-v1/private_manifest.jsonl",
+      "sha256": "73e27522f7d984e69956695a5025d8d9df310d786cb58a6c360b2c8ce07f6f8e"
+    },
+    "identity_swap_audit_manifest": {
+      "path": "outputs/occlusion-box-inflation-identity-swap-audit-v1/manifest.json",
+      "sha256": "59bb23a475d5e7e14fc7cddfd5c2e3eb902d27f1d3e6dd5e2e824e824c17c4d9"
+    }
+  },
+  "outputs": {
+    "events.jsonl": "85ae4238168a30440531d26c03a6135d7c1717485ba858c72f1f30fa10b31efe",
+    "report.json": "a122b1a1cca24cb7c3e759e8356057484eaac84a75e83f2a8407a7f958dac296"
+  },
+  "production_change_allowed": false,
+  "purpose": "Checksum-bound first-ambiguity boundary audit for owner-reviewed multi-person SAM2 clips",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
