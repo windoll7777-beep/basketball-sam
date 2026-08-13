@@ -276,6 +276,10 @@
   共 35 observations。全部固定 `identity_status=unknown`、`identity_component_id=null`、
   `identity_eligible=false`，只证明局部连续人体实例可被结构化消费，不等于全局匿名身份
   功能完成，也不允许与 named identity 自动合并。
+- [ ] 在不改模型/阈值的前提下，把 3 个安全匿名事件从目标±2帧扩至±10帧，并逐帧应用同一
+  mask-to-pose 一对一门，遇到首个失败即截断。最大连续安全候选区间分别为 11/13/16 帧
+  （原先均为5帧）；只把这些连续区间发送飞书 3 题扩展复核，不展示 pose gate 结果。
+  owner 通过前不扩充正式 advisory atom，区间外即使稍后重新通过也不跨失败点拼接。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

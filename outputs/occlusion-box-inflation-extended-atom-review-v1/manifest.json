@@ -1,0 +1,20 @@
+{
+  "advisory_only": true,
+  "automatic_split_allowed": false,
+  "binding_sha256": "3fa1a5929a4fa70c062d840032e7fa4f0e8cde1d856eb99743dbbfbe41e4e8f5",
+  "evaluation_allowed": false,
+  "labels": [
+    "extended_interval_stable_and_correct",
+    "non_person_instance",
+    "identity_drift_or_mixed_mask",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "purpose": "Owner review of pose-gated maximum contiguous SAM2 intervals",
+  "review_cases": 3,
+  "review_mode": "blind_extended_anonymous_atom_quality",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
