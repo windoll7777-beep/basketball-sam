@@ -214,6 +214,15 @@
   `IoU*score` role gate 应用于 11 个 high-priority：4 true 全保留，2 false 被排除，仍剩
   4 false+1 uncertain，confirmed yield 从 4/11 到 4/9。说明 role gate 有一定省审价值但
   无法解决邻近球员/重复骨架；禁止在该 11 题上继续扫阈值并报告泛化精度。
+- 为避免继续复用低命中 occlusion-reacquisition miner，新增独立 development selection：同一
+  production track bbox 相对该轨中位框 `width>=1.45x`、`area>=1.55x`、`w/h>=0.48`，
+  排除既有26事件±20帧，每轨连续候选按5帧聚类、每场最多5个。test3–8 得27个事件帧；
+  完整帧 Pose×RF role 初筛18个。加入“每套骨架至少4点且>=35%可见点落入 production box”
+  和5帧中至少3帧双人后剩13项，再对同场±10帧跨轨去重为10个新事件。该规则全在 owner
+  看新题前固定，未用旧标签调阈值。审核包
+  `outputs/occlusion-box-inflation-owner-review-v1/` binding 为
+  `f054f5c3e632e683b23a17e429a981660126cc37fd68bfa3a29dc9b059140c6b`，飞书开始卡已发送；
+  仍只做盲审分流，不自动拆轨或开放训练。
 
 ## 安全边界
 

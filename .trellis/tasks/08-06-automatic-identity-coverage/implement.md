@@ -242,6 +242,10 @@
   confirmed positive 均在 high-priority。后两档在出现新独立信号前停止人工出题。对
   high-priority 加逐帧 Pose×RF role consistency 后保留 4 true，同时排掉 2 false，但仍有
   4 false+1 uncertain，yield 仅到 4/9；小样本且已看标签，不冻结为正式阈值或准确率。
+- [ ] 启动与“轨迹消失/复位”独立的 box-inflation 挖掘：在 test3–8 扫描同轨 bbox 相对
+  中位宽高的膨胀（width>=1.45x、area>=1.55x、aspect>=0.48），排除既有事件±20帧并做
+  时序/跨轨事件去重。27 个候选经 Pose×RF role、同框关键点 containment 和 5 帧重复门后
+  得到 10 个新事件；所有阈值在 owner 看题前预设。已发送飞书10题盲审，等待结果。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
