@@ -342,6 +342,13 @@
   `bidir>=0.95 + pose-single` 仍为0个definite-none/uncertain接纳，但自动clean coverage从
   5降到4。该拒绝不表示identity边必错，只表示mask受多人污染；后续part ReID可继续为其
   排序，但在获得新的clean streak前不得更新identity memory。
+- [x] 先以不训练的 mask-guided visible-part descriptor 做增量消融：在双向 endpoint mask
+  内按归一化人体高度切 head/torso/lower 三段，只比较双方都有像素的part HSV histogram。
+  可用范围仅6个节点（5 resolved、1 uncertain），5个positive均排对，但与bidir SAM2已经
+  排对的5个完全重合；5个definite-none的传播mask均已塌缩为零，part evidence正确保持
+  unavailable而不是负证据。故该轻量part descriptor在test11没有证明增量，不晋升；学习型
+  KPR part embedding推迟到出现“多个非零bidir distractor”的新独立scope再做，避免为无判别
+  样本增加复杂度。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

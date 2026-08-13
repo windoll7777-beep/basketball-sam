@@ -1,0 +1,14 @@
+{
+  "advisory_only": true,
+  "conclusion": "Mask-guided vertical-part HSV ranks the owner-same candidate in 5/5 positive nodes with usable propagated masks, but bidirectional SAM2 already ranked those same five correctly. Definite-none nodes have collapsed/zero propagated masks, so part appearance is unavailable rather than negative. This lightweight part descriptor shows no incremental value on test11 and must not be promoted; a learned KPR part embedding should only be attempted on a future scope containing multiple nonzero bidirectional distractors.",
+  "development_label_seen": true,
+  "none_part_available_nodes": 0,
+  "part_available_nodes": 6,
+  "positive_part_available_nodes": 5,
+  "positive_part_best_correct": 5,
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false,
+  "uncertain_part_available_nodes": 1
+}
