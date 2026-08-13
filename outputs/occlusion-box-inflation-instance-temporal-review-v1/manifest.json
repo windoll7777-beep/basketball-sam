@@ -1,0 +1,20 @@
+{
+  "advisory_only": true,
+  "automatic_split_allowed": false,
+  "binding_sha256": "00155711ba67ed1c61b0c30d340f60c80323fb17081b362cb8e97a7658ab13e1",
+  "evaluation_allowed": false,
+  "labels": [
+    "all_instances_stable_and_correct",
+    "non_person_instance",
+    "identity_drift_or_mixed_mask",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "purpose": "Five-frame temporal validation of owner-accepted target-frame SAM2 proposals",
+  "review_cases": 5,
+  "review_mode": "blind_visible_instance_temporal_quality",
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

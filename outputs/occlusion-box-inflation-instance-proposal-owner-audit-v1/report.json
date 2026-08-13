@@ -1,0 +1,14 @@
+{
+  "advisory_only": true,
+  "conclusion": "All five target-frame proposal overlays were owner-accepted, but they remain reviewed automatic proposals rather than pixel-level Gold and require temporal review before promotion.",
+  "counts": {
+    "all_people_separated_correctly": 5
+  },
+  "evaluation_allowed": false,
+  "instance_gold_events": 0,
+  "production_change_allowed": false,
+  "review_cases": 5,
+  "target_frame_owner_accepted": 5,
+  "test10_opened": false,
+  "training_allowed": false
+}
