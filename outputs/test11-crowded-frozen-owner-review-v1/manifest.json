@@ -1,0 +1,19 @@
+{
+  "advisory_only": true,
+  "binding_sha256": "490f3c8a5eec42183be9571082fb5657bcae1c6fdec15923d9ceee03c537452e",
+  "evaluation_allowed": false,
+  "labels": [
+    "true_multi_player",
+    "single_or_false_proposal",
+    "referee_or_staff_interference",
+    "uncertain"
+  ],
+  "owner_quality_review": true,
+  "production_change_allowed": false,
+  "review_cases": 5,
+  "review_mode": "blind_test11_frozen_candidate_triage",
+  "schema_version": 1,
+  "selection": "all five frozen test11 selected events; no threshold changes after viewing",
+  "test10_opened": false,
+  "training_allowed": false
+}
