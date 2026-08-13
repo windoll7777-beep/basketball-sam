@@ -227,6 +227,11 @@
   的 visible bbox+mask、player/referee 类别、前后遮挡顺序（允许 unknown）、clip 内匿名 ID，
   不要求猜 amodal 身体。该包 label-informed 且帧高度相关，固定 `training_allowed=false` /
   `evaluation_allowed=false`，只能试运行标注规范，不能训练或报告 detector 准确率。
+- [x] 进一步建立事件级拥挤检测池：完整覆盖现有 26 个独立疑难事件、6 场比赛，每事件
+  恰取 1 张完整代表帧，避免连续帧数量冒充样本量；构成为 high-priority 11、repeated 5、
+  insufficient 10，保留既有 4 真双人、6 假第二人、1 uncertain 和 15 未标事件。假 proposal、
+  referee/staff 干扰必须作为 hard negative，不可只留成功案例；盲标 UI 不显示既有 owner
+  provenance。标注未完成且无 game-disjoint split 前，训练/评估继续关闭。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

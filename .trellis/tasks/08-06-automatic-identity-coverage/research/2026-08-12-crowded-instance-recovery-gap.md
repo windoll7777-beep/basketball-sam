@@ -188,6 +188,13 @@
   同一事件全部帧必须在同一 split。该 scope 过小、强 label-informed 且高度时序相关，manifest
   固定 training/evaluation/production 均不允许；下一步应先扩充独立 CBA 拥挤事件并按 game/
   event disjoint 划分，再讨论 detector fine-tune，不能用这 19 张得出效果结论。
+- 已把 scope 扩成 `outputs/occlusion-detector-event-pool-v1/`：26 个独立事件各 1 张完整帧，
+  覆盖 test3/test4/test5/test6/test7/test8=`8/3/3/6/1/5`，mining class 为 high-priority 11、
+  repeated 5、insufficient 10。既有质量 provenance 是 4 true split、6 false second、1 uncertain、
+  15 unreviewed；这些标签只供 audit，盲标时不得展示。事件标签先分
+  `true_multi_player / single_or_false / referee_or_staff / uncertain`，真多人再标逐实例 visible
+  bbox+mask。所有 hard negative 原样保留；同 event 不跨 split，正式评估还必须 game-disjoint。
+  当前仍只有 26 个事件且未完成实例标注，manifest 固定 training/evaluation=false。
 
 ## 安全边界
 
