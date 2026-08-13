@@ -222,6 +222,11 @@
   满足“髋膝可靠且脚踝缺失”而触发外推，但外推后的 bbox 又包含另一套 pose 至少 4 个、
   占其可见关键点至少 35%，判 contamination；其余 77 个不触发补全。最终安全有效的
   amodal candidate 为 0/78，证明姿态外推只能提出候选，不能在当前拥挤样本自动修框。
+- [x] 停止已证伪的自动补框路线，将 4 个 owner 确认真双人事件整理为 CBA 拥挤检测标注
+  seed pack：按事件抽取 19 张、至少 38 个球员实例；标注合同要求 touching players 分实例
+  的 visible bbox+mask、player/referee 类别、前后遮挡顺序（允许 unknown）、clip 内匿名 ID，
+  不要求猜 amodal 身体。该包 label-informed 且帧高度相关，固定 `training_allowed=false` /
+  `evaluation_allowed=false`，只能试运行标注规范，不能训练或报告 detector 准确率。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

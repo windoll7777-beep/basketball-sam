@@ -181,6 +181,13 @@
   包含另一套骨架至少 4 个且 >=35% 的可见关键点，故判 contaminated；安全有效候选为
   0/78。结论是 pose-direction 能减少盲目扩张，但不能解决贴身遮挡下的实例归属，当前
   `automatic_bbox_repair_allowed=false` 必须保持，框完整度仍需检测器/专门 amodal 监督。
+- 已生成 `outputs/occlusion-detector-training-annotation-pack-v1/` 作为数据路线的 seed：4 个
+  owner-confirmed 事件、19 张稀疏抽帧、理论最少 38 个独立人物实例。每张要求分别标注
+  visible bbox 与 visible mask，裁判保持独立类别，记录 front-to-back occlusion order（看不清
+  允许 unknown）和 clip-local anonymous ID；明确不要求人工猜不可见肢体的 amodal bbox。
+  同一事件全部帧必须在同一 split。该 scope 过小、强 label-informed 且高度时序相关，manifest
+  固定 training/evaluation/production 均不允许；下一步应先扩充独立 CBA 拥挤事件并按 game/
+  event disjoint 划分，再讨论 detector fine-tune，不能用这 19 张得出效果结论。
 
 ## 安全边界
 
