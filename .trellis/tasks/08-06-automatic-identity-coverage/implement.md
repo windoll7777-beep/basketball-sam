@@ -271,6 +271,11 @@
   checksum 绑定 owner event ledger，并把每个实例关联回 `source_tracklet_id`；与 test3/test4/
   test7 production tracklets 核对无缺失，15 条原合框 observation 旁路暴露为 35 个匿名实例
   hypothesis（净增 20），但不将该数字解释为 detector recall 或身份准确率。
+- [x] 将 crowded advisory 消费为短窗匿名 track atoms：同一 `anonymous_local_id` 必须绑定
+  单一 game/candidate/source track，且帧严格连续；3 个事件最终形成 7 条五帧匿名 atom、
+  共 35 observations。全部固定 `identity_status=unknown`、`identity_component_id=null`、
+  `identity_eligible=false`，只证明局部连续人体实例可被结构化消费，不等于全局匿名身份
+  功能完成，也不允许与 named identity 自动合并。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

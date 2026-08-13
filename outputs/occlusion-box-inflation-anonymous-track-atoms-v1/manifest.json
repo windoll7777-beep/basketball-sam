@@ -1,0 +1,25 @@
+{
+  "advisory_only": true,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "advisory_manifest": {
+      "path": "outputs/occlusion-box-inflation-crowded-instance-advisory-v2/manifest.json",
+      "sha256": "ab708a394eedd1800b48d79f4ac1760ae62b41101f9c291f1847725d8ce6d9d7"
+    }
+  },
+  "outputs": {
+    "anonymous_atom_observations.jsonl": "c58c041cc394c858d5515be8daf6a21a46501165e80693f270eb3892692dcab8",
+    "anonymous_track_atoms.jsonl": "18e5816d83c1760cb64050583267dc1338e71f64e2957da3c35f5e66f3534299",
+    "report.json": "491c432c36b75ec4def0cd598cc97fc260594968ba580bfce28090fe711b5dde"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "summary": {
+    "anonymous_atoms": 7,
+    "events": 3,
+    "identity_eligible_atoms": 0,
+    "observations": 35
+  },
+  "test10_opened": false,
+  "training_allowed": false
+}
