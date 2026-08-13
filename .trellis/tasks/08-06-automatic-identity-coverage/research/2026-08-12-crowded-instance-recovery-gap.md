@@ -150,6 +150,11 @@
   `[663.8,298.9,725.5,444.9]`（17 kp），均由 player detections 支持。说明该例可从
   `merged production box -> two advisory player proposals` 恢复候选数量，但 proposal
   高重叠、box 仍可能不完整；需要跨帧一对一稳定和 owner Gold 后才能考虑 tracker split。
+- 展示已改为左右对照：左图只保留黄色 production 单框，右图只显示绿/紫两个 proposal，
+  因而不存在“三个人”的语义。以 frame 351 两个 player proposal 为种子做邻帧最小代价
+  一对一关联时，349–357 可形成两条短候选链；但回溯至 348，第二链跳到此前已由 RF
+  role 判为 referee 的骨架。由此确认 proposal 数量恢复只是第一步：时序链还必须带
+  player/referee role consistency，冲突即截断并保持 pending，不能只凭中心距离延长。
 
 ## 安全边界
 
