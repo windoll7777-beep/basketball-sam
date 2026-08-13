@@ -1,0 +1,30 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "annotation_items": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-reviewed-mask-seed-v1/annotation_items.jsonl",
+      "sha256": "e6e07cb53588336da9aeb48ef1b72222623a93d40285d90a3200b7b57c1d3512"
+    },
+    "seed_manifest": {
+      "path": "outputs/occlusion-box-inflation-reviewed-mask-seed-v1/manifest.json",
+      "sha256": "adb25e1a2add27a168b715f6463b5c9f0787dd83e27ca430844b4ffef7606abc"
+    }
+  },
+  "instance_gold": false,
+  "outputs": {
+    "crowded_instances_advisory.jsonl": "a2bf3c4aab632ca41d7640ce8523058def8ffa7596d47327368e8aa8ee5d1374",
+    "report.json": "40f162f9a3127e06cdf5c3bd79926a5f045f40eec4938f5204f08a9611d7f8e8"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "summary": {
+    "events": 3,
+    "frames": 15,
+    "identity_unknown_instances": 35,
+    "instance_gold": false
+  },
+  "test10_opened": false,
+  "training_allowed": false
+}

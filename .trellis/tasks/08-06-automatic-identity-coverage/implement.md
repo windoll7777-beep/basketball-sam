@@ -263,6 +263,11 @@
   `test6:f137` 的第三 mask 在 4/5 帧无可靠骨架，`test8:f68` 的后两 mask 多帧命中重复/
   多套骨架，二者继续 pending。通过的 3 事件形成 15 帧、35 instance-mask 的
   `owner_reviewed_auto_visible_mask_seed`，仍明确 `instance_gold=false`、禁止训练和生产回写。
+- [x] 将上述保守 seed 转为可消费的 crowded-instance advisory sidecar：逐 mask 校验非空、
+  路径边界、安全 manifest 和唯一 `(game, frame, anonymous_local_id)`，再确定性导出
+  `visible_bbox_xyxy`、mask archive/key、匿名局部 ID 与 `identity_status=unknown`。实跑输出
+  3 事件/15 帧/35 个 advisory instance；不写 global identity，不替换 production tracklet，
+  `identity_assignment_allowed=false`、`instance_gold=false`、训练/评估/生产继续关闭。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
