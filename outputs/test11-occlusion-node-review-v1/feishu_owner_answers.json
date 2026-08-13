@@ -1,0 +1,182 @@
+{
+  "answers": {
+    "occnode-05be58c2b0a8": {
+      "non_player_candidates": [],
+      "review_id": "occnode-05be58c2b0a8",
+      "reviewer": "owner",
+      "revision": 5,
+      "same_candidates": [],
+      "status": "uncertain"
+    },
+    "occnode-0a17e7d840ff": {
+      "non_player_candidates": [],
+      "review_id": "occnode-0a17e7d840ff",
+      "reviewer": "owner",
+      "revision": 24,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-1c41c24fc1a5": {
+      "non_player_candidates": [],
+      "review_id": "occnode-1c41c24fc1a5",
+      "reviewer": "owner",
+      "revision": 16,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-1e7b80b36657": {
+      "non_player_candidates": [],
+      "review_id": "occnode-1e7b80b36657",
+      "reviewer": "owner",
+      "revision": 17,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-1eb1b72c53aa": {
+      "non_player_candidates": [],
+      "review_id": "occnode-1eb1b72c53aa",
+      "reviewer": "owner",
+      "revision": 19,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-347cf1b4331f": {
+      "non_player_candidates": [],
+      "review_id": "occnode-347cf1b4331f",
+      "reviewer": "owner",
+      "revision": 2,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-3798cb55de02": {
+      "non_player_candidates": [],
+      "review_id": "occnode-3798cb55de02",
+      "reviewer": "owner",
+      "revision": 6,
+      "same_candidates": [],
+      "status": "uncertain"
+    },
+    "occnode-37c991333548": {
+      "non_player_candidates": [],
+      "review_id": "occnode-37c991333548",
+      "reviewer": "owner",
+      "revision": 12,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-421b598f41c1": {
+      "non_player_candidates": [],
+      "review_id": "occnode-421b598f41c1",
+      "reviewer": "owner",
+      "revision": 14,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-48988ed0d6cc": {
+      "non_player_candidates": [],
+      "review_id": "occnode-48988ed0d6cc",
+      "reviewer": "owner",
+      "revision": 3,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-4939e8e66f13": {
+      "non_player_candidates": [],
+      "review_id": "occnode-4939e8e66f13",
+      "reviewer": "owner",
+      "revision": 27,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-61db8a37d89d": {
+      "non_player_candidates": [],
+      "review_id": "occnode-61db8a37d89d",
+      "reviewer": "owner",
+      "revision": 9,
+      "same_candidates": [
+        "B",
+        "C"
+      ],
+      "status": "resolved"
+    },
+    "occnode-82768bc3eb87": {
+      "non_player_candidates": [],
+      "review_id": "occnode-82768bc3eb87",
+      "reviewer": "owner",
+      "revision": 1,
+      "same_candidates": [],
+      "status": "uncertain"
+    },
+    "occnode-a335d0bf4067": {
+      "non_player_candidates": [],
+      "review_id": "occnode-a335d0bf4067",
+      "reviewer": "owner",
+      "revision": 22,
+      "same_candidates": [],
+      "status": "none"
+    },
+    "occnode-b13c06deb2ac": {
+      "non_player_candidates": [],
+      "review_id": "occnode-b13c06deb2ac",
+      "reviewer": "owner",
+      "revision": 26,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-cb329cfffd50": {
+      "non_player_candidates": [],
+      "review_id": "occnode-cb329cfffd50",
+      "reviewer": "owner",
+      "revision": 11,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-ce6445c934cb": {
+      "non_player_candidates": [],
+      "review_id": "occnode-ce6445c934cb",
+      "reviewer": "owner",
+      "revision": 21,
+      "same_candidates": [
+        "B"
+      ],
+      "status": "resolved"
+    },
+    "occnode-d93d9194752c": {
+      "non_player_candidates": [],
+      "review_id": "occnode-d93d9194752c",
+      "reviewer": "owner",
+      "revision": 4,
+      "same_candidates": [],
+      "status": "uncertain"
+    },
+    "occnode-d941f65abf54": {
+      "non_player_candidates": [],
+      "review_id": "occnode-d941f65abf54",
+      "reviewer": "owner",
+      "revision": 23,
+      "same_candidates": [],
+      "status": "uncertain"
+    },
+    "occnode-e3bb7ac6930c": {
+      "non_player_candidates": [],
+      "review_id": "occnode-e3bb7ac6930c",
+      "reviewer": "owner",
+      "revision": 28,
+      "same_candidates": [],
+      "status": "uncertain"
+    }
+  },
+  "binding_sha256": "d1759b257a507bc05189d077ec70a16bfeb2eb7a0c4a9f867692c2727ab6c94c",
+  "drafts": {},
+  "revision": 28
+}

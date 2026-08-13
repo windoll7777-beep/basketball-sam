@@ -1,0 +1,26 @@
+{
+  "advisory_only": true,
+  "gold_eligible": false,
+  "inputs": {
+    "answers": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-node-review-v1/feishu_owner_answers.json",
+      "sha256": "81bd5b9a4f2888929e317658275e4be006ca57fc695a041ec0e8b3310eca6e8f"
+    },
+    "events": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-node-review-v1/feishu_owner_answer_events.jsonl",
+      "sha256": "22d925df884adbb7b79bd28f81f91c31107e481ce149081322a88b023aba437a"
+    },
+    "review_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-occlusion-node-review-v1/manifest.json",
+      "sha256": "1e61bb51df117d4a0c82f43cef078604c93c4fc7f0e47346900f8a3e9944bf2d"
+    }
+  },
+  "outputs": {
+    "report.json": "e892e2cc93ba321b06098615524802734ace1a380de6267bf0835290e659b2b3",
+    "reviewed_nodes.jsonl": "ea82c7ea3c461190fe2188434ddad0ab14833d8b02b5ac079058cb4a5a950f9b"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

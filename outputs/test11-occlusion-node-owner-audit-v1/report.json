@@ -1,0 +1,23 @@
+{
+  "advisory_only": true,
+  "automatic_merge_allowed": false,
+  "conclusion": "The node formulation exposes real reacquisition links, including one duplicate-successor event. Motion top1 covers all 7 owner-positive nodes but would also propose links on 7 definite-none nodes; therefore rank alone cannot merge and one-to-one plus reject evidence remains required.",
+  "definite_none_nodes": 7,
+  "duplicate_successor_nodes": 1,
+  "gold_eligible": false,
+  "motion_top1_contained_in_owner_positive_nodes": 7,
+  "motion_top1_positive_node_recall": 1.0,
+  "owner_positive_nodes": 7,
+  "owner_same_edges": 8,
+  "production_change_allowed": false,
+  "review_cases": 20,
+  "schema_version": 1,
+  "status_counts": {
+    "none": 7,
+    "resolved": 7,
+    "uncertain": 6
+  },
+  "test10_opened": false,
+  "training_allowed": false,
+  "uncertain_nodes": 6
+}

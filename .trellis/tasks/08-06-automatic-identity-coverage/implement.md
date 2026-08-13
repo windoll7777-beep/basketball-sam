@@ -310,6 +310,12 @@
   `no_assignment`。现有 immediate motion 只用于盲审排序，20 个节点均保持 pending；首轮
   review package 为每个 A 遮挡前端点并列展示 B/C/D top-3 后续候选，以及 none/uncertain，
   不据 motion top-1 自动合并，也不再把 test11 称作 unseen。
+- [x] 完成上述 20 个 test11 节点的 owner 多选复核：7 个节点确认存在后继同人边、7 个
+  明确都不是、6 个 uncertain；共确认 8 条 same edge，其中 1 个节点同时选择 B+C，直接
+  证明遮挡后可能产生同人重复轨而不能假设单一后继。motion top-1 覆盖 7/7 positive node，
+  但也会在 7 个 definite-none node 上照常给出 top-1，因此它只能排序、不能自动 merge；
+  下一步把 duplicate successor 作为等价候选组，并接 role/team/number/cannot-link 后再做
+  one-to-one/拒识求解，6 个 uncertain 原样保持 pending。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
