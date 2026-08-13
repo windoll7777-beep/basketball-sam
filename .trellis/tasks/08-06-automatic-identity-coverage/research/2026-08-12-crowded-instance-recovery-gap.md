@@ -175,6 +175,12 @@
   联合全部 conf>=0.25 关键点与肩宽 padding 后，姿态感知 bbox 为
   `[530.1,257.1,610.5,355.2]`。结论：历史身高只能作尺度 sanity check，不能决定扩框方向；
   姿态外推也仍是 `amodal_bbox_advisory`，没有 owner/amodal Gold 不得回写 detector bbox。
+- 把姿态补全检查扩展至另外 3 例的完整 13 帧短链（78 person-frame）：只有上述紫色局部框
+  触发 `hips>=0.5 + knees>=0.5 + ankles<0.25` 外推，其余 77 个已有足够可见范围或不满足
+  可靠外推条件。对拟议 amodal bbox 再做其他完整帧 pose containment 后，唯一扩框候选
+  包含另一套骨架至少 4 个且 >=35% 的可见关键点，故判 contaminated；安全有效候选为
+  0/78。结论是 pose-direction 能减少盲目扩张，但不能解决贴身遮挡下的实例归属，当前
+  `automatic_bbox_repair_allowed=false` 必须保持，框完整度仍需检测器/专门 amodal 监督。
 
 ## 安全边界
 

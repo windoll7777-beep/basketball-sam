@@ -218,6 +218,10 @@
   直接按历史身高向下拉到 y=384 会侵入邻人区域，方法证伪。该骨架双髋/双膝置信均
   `>=0.558`，双踝 `<0.25`，改用髋→膝方向外推缺失脚踝，得到姿态感知 advisory bbox
   `[530.1,257.1,610.5,355.2]`。该框只作可视化候选；未有 amodal Gold，仍禁止自动修框。
+- [x] 将同一姿态完整度门扩展到 3 例全部 13 帧双人链，共 78 个 person-frame：仅 1 个
+  满足“髋膝可靠且脚踝缺失”而触发外推，但外推后的 bbox 又包含另一套 pose 至少 4 个、
+  占其可见关键点至少 35%，判 contamination；其余 77 个不触发补全。最终安全有效的
+  amodal candidate 为 0/78，证明姿态外推只能提出候选，不能在当前拥挤样本自动修框。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
