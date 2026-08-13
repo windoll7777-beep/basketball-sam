@@ -1,5 +1,6 @@
 {
   "advisory_only": true,
+  "binding_sha256": "5468a4e7fbbdea87d473a831b2a9982bd380fe3acf7bb720c09c8ef935b9d872",
   "candidate_only": true,
   "gold_eligible": false,
   "image_count": 20,
