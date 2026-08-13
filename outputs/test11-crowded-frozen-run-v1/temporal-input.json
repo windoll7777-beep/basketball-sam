@@ -1,0 +1,175 @@
+[
+  {
+    "area_ratio": 3.1981,
+    "aspect_ratio": 0.8677,
+    "automatic_split_allowed": false,
+    "candidate_id": "test11-s0-t14-f000250",
+    "cluster_end": 250,
+    "cluster_start": 247,
+    "frame_idx": 250,
+    "game": "test11",
+    "image": "images/test11-s0-t14-f000250.jpg",
+    "image_sha256": "19083fa9d57c6b9157e57131b471a7d8502ed9f38a2213daa1e68de1794161cb",
+    "pose_role_proposals": [
+      {
+        "bbox": [
+          1098.13,
+          221.48,
+          1249.44,
+          397.59
+        ],
+        "player_support": 0.7851,
+        "pose_index": 7,
+        "pose_score": 0.8711,
+        "referee_support": 0.0768,
+        "role": "player",
+        "visible_keypoints": 15
+      },
+      {
+        "bbox": [
+          1043.87,
+          290.31,
+          1106.53,
+          496.39
+        ],
+        "player_support": 0.8343,
+        "pose_index": 8,
+        "pose_score": 0.8654,
+        "referee_support": 0.0931,
+        "role": "player",
+        "visible_keypoints": 15
+      },
+      {
+        "bbox": [
+          1130.1,
+          120.84,
+          1201.43,
+          242.49
+        ],
+        "player_support": 0.0576,
+        "pose_index": 9,
+        "pose_score": 0.7365,
+        "referee_support": 0.0056,
+        "role": "referee_or_conflict",
+        "visible_keypoints": 17
+      }
+    ],
+    "production_bbox": [
+      1096,
+      209,
+      1260,
+      398
+    ],
+    "role_consistent_player_count": 2,
+    "shot_id": 0,
+    "tracklet_id": 14,
+    "two_player_proposal": true,
+    "width_ratio": 2.3768
+  },
+  {
+    "area_ratio": 3.0017,
+    "aspect_ratio": 0.6611,
+    "automatic_split_allowed": false,
+    "candidate_id": "test11-s0-t13-f000250",
+    "cluster_end": 250,
+    "cluster_start": 248,
+    "frame_idx": 250,
+    "game": "test11",
+    "image": "images/test11-s0-t13-f000250.jpg",
+    "image_sha256": "19083fa9d57c6b9157e57131b471a7d8502ed9f38a2213daa1e68de1794161cb",
+    "pose_role_proposals": [
+      {
+        "bbox": [
+          279.01,
+          488.08,
+          406.86,
+          720.0
+        ],
+        "player_support": 0.6999,
+        "pose_index": 12,
+        "pose_score": 0.5572,
+        "referee_support": 0.1177,
+        "role": "player",
+        "visible_keypoints": 14
+      },
+      {
+        "bbox": [
+          322.68,
+          488.55,
+          406.18,
+          636.42
+        ],
+        "player_support": 0.3107,
+        "pose_index": 13,
+        "pose_score": 0.4661,
+        "referee_support": 0.0523,
+        "role": "player",
+        "visible_keypoints": 13
+      }
+    ],
+    "production_bbox": [
+      275,
+      484,
+      433,
+      723
+    ],
+    "role_consistent_player_count": 2,
+    "shot_id": 0,
+    "tracklet_id": 13,
+    "two_player_proposal": true,
+    "width_ratio": 2.1644
+  },
+  {
+    "area_ratio": 2.4259,
+    "aspect_ratio": 0.7304,
+    "automatic_split_allowed": false,
+    "candidate_id": "test11-s0-t16-f000229",
+    "cluster_end": 245,
+    "cluster_start": 224,
+    "frame_idx": 229,
+    "game": "test11",
+    "image": "images/test11-s0-t16-f000229.jpg",
+    "image_sha256": "cde975a6ef1fcb0d7a0677fce99ee3744f8a3e3718f62bd86668ce7ee846bc15",
+    "pose_role_proposals": [
+      {
+        "bbox": [
+          545.88,
+          406.68,
+          662.64,
+          638.23
+        ],
+        "player_support": 0.6484,
+        "pose_index": 0,
+        "pose_score": 0.9244,
+        "referee_support": 0.1037,
+        "role": "player",
+        "visible_keypoints": 13
+      },
+      {
+        "bbox": [
+          407.36,
+          275.63,
+          510.49,
+          503.41
+        ],
+        "player_support": 0.8742,
+        "pose_index": 1,
+        "pose_score": 0.9194,
+        "referee_support": 0.0499,
+        "role": "player",
+        "visible_keypoints": 14
+      }
+    ],
+    "production_bbox": [
+      508,
+      408,
+      676,
+      638
+    ],
+    "role_consistent_player_count": 2,
+    "shot_id": 0,
+    "tracklet_id": 16,
+    "two_player_proposal": true,
+    "width_ratio": 1.9091
+  }
+]

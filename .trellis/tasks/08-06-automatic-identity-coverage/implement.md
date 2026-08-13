@@ -293,6 +293,11 @@
   `anonymous_local_id`，joiner 校验两个端点必须存在且属于同一事件，再映射为内部唯一
   `anonymous_track_atom_id`。正式 sidecar 汇总 7 atoms/93 observations/4 occlusion pairs，
   其中仅 3 条可作 depth order；所有 edge 均禁止 identity inference 和 amodal completion。
+- [x] 冻结 box-inflation 首段为正式候选构建器，并在未参与该阈值开发的 test11 首考：
+  2240 条 production observations 触发 87 帧/27 时序 cluster，按预设每场最多 5 事件后保留
+  5 个；单帧 Pose×RF 保留 3 个，但固定“5帧至少3帧双人”门最终保留 0 个（逐例为 0/2/0
+  帧命中）。因此管线按合同在 SAM2 前停止，输出 anonymous atom=0；不因零覆盖降低门槛。
+  该 test11 结果证明 fail-closed 生效，但未提供真合框人工 Gold，不能解释为 recall=0 或成功率。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

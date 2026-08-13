@@ -1,0 +1,14 @@
+{
+  "game": "test11",
+  "raw_trigger_frames": 87,
+  "selected_events": 5,
+  "temporal_clusters": 27,
+  "thresholds": {
+    "cluster_gap_frames": 5,
+    "max_events_per_game": 5,
+    "min_area_ratio": 1.55,
+    "min_aspect_ratio": 0.48,
+    "min_track_observations": 7,
+    "min_width_ratio": 1.45
+  }
+}

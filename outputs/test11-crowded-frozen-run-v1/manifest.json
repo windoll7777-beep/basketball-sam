@@ -1,0 +1,25 @@
+{
+  "advisory_only": true,
+  "automatic_split_allowed": false,
+  "evaluation_allowed": false,
+  "frozen_pipeline": true,
+  "identity_assignment_allowed": false,
+  "inputs": {
+    "tracklets": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/test11-anchor/tracklets.jsonl",
+      "sha256": "1c833b5b7d01200d3cfcbd6e7657a99232401c9b8c0b6008a9f66ea77b47f723"
+    }
+  },
+  "outputs": {
+    "candidates.jsonl": "a2b1884fc0eeb1f67600a557b668c88933b47f77da22d6c0f23df6782d5406d3",
+    "evaluated.jsonl": "37ab3e9bb92ea43aff34d8821f17b9f89d0e74e302f640855efd112d62e60c06",
+    "frozen_run_report.json": "b52ed6df41723348ca097c0375375eb7a41bf838b97fb99ddc0d83584391b6a3",
+    "report.json": "af05208c9be3e84345590c6e0abb4021ca464d4470062bfc50056d76c6ed125d",
+    "temporal-evaluated.jsonl": "d336dddb8b6ac95d2927c7c1216a04afc6b13a55323c3b433bee56174b883de6",
+    "temporal-input.json": "98e73d542745f2b31fcfda2f6300f20d6c4bd1577d420f815b4f5a5cdfc3dd83"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

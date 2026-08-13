@@ -1,0 +1,24 @@
+{
+  "advisory_only": true,
+  "anonymous_atoms": 0,
+  "automatic_split_allowed": false,
+  "conclusion": "Frozen box-inflation selected 5 test11 events; 3 passed single-frame Pose x RF, but none passed the predeclared >=3/5 temporal repeat gate. Pipeline stops before SAM2 and emits no anonymous atoms.",
+  "evaluation_allowed": false,
+  "five_frame_repeat_retained": 0,
+  "game": "test11",
+  "identity_assignment_allowed": false,
+  "production_change_allowed": false,
+  "production_tracklet_observations": 2240,
+  "raw_trigger_frames": 87,
+  "rejection_counts": {
+    "five_frame_repeat": 3,
+    "single_frame_pose_rf": 2
+  },
+  "sam2_instance_events": 0,
+  "selected_events": 5,
+  "single_frame_pose_rf_retained": 3,
+  "temporal_clusters": 27,
+  "test10_opened": false,
+  "training_allowed": false,
+  "unseen_relative_to_box_inflation_threshold_development": true
+}
