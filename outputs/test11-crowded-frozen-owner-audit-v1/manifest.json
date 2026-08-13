@@ -1,0 +1,26 @@
+{
+  "advisory_only": true,
+  "evaluation_allowed": false,
+  "inputs": {
+    "frozen_run_manifest": {
+      "path": "outputs/test11-crowded-frozen-run-v1/manifest.json",
+      "sha256": "9f00ec3c23d517b3d9501a9f556b0988b42f025d6812cf85ca5ff9b70e6705a8"
+    },
+    "owner_answers": {
+      "path": "outputs/test11-crowded-frozen-owner-review-v1/feishu_owner_answers.json",
+      "sha256": "c3e9992ba33bdce9e277954287a23fb0a6ea15ff96397eface85da2b806dd5de"
+    },
+    "review_manifest": {
+      "path": "outputs/test11-crowded-frozen-owner-review-v1/manifest.json",
+      "sha256": "6704bf7d8493ac7d6514459315d83bb9af6e8afe7886521e212998f44a937491"
+    }
+  },
+  "outputs": {
+    "report.json": "1058f62a76cb654afcf63baf8b340aa84475af32ad6a26d13ad39b4530085260",
+    "reviewed_events.jsonl": "1607fa8182916bab64f4b456b56cab2abbd57cca49a2862cdba6bc9ce1fd3b77"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}

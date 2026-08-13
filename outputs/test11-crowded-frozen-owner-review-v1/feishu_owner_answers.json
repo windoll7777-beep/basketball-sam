@@ -1,0 +1,36 @@
+{
+  "answers": {
+    "test11-crowd-2bc79ade5bbe3c24": {
+      "label": "single_or_false_proposal",
+      "review_id": "test11-crowd-2bc79ade5bbe3c24",
+      "reviewer": "owner",
+      "revision": 2
+    },
+    "test11-crowd-6a73b7b70ea414d8": {
+      "label": "single_or_false_proposal",
+      "review_id": "test11-crowd-6a73b7b70ea414d8",
+      "reviewer": "owner",
+      "revision": 1
+    },
+    "test11-crowd-763e323ededae6c7": {
+      "label": "single_or_false_proposal",
+      "review_id": "test11-crowd-763e323ededae6c7",
+      "reviewer": "owner",
+      "revision": 4
+    },
+    "test11-crowd-c8195f1740e239f8": {
+      "label": "single_or_false_proposal",
+      "review_id": "test11-crowd-c8195f1740e239f8",
+      "reviewer": "owner",
+      "revision": 3
+    },
+    "test11-crowd-d8c5d030344f0da6": {
+      "label": "single_or_false_proposal",
+      "review_id": "test11-crowd-d8c5d030344f0da6",
+      "reviewer": "owner",
+      "revision": 5
+    }
+  },
+  "binding_sha256": "490f3c8a5eec42183be9571082fb5657bcae1c6fdec15923d9ceee03c537452e",
+  "revision": 5
+}

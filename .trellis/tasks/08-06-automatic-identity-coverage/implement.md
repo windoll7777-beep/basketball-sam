@@ -298,9 +298,12 @@
   5 个；单帧 Pose×RF 保留 3 个，但固定“5帧至少3帧双人”门最终保留 0 个（逐例为 0/2/0
   帧命中）。因此管线按合同在 SAM2 前停止，输出 anonymous atom=0；不因零覆盖降低门槛。
   该 test11 结果证明 fail-closed 生效，但未提供真合框人工 Gold，不能解释为 recall=0 或成功率。
-- [ ] 对 test11 冻结规则选出的全部 5 事件发起独立飞书盲审，只显示黄色目标区域，不显示
+- [x] 对 test11 冻结规则选出的全部 5 事件发起独立飞书盲审，只显示黄色目标区域，不显示
   单帧/五帧门结果；标签仍为真多球员/单人假候选/裁判场外/看不清。该轮只判断 0 输出是
   正确拒绝还是漏掉真合框，不回调 `3/5` 阈值，不将同一 test11 再当后续 unseen 考场。
+  owner 结果为 5/5 单人/假候选：最终五帧门正确拒绝 5、false accept=0，并排除单帧门的
+  3 个 false accept。由于该批真多人正例为 0，recall 明确 unavailable；只能证明本负例
+  scope 的拒绝有效，不能证明对未来真合框不会漏检。
 
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。

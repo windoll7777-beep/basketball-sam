@@ -1,0 +1,18 @@
+{
+  "advisory_only": true,
+  "conclusion": "All five frozen test11 candidates are owner-labeled single/false. The 3/5 temporal gate correctly rejects all five and removes three single-frame false accepts; recall is unavailable because there are no positives.",
+  "counts": {
+    "single_or_false_proposal": 5
+  },
+  "evaluation_allowed": false,
+  "final_gate_correct_rejections": 5,
+  "final_gate_false_accepts": 0,
+  "production_change_allowed": false,
+  "recall_available": false,
+  "recall_unavailable_reason": "owner review contains no true_multi_player event",
+  "review_cases": 5,
+  "single_frame_false_accepts": 3,
+  "test10_opened": false,
+  "training_allowed": false,
+  "true_multi_player_events": 0
+}
