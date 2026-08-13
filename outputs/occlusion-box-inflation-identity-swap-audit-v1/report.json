@@ -1,0 +1,14 @@
+{
+  "advisory_only": true,
+  "events": 3,
+  "identity_inference_allowed": false,
+  "method": "first-vs-last visible-mask three-part HSV assignment across all permutations",
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "status_counts": {
+    "identity_preserved_supported": 3
+  },
+  "test10_opened": false,
+  "training_allowed": false,
+  "warning": "consistency audit on owner-accepted propagated masks; not independent identity Gold"
+}

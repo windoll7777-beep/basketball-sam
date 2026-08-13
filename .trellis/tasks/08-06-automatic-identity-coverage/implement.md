@@ -356,6 +356,12 @@
   reviewed-different 的事件最佳边 `bidir>=0.95`。因此七场 Gold 推翻“test11 上可用阈值可直接
   泛化”的印象：SAM2闭环证明像素路径可回环，不证明身份相同。该证据降级为 soft path cue，
   禁止单独自动merge；下一步必须与appearance/team/role/number/cannot-link和no_assignment联合。
+- [x] 对此前owner通过的3个双/多人SAM2连续片段专门做“交叉后是否交换匿名身份”一致性审计：
+  分别比较首末帧每条visible mask的head/torso/lower HSV，穷举2×2或3×3全部一对一排列。
+  3/3事件的原anonymous ID对角分配均为最低cost，正常解释相对次优交换解释margin为
+  `0.503/0.307/0.142`，支持11/13/16帧内身份顺序未交换。该证据建立在同一批owner已接受
+  propagation mask上，不是独立identity Gold，故仅记 `identity_preserved_supported`，不开放
+  global identity inference；下一步需把逐帧首次歧义点和独立盲审加入边界测量。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
