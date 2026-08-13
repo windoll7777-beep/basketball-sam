@@ -1,0 +1,18 @@
+{
+  "advisory_only": true,
+  "amodal_completion_allowed": false,
+  "counts": {
+    "first_in_front": 3,
+    "no_clear_occlusion": 1
+  },
+  "cycle_count": 0,
+  "directed_edges": 3,
+  "evaluation_allowed": false,
+  "identity_inference_allowed": false,
+  "no_clear_occlusion_edges": 1,
+  "production_change_allowed": false,
+  "review_cases": 4,
+  "test10_opened": false,
+  "training_allowed": false,
+  "uncertain_edges": 0
+}

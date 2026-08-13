@@ -1,0 +1,24 @@
+{
+  "advisory_only": true,
+  "amodal_completion_allowed": false,
+  "evaluation_allowed": false,
+  "identity_inference_allowed": false,
+  "inputs": {
+    "owner_answers": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-occlusion-order-review-v1/feishu_owner_answers.json",
+      "sha256": "ca742dbf21ac6511f164b4fa7b3a8c30921b0ed0651fd921cc64bf85cb18f0f0"
+    },
+    "review_manifest": {
+      "path": "/Users/zhangwendong/basketball-sam/outputs/occlusion-box-inflation-occlusion-order-review-v1/manifest.json",
+      "sha256": "6c40a0326691c2c4fe567582f35e37d1c401585f5ac551e0018bdcd81b5a8bad"
+    }
+  },
+  "outputs": {
+    "occlusion_edges.jsonl": "2b7c5dcb626326efe6912321ca10c8ff8fa2e74d9c68460a2327a781236d45dc",
+    "report.json": "740c8ac4369cb88711997e111336f5a7fe08c55e67c274b016f47db24b226761"
+  },
+  "production_change_allowed": false,
+  "schema_version": 1,
+  "test10_opened": false,
+  "training_allowed": false
+}
