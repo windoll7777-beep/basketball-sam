@@ -8,6 +8,51 @@
 > 当前工作不是“已经全自动成功”，而是：已经把若干高风险自动模块做成了可复现、默认拒绝、
 > 不会为了覆盖率强行认人的候选；下一阶段要补真正的号码/team/role Gold，随后才允许组合成全局身份图。
 
+## 0.6. 2026-08-14 遮挡追踪收尾结论（最新，优先于后文旧基线）
+
+本轮已经把 SAM2 从“全片先跑”改为**快追踪主路 + 风险窗口批量 SAM2 + 所有权拒识**的实验链：
+
+- 在线 guard 能在 SAM mask 从预期 raw tracklet 跳到邻人时，从首个冲突帧拒绝 mask，连续冲突后只发一次 reseed；
+- 14 个风险信号合并为 10 个事件、4 个 SAM2 batch，避免逐人反复跑；远端 4 batch 实测约 13.2 GPU 秒；
+- post-conflict tracker-box reseed 约 12 GPU 秒，但反向穿越长遮挡仍会交换，不能直接晋升；
+- 双向候选增加 expected-vs-competing tracker margin 后，机器相对 raw tracker 的 `wrong_owner_accepted=0/210`，
+  但这**不等于相对真人身份零错**。
+
+owner 对最终视频的否决结论必须保留：
+
+1. F172 附近 P05 被显示成 P03，且画面只剩极少框；
+2. 弱侧 P10/P07 曾短暂互换后又换回；
+3. 远端球员长期无框；
+4. P08 初始 seed 实际是篮筐/广告牌，不是人。
+
+根因已经分层，不要把它误写成“再调一个 IoU 阈值即可”：
+
+- **视频物化范围错误**：forward mask archive 只覆盖 F90–F170；F171–F177 对非本次 reseed 对象没有候选，
+  所以“整个面板只剩一个人”主要是审核视频拼接缺口，不是完整管线真实 coverage；
+- **评价代理错误**：当前 gate 只验证 SAM mask 是否贴合“预期 raw tracklet”。raw tracker 自身在遮挡后已经可能串人，
+  因而 `0 wrong-owner accepted` 只能叫 tracker-consistency，不能叫 physical-identity accuracy；
+- **缺少联合一对一求解**：现在逐对象、逐帧选 forward/backward，尚未同时约束 P01–P10 不能抢同一真人，
+  也没有跨帧 hysteresis/状态机，因此可能短暂互换再切回；
+- **缺少 human seed gate**：P08 篮筐/广告牌假种子说明 SAM2 的“分得稳定”不代表“它是球员”。种子必须先过
+  player detector/pose/person containment/场内 role reject，失败则 `non_player_or_unavailable`，不能进入身份池。
+
+因此该视频和双向 resolver 都是 **development diagnostic / owner rejected**，禁止作为 production baseline。
+当前较干净的对照视频仍是：
+`outputs/test9-safety-gated-anonymous-video-v2/test9-window-owner-hold-h264.mp4`。
+
+下一窗口的最小正确任务不是继续渲染补丁，而是实现一个窗口级联合所有权 solver：
+
+1. 输入同一帧所有 anonymous identities、raw detections/tracklets、forward/backward SAM masks；
+2. 先以 pose/person/场内门删除 P08 这类非人 seed；
+3. 对身份×候选实例建立 cost matrix，加入 appearance memory、运动、mask、cannot-link；
+4. 用 deterministic one-to-one assignment + reject/dormant，禁止两个身份占同一实例；
+5. 加最短稳定期/hysteresis，单帧优势不能触发换主；
+6. 用 F90–F177 **完整同范围素材**重新物化视频，分别报告 physical-owner review 与 tracker-consistency，
+   不得再用后者冒充前者。
+
+详细文件和复现证据：
+`.trellis/tasks/08-06-automatic-identity-coverage/research/2026-08-14-sam2-ownership-handoff.md`。
+
 ---
 
 ## 0. 给接手模型的硬指令（不可自行解释或放宽）

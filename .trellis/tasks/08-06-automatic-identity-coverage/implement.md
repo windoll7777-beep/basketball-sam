@@ -415,6 +415,11 @@
   综合的“不同人分离/时序噪声”比值`3.322→3.782`（+13.83%）。结论是mask对遮挡下区分
   不同人有净收益，但不能逐帧直接覆盖identity memory；应做多帧聚合并仅在mask质量可用时
   更新，下一步接真实复位候选排名A/B，wrong merge仍须保持0。
+- [x] 落地风险窗口在线 guard、SAM2 跨身份批处理、tracker-box reseed 与双向所有权 resolver；
+  14 个信号合并为 4 个 GPU batch，机器对 expected raw tracker 的 conflict accept 降为 0/210。
+  owner 视频复核发现 F172 身份错位、P07/P10 瞬切、远端漏框及 P08 篮筐/广告牌假 seed，证明
+  raw-track consistency 不等于 physical identity。该候选明确 owner rejected，不晋升 production；
+  根因与下一步窗口级 one-to-one+hysteresis+human gate 写入 2026-08-14 research 和 handoff §0.6。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
 - [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
