@@ -69,6 +69,11 @@ SAM2 只分割 prompt 指向的对象，不负责确认它是不是球员。初�
 
 不要继续做：调单个 IoU 阈值、全片预跑 SAM2、让 SAM mask 单独决定 identity、用 raw tracklet proxy 宣称真人零错。
 
+2026-08-14 续：纯函数 `gate_human_player_seed` 与
+`solve_window_joint_anonymous_ownership` 已落地，并已用完整 F90–F177 production
+tracklets 物化 `outputs/test9-window-joint-ownership-video-v1/`。旧双向视频仍 owner
+rejected。下一步是 owner 看新视频，不要把 tracker-consistency 或机器 invariant 写成真人零错。
+
 ## 接手命令
 
 ```bash

@@ -93,6 +93,14 @@
 
 - [x] 将此前多轮调研与商讨统一固化到 `research/2026-08-13-commercial-effect-roadmap.md`：覆盖 detection audit、visible-instance、遮挡图、SAM2Long式多路径、双向SAM2、mask-guided part ReID、hard constraints、全局one-to-one、anonymous/named分层、court advisory与未来CBA detector训练门；每项明确已完成/未完成及独立验证门，避免“记录过”被误解为“已经实现”。
 
+## 当前窗口（2026-08-14 hold 身份状态机）
+
+- [x] 把 P11 非人、P09 换窗不断号、不发 P14/P15、合框不双占、分开后才接回、
+  长冻框不画 收成 `hold_identity_state_machine.py`，合成测试 10 绿。
+- [x] owner 目视 v11：仍满场闪。机器计数不能当修好。对照继续是 hold v2。
+- [ ] 下一任先做 SAM 有框 vs 画出 的逐帧诊断，再改渲染 hysteresis；不要再开补丁片循环。
+  详见 `research/2026-08-14-hold-identity-state-machine.md`。
+
 ## Phase 5 — Constrained global identity graph
 
 ### Phase 5A — Occlusion-safe memory and delayed reacquisition
@@ -420,8 +428,19 @@
   owner 视频复核发现 F172 身份错位、P07/P10 瞬切、远端漏框及 P08 篮筐/广告牌假 seed，证明
   raw-track consistency 不等于 physical identity。该候选明确 owner rejected，不晋升 production；
   根因与下一步窗口级 one-to-one+hysteresis+human gate 写入 2026-08-14 research 和 handoff §0.6。
+- [x] 落地窗口级 `window_joint_anonymous_ownership_solver`：human/player seed 门先排除
+  hoop/board/advertisement；全体身份同一帧 Hungarian 一对一；cannot-link 与外观冲突冻结
+  memory；单帧优势不能换主；无证据则 dormant，禁止为凑满 10 人强配。机器 invariant 与
+  tracker-consistency / physical-owner review 分列；`require_complete_window_decisions`
+  拒绝 F170 后缺素材的审核视频。仍为 advisory，不接 production，不宣称真人零错。
+- [x] 用 F90–F177 **完整同范围** production tracklets（不是截断的 SAM archive）接入
+  solver 并物化 `outputs/test9-window-joint-ownership-video-v1/`：88/88 帧、每帧 9 个
+  身份决策、P08 未进池、collision/forced/non-player/memory-conflict 均为 0。F171–F177
+  每帧仍有 6 个 assigned 框，不再出现 F170 后整板消失。tracker-consistency 冲突 242
+  只作诊断；`physical_owner_review=null`，等待 owner 看视频。旧 bidirectional video
+  仍是 owner rejected。
 - [ ] 将手工 LR 作为 soft edge，增加 best/second margin、team/role/number/overlap hard constraints 和可选 court-space continuity。
-- [ ] 实现 deterministic one-to-one/min-cost-flow 或等价全局约束求解，不逐轨贪心挂锚、不默认不可逆 union。
+- [ ] 把窗口求解接到全局 identity graph：deterministic one-to-one/min-cost-flow，不逐轨贪心挂锚、不默认不可逆 union。
 - [ ] 允许未命名但连续的 anonymous identity；与 named coverage 分开计量。
 - [ ] 以全局重求解产生 assignment change 与 correction event/latency。
 - [ ] 输出自动/人工/pending 分层及唯一内部 ID。

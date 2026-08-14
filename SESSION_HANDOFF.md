@@ -53,6 +53,45 @@ owner 对最终视频的否决结论必须保留：
 详细文件和复现证据：
 `.trellis/tasks/08-06-automatic-identity-coverage/research/2026-08-14-sam2-ownership-handoff.md`。
 
+## 0.7. 2026-08-14 窗口级联合所有权求解器（当前）
+
+已落地纯函数实验构件，并已用完整 F90–F177 production tracklets 重新出片：
+
+- `gate_human_player_seed.py`：player detector / pose 才能进池；篮筐、广告牌、role reject
+  为 `non_player_or_unavailable`；缺 court 不是负证据。
+- `window_joint_anonymous_ownership_solver.py`：窗口内全体身份一对一 Hungarian、cannot-link、
+  外观冲突冻结 memory、`switch_confirm_frames` hysteresis、显式 dormant。
+- `require_complete_window_decisions`：物化范围缺帧或缺身份决策即失败关闭，防止再出现
+  F171–F177 被静默丢掉的审核视频。
+- 新审核视频：`outputs/test9-window-joint-ownership-video-v1/test9-f090-f177-joint-owner-h264.mp4`
+  **已被 owner 否决**，观感明显差于
+  `outputs/test9-safety-gated-anonymous-video-v2/test9-window-owner-hold-h264.mp4`。
+  根因是丢掉 SAM 连续外形，又对 raw tracklet 做逐帧全局重分配，破坏了“先持有、不乱换人”。
+  机器 invariant（collision=0 等）不能覆盖这次回退。该目录不是基线。
+
+旧 `outputs/test9-bidirectional-sam-ownership-video-v1/` 仍是 owner rejected。
+当前对照继续是 `outputs/test9-safety-gated-anonymous-video-v2/test9-window-owner-hold-h264.mp4`。
+owner 指出该片末段 P14/P15 是跟丢后错误新发号，以及 F171/F175 P01/P03 合框后两人不再被单独框住。
+当前试修视频：
+`outputs/test9-safety-gated-anonymous-video-v8/test9-window-owner-hold-v8-h264.mp4`
+P11（篮板/非球员）已去掉；P09 不再在 F182 被改成 P12（late1-3 是同一白人左移）；P03/P04 合框后仍经常没有第二个人形候选。
+
+### 0.7.1 身份状态机（2026-08-14 当前，优先于 0.7 旧试修片）
+
+纯函数合同已落地，**视频未过 owner**。
+
+- 合成测试：`test_hold_identity_state_machine.py` 10 绿（P11 非人、P09 不断号、不发 P14/P15、
+  合框不双占、分开后才接回、长冻框不画、邻人有自己 atom 不互删）。
+- 最新试修片 `outputs/test9-safety-gated-anonymous-video-v11/`：**owner 仍判定满场疯狂闪框**。
+  机器 isolated_off 下降和 F90–110 有 10 框，都不能当作修好。
+- 对照基线不变：`outputs/test9-safety-gated-anonymous-video-v2/test9-window-owner-hold-h264.mp4`。
+
+下一任不要再开补丁片循环。先打“SAM 本帧有框 vs 状态机是否画出”诊断表，把渲染改回
+“有 atom 人框就画、连续 N 帧才隐藏”，状态机只负责发号/拒非人/禁双占。
+
+详细交接：
+`.trellis/tasks/08-06-automatic-identity-coverage/research/2026-08-14-hold-identity-state-machine.md`。
+
 ---
 
 ## 0. 给接手模型的硬指令（不可自行解释或放宽）
