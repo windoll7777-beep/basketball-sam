@@ -986,6 +986,65 @@ hard-negative 最小距离，分布明显重叠；`threshold=null`，通用 KPR 
 - 所有 multi-cue 报告继续固定 `test10_opened=false`、training/production disabled 和
   `unseen_claim=false`；wrong cut 非零或证据独立性失败时只允许 advisory 输出。
 
+## 窗口级匿名所有权求解合同
+
+### 1. Scope / Trigger
+
+- 风险窗口内已经有 anonymous identities、raw detections/tracklets 与可选
+  forward/backward SAM masks，但不能再逐身份独立选主时触发。
+- 本求解器只做 advisory 窗口分配；`0` 个相对 raw tracker 的冲突不得写成真人身份正确。
+
+### 2. Signatures
+
+```text
+gate_human_player_seed.py
+  gate_human_player_seed(evidence) -> HumanSeedDecision
+
+window_joint_anonymous_ownership_solver.py
+  solve_window_joint_anonymous_ownership(frames, ...) -> WindowOwnershipReport
+  require_complete_window_decisions(report, frame_start, frame_end, identity_ids)
+```
+
+### 3. Contracts
+
+- 种子必须先过 human/player gate：player detector 或可靠 pose containment 才能进入
+  身份池；hoop/board/advertisement/role reject 输出 `non_player_or_unavailable`。
+  缺失 court 不是负证据；缺失 pose 不能单独拒绝 player detector。
+- 同一帧全部身份与全部 eligible 实例一次 Hungarian 求解；禁止两个身份占用同一实例。
+- 不能为了凑满 10 人强配。无足够运动/外观证据时该身份 `dormant`。
+- `cannot-link`、外观冲突不得写入 appearance memory；冲突只冻结，不换人。
+- 换主必须连续 `switch_confirm_frames` 且具备 margin；单帧优势只能
+  `pending_hysteresis`。
+- 审核视频物化前必须 `require_complete_window_decisions`；F90–F177 这类闭区间缺任何
+  一帧或任一身份决策都失败关闭，不得 silently 丢掉后段框。
+- 报告必须分开 `tracker_consistency_conflicts` 与 `physical_owner_review`。后者在没有
+  owner 真人复核前保持 `null`，且 `physical_identity_claimed=false`、
+  `identity_assignment_allowed=false`、`test10_opened=false`。
+
+### 4. Validation & Error Matrix
+
+- 重复 identity/instance id、非法 seed_status、窗口内身份集合变化、帧号非严格递增 ->
+  拒绝求解。
+- 物化范围与求解结果帧列表不一致，或某帧缺少身份决策 -> 拒绝出视频。
+- 非人 seed 被分配、双占同一实例、冲突帧更新 memory 都记为 invariant 失败，不得晋升。
+
+### 5. Tests Required
+
+- hoop/board 假种子不能进池；缺 court 不拒绝真人 player seed。
+- 两人抢同一实例时恰好一人 dormant，collision=0。
+- 单帧外观互换不能换主；连续确认后才允许 switch。
+- 10 个身份只有 7 个真人实例时 assigned=7、dormant=3、forced=0。
+- tracker 与 assigned instance 不一致只增加 tracker-consistency，不宣称 physical identity。
+- 截断到 F170 的窗口对 F90–F177 物化失败关闭。
+- 打乱输入身份/实例顺序后分配结果逐身份一致。
+
+### 6. Wrong vs Correct
+
+```text
+Wrong: 逐人选 SAM mask，再用 expected raw tracklet 声称 0 wrong-owner
+Correct: 全体一对一 + human seed gate + hysteresis；tracker-consistency 与 physical review 分列
+```
+
 ## 晋升条件
 
 迁入 `consumers/` 或改变默认 tracking 前至少满足：
@@ -998,6 +1057,8 @@ hard-negative 最小距离，分布明显重叠；`threshold=null`，通用 KPR 
 
 ## Quality Check
 
+- 窗口级所有权求解必须覆盖：非人 seed 拒识、同实例双占、单帧 hysteresis、
+  不凑满名单、截断物化失败关闭，以及 tracker-consistency 不得冒充 physical identity；
 - 最小合成测试覆盖：明显换人、同人缺口、连续无缺口；
 - 真实窗口只报告 smoke/held-out 范围内的结论，不外推整场；
 - 报告包含输入 checksum、参数、候选数和 appearance unavailable 数；
